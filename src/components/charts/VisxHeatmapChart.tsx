@@ -217,8 +217,8 @@ const HeatmapInner: React.FC<{
             }}
             exit={{ opacity: 0, scale: 0.94 }}
             transition={{
-              x: { type: 'spring', stiffness: 500, damping: 30 },
-              y: { type: 'spring', stiffness: 500, damping: 30 },
+              x: { type: 'spring', stiffness: 500, damping: 35, mass: 0.6 },
+              y: { type: 'spring', stiffness: 500, damping: 35, mass: 0.6 },
               opacity: { duration: 0.12 },
               scale: { duration: 0.12 },
             }}

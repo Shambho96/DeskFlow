@@ -322,7 +322,7 @@ const CartesianChartInner: React.FC<{
                       const barH = Math.max(0, yMax - yScale(val));
 
                       return (
-                        <motion.rect
+                        <rect
                           key={`sub-bar-${r.period}-${s.metric_key}`}
                           x={barX}
                           y={yScale(val)}
@@ -330,12 +330,13 @@ const CartesianChartInner: React.FC<{
                           height={barH}
                           fill={s.color}
                           rx={3}
-                          animate={{
-                            opacity: hoverIndex === null || isHovered ? 1 : 0.55,
-                            scaleY: isHovered ? 1.02 : 1,
+                          style={{
+                            opacity: hoverIndex === null || isHovered ? 1 : 0.45,
+                            transform: isHovered ? 'scaleY(1.02)' : 'scaleY(1)',
+                            transformOrigin: `0px ${yMax}px`,
+                            transition: 'opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                            willChange: 'opacity, transform',
                           }}
-                          transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                          style={{ transformOrigin: `0px ${yMax}px` }}
                         />
                       );
                     })}
@@ -357,7 +358,7 @@ const CartesianChartInner: React.FC<{
               strokeDasharray="3 3"
               pointerEvents="none"
               animate={{ x1: activeX, x2: activeX }}
-              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+              transition={{ type: 'spring', stiffness: 500, damping: 35, mass: 0.6 }}
             />
           )}
 
@@ -368,17 +369,14 @@ const CartesianChartInner: React.FC<{
                 const val = Number(activeRow[s.metric_key] || 0);
                 const cy = yScale(val);
                 return (
-                  <g
+                  <motion.g
                     key={`halo-${s.metric_key}`}
-                    transform={`translate(${activeX}, ${cy})`}
-                    style={{
-                      transition: 'transform 0.12s cubic-bezier(0.16, 1, 0.3, 1)',
-                      willChange: 'transform',
-                    }}
+                    animate={{ x: activeX, y: cy }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 35, mass: 0.6 }}
                   >
                     <circle r={10} fill={s.color} opacity={0.25} />
                     <circle r={4.5} fill={s.color} stroke="var(--card)" strokeWidth={2} />
-                  </g>
+                  </motion.g>
                 );
               })}
             </Group>
@@ -386,12 +384,9 @@ const CartesianChartInner: React.FC<{
 
           {/* Spring-Gliding Date Pill at Bottom of Crosshair */}
           {activeRow && (
-            <g
-              transform={`translate(${pillX}, 0)`}
-              style={{
-                transition: 'transform 0.12s cubic-bezier(0.16, 1, 0.3, 1)',
-                willChange: 'transform',
-              }}
+            <motion.g
+              animate={{ x: pillX }}
+              transition={{ type: 'spring', stiffness: 500, damping: 35, mass: 0.6 }}
               pointerEvents="none"
             >
               <rect
@@ -413,7 +408,7 @@ const CartesianChartInner: React.FC<{
               >
                 {formatXLabel(activeRow.period)}
               </text>
-            </g>
+            </motion.g>
           )}
 
           {/* Full-Plot Transparent Interactive Overlay */}
@@ -424,12 +419,13 @@ const CartesianChartInner: React.FC<{
             height={yMax}
             fill="transparent"
             onPointerMove={handlePointerMove}
+            onPointerLeave={handlePointerLeave}
             className="cursor-crosshair"
           />
         </Group>
       </svg>
 
-      {/* Floating Gliding Tooltip via Spring Physics */}
+      {/* Floating Gliding Tooltip via Synchronized Physics */}
       <AnimatePresence>
         {activeRow && hoverIndex !== null && (
           <motion.div
@@ -441,7 +437,7 @@ const CartesianChartInner: React.FC<{
             }}
             exit={{ opacity: 0, scale: 0.94 }}
             transition={{
-              x: { type: 'spring', stiffness: 450, damping: 30 },
+              x: { type: 'spring', stiffness: 500, damping: 35, mass: 0.6 },
               opacity: { duration: 0.15 },
               scale: { duration: 0.15 },
             }}
@@ -558,7 +554,6 @@ const PieDonutChartInner: React.FC<{
   onSelectChange: (idx: number | null) => void;
   formatXLabel?: (period: any) => string;
   formatTooltipLabel?: (period: any, row?: any) => string;
-  formatValue?: (val: number, key: string) => string;
 }> = ({
   chartType,
   rows = [],
@@ -572,7 +567,6 @@ const PieDonutChartInner: React.FC<{
   onSelectChange,
   formatXLabel = val => String(val),
   formatTooltipLabel = val => String(val),
-  formatValue = val => Number(val).toLocaleString('en-IN'),
 }) => {
   // Check if metrics have incompatible units or are rates (e.g. currency vs count vs %)
   const areMetricsIncompatible = useMemo(() => {
@@ -687,6 +681,10 @@ const PieDonutChartInner: React.FC<{
     ? series[0].name
     : 'Total';
 
+  const displayUnit = getMetricUnit(displayKey);
+  const isCurrency = displayUnit === '₹';
+  const isPercent = displayUnit === '%';
+
   return (
     <div
       onPointerLeave={() => onHoverChange(null)}
@@ -694,6 +692,15 @@ const PieDonutChartInner: React.FC<{
     >
       <svg width={width} height={height} className="overflow-visible">
         <Group top={height / 2} left={width / 2}>
+          {/* Inner circle event receiver to reset hover when cursor enters the donut hole */}
+          {isDonut && (
+            <circle
+              r={Math.max(10, innerRadius - 4)}
+              fill="transparent"
+              onPointerEnter={() => onHoverChange(null)}
+            />
+          )}
+
           {pieSlices.map((slice, i) => {
             const isHovered = effectiveIdx === i;
             const pathD = arcGen(slice) || '';
@@ -703,18 +710,16 @@ const PieDonutChartInner: React.FC<{
                 key={`slice-${slice.data.metric_key}-${i}`}
                 d={pathD}
                 fill={slice.data.color}
-                stroke="var(--card)"
-                strokeWidth={2}
-                initial={{ opacity: 0, scale: 0.94 }}
+                stroke={isHovered ? 'var(--foreground)' : 'var(--card)'}
+                strokeWidth={isHovered ? 2.5 : 1.5}
+                initial={{ opacity: 0, scale: 0.96 }}
                 animate={{
-                  opacity: effectiveIdx === null || isHovered ? 1 : 0.45,
-                  scale: isHovered ? 1.07 : effectiveIdx !== null ? 0.97 : 1,
+                  opacity: effectiveIdx === null || isHovered ? 1 : 0.35,
+                  scale: isHovered ? 1.045 : 1,
                 }}
                 transition={{
-                  type: 'spring',
-                  stiffness: 400,
-                  damping: 26,
-                  mass: 0.8,
+                  duration: 0.22,
+                  ease: [0.16, 1, 0.3, 1],
                 }}
                 style={{ transformOrigin: '0px 0px' }}
                 onPointerEnter={() => onHoverChange(i)}
@@ -729,50 +734,64 @@ const PieDonutChartInner: React.FC<{
       {/* Central Value & Metric Label Counter for Donut */}
       {isDonut && (
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-4">
-          <motion.div
-            key={`center-val-${displayVal}-${displayKey}`}
-            initial={{ opacity: 0, scale: 0.95, y: -2 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="text-2xl sm:text-3xl font-black text-[var(--foreground)] tracking-tight font-mono"
-          >
-            {formatValue(displayVal, displayKey)}
-          </motion.div>
-          <motion.span
-            key={`center-lbl-${displayLabel}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.18 }}
-            className="text-xs text-[var(--muted-foreground)] font-bold uppercase tracking-wider truncate max-w-44 mt-0.5"
+          <div className="text-2xl sm:text-3xl font-black text-[var(--foreground)] tracking-tight font-mono flex items-baseline justify-center">
+            {isCurrency && <span className="mr-0.5 text-xl sm:text-2xl font-bold opacity-80">₹</span>}
+            <NumberFlow
+              value={Number(displayVal) || 0}
+              locales="en-IN"
+              format={
+                isPercent
+                  ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+                  : { maximumFractionDigits: 0 }
+              }
+              transformTiming={{ duration: 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
+            />
+            {isPercent && <span className="ml-0.5 text-lg sm:text-xl font-bold opacity-80">%</span>}
+          </div>
+          <span
+            className="text-xs text-[var(--muted-foreground)] font-bold uppercase tracking-wider truncate max-w-44 mt-0.5 transition-all duration-200 ease-out"
             title={displayLabel}
           >
             {displayLabel}
-          </motion.span>
+          </span>
           {areMetricsIncompatible && effectiveIdx === null && (
-            <span className="text-[10px] text-[var(--primary)] font-semibold tracking-normal mt-0.5 opacity-80">
-              Click or hover legend to view
+            <span className="text-[10px] text-[var(--primary)] font-semibold tracking-normal mt-0.5 opacity-80 transition-opacity duration-200">
+              Hover slices or legends to inspect
             </span>
           )}
         </div>
       )}
 
-      {/* Floating Hover Badge */}
+      {/* Floating Hover Badge with Smooth Value Transition */}
       <AnimatePresence>
         {activeSlice && (
           <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.95 }}
+            initial={{ opacity: 0, y: -5, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 28 }}
+            exit={{ opacity: 0, y: -4, scale: 0.96 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
             className="absolute top-1 pointer-events-none z-10 px-3.5 py-1.5 rounded-full bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] shadow-lg text-xs sm:text-[13px] font-semibold flex items-center gap-2 backdrop-blur-md"
           >
             <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
+              className="w-2.5 h-2.5 rounded-full shrink-0 transition-colors duration-200"
               style={{ backgroundColor: activeSlice.color }}
             />
-            <span className="truncate max-w-36">{activeSlice.fullLabel || activeSlice.name}:</span>
-            <span className="font-mono text-[var(--primary)] font-bold">
-              {formatValue(activeSlice.realValue, activeSlice.metric_key)}
+            <span className="truncate max-w-36 transition-colors duration-200">
+              {activeSlice.fullLabel || activeSlice.name}:
+            </span>
+            <span className="font-mono text-[var(--primary)] font-bold inline-flex items-baseline">
+              {getMetricUnit(activeSlice.metric_key) === '₹' && <span className="mr-0.5">₹</span>}
+              <NumberFlow
+                value={Number(activeSlice.realValue) || 0}
+                locales="en-IN"
+                format={
+                  getMetricUnit(activeSlice.metric_key) === '%'
+                    ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
+                    : { maximumFractionDigits: 0 }
+                }
+                transformTiming={{ duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
+              />
+              {getMetricUnit(activeSlice.metric_key) === '%' && <span className="ml-0.5">%</span>}
             </span>
             {!areMetricsIncompatible && grandTotal > 0 && !isSingleMetricPeriodBreakdown && (
               <span className="text-xs text-[var(--muted-foreground)] font-mono">
@@ -795,7 +814,7 @@ export const ReportingChart: React.FC<ReportingChartProps> = ({
   height = 250,
   formatXLabel,
   formatTooltipLabel,
-  formatValue = val => Number(val).toLocaleString('en-IN'),
+  formatValue: _formatValue,
   className = '',
   showFooterLegend = true,
 }) => {
@@ -847,7 +866,6 @@ export const ReportingChart: React.FC<ReportingChartProps> = ({
                   onSelectChange={idx => setHoveredIdx(idx)}
                   formatXLabel={formatXLabel}
                   formatTooltipLabel={formatTooltipLabel}
-                  formatValue={formatValue}
                 />
               );
             }

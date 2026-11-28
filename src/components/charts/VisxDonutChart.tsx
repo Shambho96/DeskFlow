@@ -64,6 +64,13 @@ const DonutInner: React.FC<{
     >
       <svg width={width} height={height} className="overflow-visible">
         <Group top={height / 2} left={width / 2}>
+          {/* Inner circle event receiver to reset hover when cursor enters the donut hole */}
+          <circle
+            r={Math.max(10, innerRadius - 4)}
+            fill="transparent"
+            onPointerEnter={() => setHoveredIdx(null)}
+          />
+
           {pieData.map((slice, i) => {
             const isHovered = hoveredIdx === i;
             const pathD = arcGenerator(slice) || '';
@@ -73,18 +80,16 @@ const DonutInner: React.FC<{
                 key={`donut-slice-${slice.data.name}-${i}`}
                 d={pathD}
                 fill={slice.data.color}
-                stroke="var(--card)"
-                strokeWidth={2}
-                initial={{ opacity: 0, scale: 0.95 }}
+                stroke={isHovered ? 'var(--foreground)' : 'var(--card)'}
+                strokeWidth={isHovered ? 2.5 : 1.5}
+                initial={{ opacity: 0, scale: 0.96 }}
                 animate={{
-                  opacity: hoveredIdx === null || isHovered ? 1 : 0.55,
-                  scale: isHovered ? 1.08 : hoveredIdx !== null ? 0.97 : 1,
+                  opacity: hoveredIdx === null || isHovered ? 1 : 0.4,
+                  scale: isHovered ? 1.045 : 1,
                 }}
                 transition={{
-                  type: 'spring',
-                  stiffness: 400,
-                  damping: 26,
-                  mass: 0.8,
+                  duration: 0.22,
+                  ease: [0.16, 1, 0.3, 1],
                 }}
                 style={{ transformOrigin: '0px 0px' }}
                 onPointerEnter={() => setHoveredIdx(i)}

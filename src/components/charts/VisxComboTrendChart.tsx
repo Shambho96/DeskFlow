@@ -362,7 +362,7 @@ const ChartInner: React.FC<{
                   const isHovered = activeItem?.day === d.day;
 
                   return (
-                    <motion.rect
+                    <rect
                       key={`bar-${d.day}`}
                       x={x}
                       y={yRevScale(d.revenue)}
@@ -370,12 +370,13 @@ const ChartInner: React.FC<{
                       height={Math.max(0, revHeight)}
                       fill="url(#visx-bar-gradient)"
                       rx={6}
-                      animate={{
-                        opacity: hoverIndex === null || isHovered ? 1 : 0.55,
-                        scaleY: isHovered ? 1.02 : 1,
+                      style={{
+                        opacity: hoverIndex === null || isHovered ? 1 : 0.45,
+                        transform: isHovered ? 'scaleY(1.02)' : 'scaleY(1)',
+                        transformOrigin: `0px ${yMax}px`,
+                        transition: 'opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+                        willChange: 'opacity, transform',
                       }}
-                      transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                      style={{ transformOrigin: `0px ${yMax}px` }}
                     />
                   );
                 })}
@@ -421,35 +422,29 @@ const ChartInner: React.FC<{
                 strokeDasharray="3 3"
                 pointerEvents="none"
                 animate={{ x1: activeX, x2: activeX }}
-                transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35, mass: 0.6 }}
               />
             )}
 
             {/* Glowing Halo Dot on the Active Line Point */}
             {activeItem && (
-              <g
-                transform={`translate(${activeX}, ${yOccScale(activeItem.occupancy)})`}
-                style={{
-                  transition: 'transform 0.12s cubic-bezier(0.16, 1, 0.3, 1)',
-                  willChange: 'transform',
-                }}
+              <motion.g
+                animate={{ x: activeX, y: yOccScale(activeItem.occupancy) }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35, mass: 0.6 }}
                 pointerEvents="none"
               >
                 {/* Glowing Halo Disc */}
                 <circle r={11} fill="var(--chart-1)" opacity={0.25} />
                 {/* Core Dot */}
                 <circle r={4.5} fill="var(--chart-1)" stroke="var(--card)" strokeWidth={2} />
-              </g>
+              </motion.g>
             )}
 
             {/* Spring-Gliding Date Pill at Bottom of Crosshair */}
             {activeItem && (
-              <g
-                transform={`translate(${pillX}, 0)`}
-                style={{
-                  transition: 'transform 0.12s cubic-bezier(0.16, 1, 0.3, 1)',
-                  willChange: 'transform',
-                }}
+              <motion.g
+                animate={{ x: pillX }}
+                transition={{ type: 'spring', stiffness: 500, damping: 35, mass: 0.6 }}
                 pointerEvents="none"
               >
                 <rect
@@ -471,7 +466,7 @@ const ChartInner: React.FC<{
                 >
                   {activeItem.day}
                 </text>
-              </g>
+              </motion.g>
             )}
 
             {/* Transparent Overlay for Catching Mouse / Touch Events */}
@@ -482,6 +477,7 @@ const ChartInner: React.FC<{
               height={yMax}
               fill="transparent"
               onPointerMove={handlePointerMove}
+              onPointerLeave={handlePointerLeave}
               className="cursor-crosshair"
             />
           </Group>
@@ -499,7 +495,7 @@ const ChartInner: React.FC<{
               }}
               exit={{ opacity: 0, scale: 0.94 }}
               transition={{
-                x: { type: 'spring', stiffness: 450, damping: 30 },
+                x: { type: 'spring', stiffness: 500, damping: 35, mass: 0.6 },
                 scale: { duration: 0.15 },
                 opacity: { duration: 0.15 },
               }}

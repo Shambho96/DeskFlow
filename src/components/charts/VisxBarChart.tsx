@@ -144,15 +144,12 @@ const HorizontalBarInner: React.FC<{
                   initial={{ width: 0 }}
                   animate={{
                     width: barWidth,
-                    opacity: hoveredIdx === null || isHovered ? 1 : 0.65,
-                    scaleY: isHovered ? 1.08 : 1,
+                    opacity: hoveredIdx === null || isHovered ? 1 : 0.45,
                   }}
                   transition={{
-                    opacity: { duration: 0.15 },
-                    scaleY: { type: 'spring', stiffness: 450, damping: 25 },
+                    opacity: { duration: 0.18 },
                     width: { duration: 0.45, ease: 'easeOut' },
                   }}
-                  style={{ transformOrigin: `0px ${y + barHeight / 2}px` }}
                   onPointerEnter={() => setHoveredIdx(i)}
                   className="cursor-pointer"
                 />
@@ -186,7 +183,7 @@ const HorizontalBarInner: React.FC<{
             }}
             exit={{ opacity: 0, scale: 0.94 }}
             transition={{
-              y: { type: 'spring', stiffness: 500, damping: 30 },
+              y: { type: 'spring', stiffness: 500, damping: 35, mass: 0.6 },
               opacity: { duration: 0.15 },
               scale: { duration: 0.15 },
             }}
