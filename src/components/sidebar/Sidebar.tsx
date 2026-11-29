@@ -48,7 +48,7 @@ interface NavItemProps {
 const NavItem: React.FC<NavItemProps> = ({ to, icon: Icon, label, isCollapsed, end }) => (
   <NavLink
     to={to}
-    end={end ?? (to === '/app/pos')}
+    end={end ?? (to === '/pos')}
     title={isCollapsed ? label : undefined}
     className={({ isActive }) =>
       cn(
@@ -331,7 +331,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isCollapsed }) => {
       <div className="shrink-0 flex flex-col">
         {/* ── Brand Logo ──────────────────────────────────────────────────── */}
         <div
-          onClick={() => navigate('/app/dashboard')}
+          onClick={() => navigate('/dashboard')}
           className={cn(
             'h-[68px] flex items-center shrink-0 cursor-pointer group transition-all',
             isCollapsed ? 'justify-center px-1' : 'px-3.5 gap-2.5'
@@ -375,11 +375,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isCollapsed }) => {
               Main
             </span>
           )}
-          <NavItem to="/app/dashboard"  icon={LayoutDashboard} label="Dashboard"       isCollapsed={isCollapsed} />
-          <NavItem to="/app/operations" icon={CalendarDays}     label="Operations"     isCollapsed={isCollapsed} />
-          <NavItem to="/app/rooms"      icon={BedDouble}        label="Rooms & Floors" isCollapsed={isCollapsed} />
-          <NavItem to="/app/guests"     icon={Users}            label="Guests (CRM)"   isCollapsed={isCollapsed} />
-          <NavItem to="/app/reports"    icon={BarChart3}        label="Reports"        isCollapsed={isCollapsed} />
+          <NavItem to="/dashboard"  icon={LayoutDashboard} label="Dashboard"       isCollapsed={isCollapsed} />
+          <NavItem to="/operations" icon={CalendarDays}     label="Operations"     isCollapsed={isCollapsed} />
+          <NavItem to="/rooms"      icon={BedDouble}        label="Rooms & Floors" isCollapsed={isCollapsed} />
+          <NavItem to="/guests"     icon={Users}            label="Guests (CRM)"   isCollapsed={isCollapsed} />
+          <NavItem to="/reports"    icon={BarChart3}        label="Reports"        isCollapsed={isCollapsed} />
         </div>
 
         {/* ── Dining & POS ─────────────────────────────────────────────────── */}
@@ -389,10 +389,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isCollapsed }) => {
               Dining &amp; Kitchen
             </span>
           )}
-          <NavItem to="/app/pos" icon={UtensilsCrossed} label="Point of Sale" isCollapsed={isCollapsed} end />
-          <NavItem to="/app/kds" icon={ChefHat} label="Kitchen (KDS)" isCollapsed={isCollapsed} />
-          <NavItem to="/app/pos/tables" icon={LayoutGrid} label="Tables &amp; Floors" isCollapsed={isCollapsed} />
-          <NavItem to="/app/pos/menu" icon={BookOpen} label="Menu &amp; Pricing" isCollapsed={isCollapsed} />
+          <NavItem to="/pos" icon={UtensilsCrossed} label="Point of Sale" isCollapsed={isCollapsed} end />
+          <NavItem to="/kds" icon={ChefHat} label="Kitchen (KDS)" isCollapsed={isCollapsed} />
+          <NavItem to="/pos/tables" icon={LayoutGrid} label="Tables &amp; Floors" isCollapsed={isCollapsed} />
+          <NavItem to="/pos/menu" icon={BookOpen} label="Menu &amp; Pricing" isCollapsed={isCollapsed} />
         </div>
 
         {/* ── System ──────────────────────────────────────────────────────── */}
@@ -402,7 +402,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isCollapsed }) => {
               System
             </span>
           )}
-          <NavItem to="/app/settings" icon={Settings} label="Settings" isCollapsed={isCollapsed} />
+          <NavItem to="/settings" icon={Settings} label="Settings" isCollapsed={isCollapsed} />
         </div>
       </div>
 

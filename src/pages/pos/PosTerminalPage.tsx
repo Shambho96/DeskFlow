@@ -156,7 +156,7 @@ export const PosTerminalPage: React.FC = () => {
         {/* Quick KOT / Kitchen & Views Navigation Links */}
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/app/kds"
+            to="/kds"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold transition-all shadow-xs cursor-pointer"
             title="Open Live Kitchen Order Tickets (KOTs)"
           >
@@ -170,14 +170,14 @@ export const PosTerminalPage: React.FC = () => {
           </Link>
 
           <Link
-            to="/app/pos/tables"
+            to="/pos/tables"
             className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--muted)] text-[var(--foreground)] text-xs font-semibold transition-all shadow-xs cursor-pointer"
           >
             <span>Tables</span>
           </Link>
 
           <Link
-            to="/app/pos/menu"
+            to="/pos/menu"
             className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--muted)] text-[var(--foreground)] text-xs font-semibold transition-all shadow-xs cursor-pointer"
           >
             <span>Menu</span>

@@ -51,55 +51,55 @@ interface NavItemDef {
 
 const NAV_ITEMS: NavItemDef[] = [
   {
-    to: '/app/operations',
+    to: '/operations',
     icon: LayoutGrid,
     label: 'PMS',
-    activeMatch: p => p === '/app/operations',
+    activeMatch: p => p === '/operations',
   },
   {
-    to: '/app/dashboard',
+    to: '/dashboard',
     icon: LayoutDashboard,
     label: 'Dashboard',
-    activeMatch: p => p === '/app/dashboard',
+    activeMatch: p => p === '/dashboard',
   },
   {
-    to: '/app/rooms',
+    to: '/rooms',
     icon: BedDouble,
     label: 'Rooms',
-    activeMatch: p => p === '/app/rooms',
+    activeMatch: p => p === '/rooms',
   },
   {
-    to: '/app/guests',
+    to: '/guests',
     icon: Users,
     label: 'Guests',
-    activeMatch: p => p === '/app/guests',
+    activeMatch: p => p === '/guests',
   },
   {
-    to: '/app/pos',
+    to: '/pos',
     icon: UtensilsCrossed,
     label: 'POS',
-    activeMatch: p => p.startsWith('/app/pos') || p.startsWith('/app/kds'),
+    activeMatch: p => p.startsWith('/pos') || p.startsWith('/kds'),
   },
   {
-    to: '/app/reports',
+    to: '/reports',
     icon: BarChart3,
     label: 'Reports',
-    activeMatch: p => p === '/app/reports',
+    activeMatch: p => p === '/reports',
   },
   {
-    to: '/app/settings',
+    to: '/settings',
     icon: Settings,
     label: 'Settings',
-    activeMatch: p => p === '/app/settings',
+    activeMatch: p => p === '/settings',
   },
 ];
 
 // ─── POS / Dining Views Sub-Nav (KOT, KDS, Tables, Menu) ──────────────────────
 const DINING_SUB_ITEMS = [
-  { to: '/app/pos', label: 'Point of Sale', icon: UtensilsCrossed, end: true },
-  { to: '/app/kds', label: 'KOT & Kitchen (KDS)', icon: ChefHat },
-  { to: '/app/pos/tables', label: 'Tables & Floors', icon: LayoutGrid },
-  { to: '/app/pos/menu', label: 'Menu & Pricing', icon: BookOpen },
+  { to: '/pos', label: 'Point of Sale', icon: UtensilsCrossed, end: true },
+  { to: '/kds', label: 'KOT & Kitchen (KDS)', icon: ChefHat },
+  { to: '/pos/tables', label: 'Tables & Floors', icon: LayoutGrid },
+  { to: '/pos/menu', label: 'Menu & Pricing', icon: BookOpen },
 ];
 
 export const HeaderNav: React.FC = () => {
@@ -200,7 +200,7 @@ export const HeaderNav: React.FC = () => {
     }
   };
 
-  const isDining = location.pathname.startsWith('/app/pos') || location.pathname.startsWith('/app/kds');
+  const isDining = location.pathname.startsWith('/pos') || location.pathname.startsWith('/kds');
 
   return (
     <header className="sticky top-0 z-40 w-full select-none bg-[var(--card)]/95 backdrop-blur-md border-b border-[var(--border)] transition-colors">
@@ -209,7 +209,7 @@ export const HeaderNav: React.FC = () => {
         {/* ── Left: Brand Logo & Title ── */}
         <div className="flex items-center gap-6 shrink-0">
           <div
-            onClick={() => navigate('/app/dashboard')}
+            onClick={() => navigate('/dashboard')}
             className="flex items-center gap-2.5 cursor-pointer group py-1"
             title="DeskFloow"
           >
@@ -401,7 +401,7 @@ export const HeaderNav: React.FC = () => {
                 <button
                   onClick={() => {
                     setProfileOpen(false);
-                    navigate('/app/settings');
+                    navigate('/settings');
                   }}
                   className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-[var(--foreground)] hover:bg-[var(--muted)] rounded-lg transition-colors cursor-pointer"
                 >

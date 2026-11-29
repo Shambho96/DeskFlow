@@ -10,12 +10,12 @@ interface TopBarProps {
 }
 
 const PAGE_TITLES: Record<string, string> = {
-  '/app/dashboard':  'Dashboard',
-  '/app/operations': 'Operations',
-  '/app/rooms':      'Rooms & Floors',
-  '/app/guests':     'Guests',
-  '/app/reports':    'Reports',
-  '/app/settings':   'Settings',
+  '/dashboard':  'Dashboard',
+  '/operations': 'Operations',
+  '/rooms':      'Rooms & Floors',
+  '/guests':     'Guests',
+  '/reports':    'Reports',
+  '/settings':   'Settings',
 };
 
 

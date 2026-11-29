@@ -17,7 +17,7 @@ export const LoginPage: React.FC = () => {
   // If already authenticated, redirect to dashboard
   useEffect(() => {
     if (user) {
-      navigate('/app/dashboard', { replace: true });
+      navigate('/dashboard', { replace: true });
     }
   }, [user, navigate]);
 
@@ -27,7 +27,7 @@ export const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       await login(email, password);
-      navigate('/app/dashboard');
+      navigate('/dashboard');
     } catch (err: any) {
       setError(err?.message || 'Login failed. Please check your credentials.');
     } finally {

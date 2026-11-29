@@ -35,7 +35,7 @@ export const TablesManagementPage: React.FC = () => {
   const handleOpenPosForTable = (tableNumber: string) => {
     setSelectedTableNumber(tableNumber);
     setOrderChannel('DINE_IN');
-    navigate('/app/pos');
+    navigate('/pos');
   };
 
   return (
@@ -55,7 +55,7 @@ export const TablesManagementPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => navigate('/app/pos')}
+          onClick={() => navigate('/pos')}
           className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-white shadow-md hover:opacity-90 transition-opacity cursor-pointer self-start sm:self-auto"
         >
           <UtensilsCrossed className="w-4 h-4" />

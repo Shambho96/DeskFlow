@@ -22,26 +22,26 @@ interface DiningNavItem {
 
 const DINING_NAV_ITEMS: DiningNavItem[] = [
   {
-    to: '/app/pos',
+    to: '/pos',
     label: 'Point of Sale',
     icon: UtensilsCrossed,
     end: true,
     description: 'Billing & Live Orders',
   },
   {
-    to: '/app/kds',
+    to: '/kds',
     label: 'KOT & Kitchen (KDS)',
     icon: ChefHat,
     description: 'Live Kitchen Order Tickets',
   },
   {
-    to: '/app/pos/tables',
+    to: '/pos/tables',
     label: 'Tables & Floors',
     icon: LayoutGrid,
     description: 'Table Layout & Occupancy',
   },
   {
-    to: '/app/pos/menu',
+    to: '/pos/menu',
     label: 'Menu & Pricing',
     icon: BookOpen,
     description: 'Catalog & Categories',
@@ -91,7 +91,7 @@ export const DiningSidebar: React.FC = () => {
           </span>
           {DINING_NAV_ITEMS.map(item => {
             const Icon = item.icon;
-            const isKds = item.to === '/app/kds';
+            const isKds = item.to === '/kds';
 
             return (
               <NavLink

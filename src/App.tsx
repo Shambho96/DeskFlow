@@ -28,7 +28,7 @@ export const App: React.FC = () => {
           <BrowserRouter>
             <Routes>
               {/* Root redirects directly to dashboard (which redirects to /login if unauthenticated) */}
-              <Route path="/" element={<Navigate to="/app/dashboard" replace />} />
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/book" element={<PublicBookingPage />} />
               <Route path="/book/:hotelId" element={<PublicBookingPage />} />
@@ -37,23 +37,23 @@ export const App: React.FC = () => {
               <Route path="/order" element={<GuestSelfOrderPage />} />
               <Route path="/order/:outletId" element={<GuestSelfOrderPage />} />
 
-              {/* Protected App Shell */}
-              <Route path="/app" element={<AppShell />}>
-                <Route index element={<Navigate to="/app/dashboard" replace />} />
-                <Route path="dashboard" element={<DashboardPage />} />
-                <Route path="operations" element={<OperationsPage />} />
-                <Route path="rooms" element={<RoomsPage />} />
-                <Route path="guests" element={<GuestsPage />} />
-                <Route path="pos" element={<PosTerminalPage />} />
-                <Route path="kds" element={<KitchenKdsPage />} />
-                <Route path="pos/tables" element={<TablesManagementPage />} />
-                <Route path="pos/menu" element={<MenuManagementPage />} />
-                <Route path="reports" element={<ReportingPage />} />
-                <Route path="settings" element={<SettingsPage />} />
+              {/* Protected App Shell (Root-level clean URLs: /dashboard, /operations, etc.) */}
+              <Route element={<AppShell />}>
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/operations" element={<OperationsPage />} />
+                <Route path="/rooms" element={<RoomsPage />} />
+                <Route path="/guests" element={<GuestsPage />} />
+                <Route path="/pos" element={<PosTerminalPage />} />
+                <Route path="/kds" element={<KitchenKdsPage />} />
+                <Route path="/pos/tables" element={<TablesManagementPage />} />
+                <Route path="/pos/menu" element={<MenuManagementPage />} />
+                <Route path="/reports" element={<ReportingPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
               </Route>
 
-              {/* Fallback */}
-              <Route path="*" element={<Navigate to="/app/dashboard" replace />} />
+              {/* Legacy /app/* redirect & Fallback */}
+              <Route path="/app/*" element={<Navigate to="/dashboard" replace />} />
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </BrowserRouter>
         </ModalProvider>
