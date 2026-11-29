@@ -75,5 +75,5 @@ jobs:
         run: |
           echo "### Staging Deployment Complete" >> $GITHUB_STEP_SUMMARY
           echo "- **Branch:** \`${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Target:** \`https://staging.deskfloow.in\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Target:** \`https://app-staging.deskfloow.in\`" >> $GITHUB_STEP_SUMMARY
           echo "- **Deployed by:** ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
