@@ -1,24 +1,55 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { HotelProvider } from './context/HotelContext';
 import { ModalProvider } from './context/ModalContext';
 
 import { LoginPage } from './pages/LoginPage';
-import { PublicBookingPage } from './pages/PublicBookingPage';
 import { AppShell } from './layouts/AppShell';
-
 import { DashboardPage } from './pages/DashboardPage';
-import { OperationsPage } from './pages/OperationsPage';
-import { RoomsPage } from './pages/RoomsPage';
-import { GuestsPage } from './pages/GuestsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { ReportingPage } from './pages/ReportingPage';
-import { PosTerminalPage } from './pages/pos/PosTerminalPage';
-import { KitchenKdsPage } from './pages/pos/KitchenKdsPage';
-import { TablesManagementPage } from './pages/pos/TablesManagementPage';
-import { MenuManagementPage } from './pages/pos/MenuManagementPage';
-import { GuestSelfOrderPage } from './pages/pos/GuestSelfOrderPage';
+
+const PublicBookingPage = lazy(() =>
+  import('./pages/PublicBookingPage').then(m => ({ default: m.PublicBookingPage }))
+);
+const OperationsPage = lazy(() =>
+  import('./pages/OperationsPage').then(m => ({ default: m.OperationsPage }))
+);
+const RoomsPage = lazy(() =>
+  import('./pages/RoomsPage').then(m => ({ default: m.RoomsPage }))
+);
+const GuestsPage = lazy(() =>
+  import('./pages/GuestsPage').then(m => ({ default: m.GuestsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then(m => ({ default: m.SettingsPage }))
+);
+const ReportingPage = lazy(() =>
+  import('./pages/ReportingPage').then(m => ({ default: m.ReportingPage }))
+);
+const PosTerminalPage = lazy(() =>
+  import('./pages/pos/PosTerminalPage').then(m => ({ default: m.PosTerminalPage }))
+);
+const KitchenKdsPage = lazy(() =>
+  import('./pages/pos/KitchenKdsPage').then(m => ({ default: m.KitchenKdsPage }))
+);
+const TablesManagementPage = lazy(() =>
+  import('./pages/pos/TablesManagementPage').then(m => ({ default: m.TablesManagementPage }))
+);
+const MenuManagementPage = lazy(() =>
+  import('./pages/pos/MenuManagementPage').then(m => ({ default: m.MenuManagementPage }))
+);
+const GuestSelfOrderPage = lazy(() =>
+  import('./pages/pos/GuestSelfOrderPage').then(m => ({ default: m.GuestSelfOrderPage }))
+);
+
+const RouteFallback: React.FC = () => (
+  <div className="min-h-[50vh] flex items-center justify-center p-6">
+    <div className="flex items-center gap-2.5 text-xs font-medium text-[var(--muted-foreground)]">
+      <span className="w-4 h-4 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
+      <span>Loading view...</span>
+    </div>
+  </div>
+);
 
 export const App: React.FC = () => {
   return (
@@ -26,7 +57,8 @@ export const App: React.FC = () => {
       <HotelProvider>
         <ModalProvider>
           <BrowserRouter>
-            <Routes>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
               {/* Root redirects directly to dashboard (which redirects to /login if unauthenticated) */}
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/login" element={<LoginPage />} />
@@ -55,6 +87,7 @@ export const App: React.FC = () => {
               <Route path="/app/*" element={<Navigate to="/dashboard" replace />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
+            </Suspense>
           </BrowserRouter>
         </ModalProvider>
       </HotelProvider>

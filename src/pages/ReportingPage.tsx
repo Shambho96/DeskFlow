@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, Suspense, lazy } from 'react';
 import {
   DndContext,
   closestCenter,
@@ -19,6 +19,7 @@ import {
   BarChart2,
   AlertCircle,
   Sparkles,
+  Clock,
 } from 'lucide-react';
 import { useUser } from '../hooks/useUser';
 import { useOutlets, outletLabel } from '../hooks/useOutlets';
@@ -39,6 +40,12 @@ import { DashboardShareModal } from '../components/reporting/DashboardShareModal
 import { NewDashboardModal } from '../components/reporting/NewDashboardModal';
 import type { CustomReportCard, CustomDashboard, DashboardVisibility } from '../types/reporting';
 
+const ReportAutomationTab = lazy(() =>
+  import('../components/reporting/ReportAutomationTab').then(m => ({
+    default: m.ReportAutomationTab,
+  }))
+);
+
 export const ReportingPage: React.FC = () => {
   const { user } = useUser();
   const { outlets } = useOutlets(Boolean(user));
@@ -46,6 +53,9 @@ export const ReportingPage: React.FC = () => {
 
   // Fetch Dashboards and their cards (Scoped by activeOutlet.id and user)
   const { dashboards, isLoading, refreshDashboards } = useCustomDashboards(activeOutlet?.id);
+
+  // Active Page Section Tab ('reports' = Custom Dashboards, 'automation' = Scheduled Reports)
+  const [activeTab, setActiveTab] = useState<'reports' | 'automation'>('reports');
 
   // Active Dashboard Selection
   const [selectedDashboardId, setSelectedDashboardId] = useState<number | null>(null);
@@ -193,31 +203,72 @@ export const ReportingPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
-              Custom Reports
+              {activeTab === 'automation' ? 'Report Automation' : 'Custom Reports'}
             </h1>
             <Sparkles className="w-4 h-4 text-amber-400" />
           </div>
           <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-            Build custom multi-metric charts, reorder drag-and-drop boards &amp; export data • Property:{' '}
-            {activeOutlet ? outletLabel(activeOutlet) : 'Active Property'}
+            {activeTab === 'automation'
+              ? 'Schedule recurring Excel & CSV reports delivered via Email & WhatsApp'
+              : 'Build custom multi-metric charts, reorder drag-and-drop boards & export data'}{' '}
+            • Property: {activeOutlet ? outletLabel(activeOutlet) : 'Active Property'}
           </p>
         </div>
 
-        {/* Add Chart Button (Checks 10 charts limit) */}
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={handleOpenAddCard}
-            disabled={cardCount >= 10}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-white shadow-md hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
-            title={cardCount >= 10 ? 'Maximum 10 charts reached on this board' : 'Add a new chart'}
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Chart</span>
-          </button>
+        {/* Top-Level Tab Switcher + Add Chart Button */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center p-1 rounded-xl bg-[var(--muted)] border border-[var(--border)]">
+            <button
+              type="button"
+              onClick={() => setActiveTab('reports')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'reports'
+                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-2xs'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <BarChart2 className="w-3.5 h-3.5" />
+              <span>Custom Reports</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('automation')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'automation'
+                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-2xs'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Report Automation</span>
+            </button>
+          </div>
+
+          {activeTab === 'reports' && (
+            <button
+              onClick={handleOpenAddCard}
+              disabled={cardCount >= 10}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-white shadow-md hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
+              title={cardCount >= 10 ? 'Maximum 10 charts reached on this board' : 'Add a new chart'}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Chart</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* ─── MULTIPLE DASHBOARDS TAB BAR (WITH 10 CHARTS LIMIT COUNTER) ────────────── */}
+      {activeTab === 'automation' ? (
+        <Suspense
+          fallback={
+            <div className="h-64 rounded-2xl bg-[var(--card)] border border-[var(--border)] animate-pulse" />
+          }
+        >
+          <ReportAutomationTab outletId={activeOutlet?.id} />
+        </Suspense>
+      ) : (
+        <>
+          {/* ─── MULTIPLE DASHBOARDS TAB BAR (WITH 10 CHARTS LIMIT COUNTER) ────────────── */}
       {dashboards.length > 0 && (
         <DashboardTabBar
           dashboards={dashboards}
@@ -314,6 +365,8 @@ export const ReportingPage: React.FC = () => {
         dashboard={activeDashboard || null}
         onUpdateVisibility={handleUpdateVisibility}
       />
+        </>
+      )}
     </div>
   );
 };
