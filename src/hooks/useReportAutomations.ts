@@ -101,9 +101,10 @@ export function useReportAutomations(outletId?: number) {
 
   const updateAutomation = useCallback(
     async (id: number, input: Partial<CreateReportAutomationInput>) => {
+      const { outlet_id: _ignoredOutletId, ...rest } = input;
       await graphqlRequest(UPDATE_REPORT_AUTOMATION, {
         id,
-        input: toGqlInput(input),
+        input: toGqlInput(rest),
       });
       await mutate();
     },
