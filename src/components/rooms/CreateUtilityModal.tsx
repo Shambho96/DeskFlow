@@ -55,11 +55,15 @@ export const CreateUtilityModal: React.FC<CreateUtilityModalProps> = ({
   const [customAmenity, setCustomAmenity] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prevDefaultBuildingId, setPrevDefaultBuildingId] = useState(defaultBuildingId);
 
-  React.useEffect(() => {
+  if (defaultBuildingId !== prevDefaultBuildingId) {
+    setPrevDefaultBuildingId(defaultBuildingId);
     if (defaultBuildingId) setBuildingId(defaultBuildingId);
-    else if (buildings.length > 0 && !buildingId) setBuildingId(buildings[0].id);
-  }, [defaultBuildingId, buildings]);
+  }
+  if (!buildingId && buildings.length > 0) {
+    setBuildingId(defaultBuildingId || buildings[0].id);
+  }
 
   if (!isOpen) return null;
 

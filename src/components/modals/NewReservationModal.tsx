@@ -125,8 +125,23 @@ export const NewReservationModal: React.FC = () => {
     }
   };
 
-  // Prefill handling from board / tape chart
-  useEffect(() => {
+  const [prevSyncState, setPrevSyncState] = useState({
+    prefillReservation,
+    editingReservation,
+    isNewReservationOpen,
+  });
+
+  if (
+    prevSyncState.prefillReservation !== prefillReservation ||
+    prevSyncState.editingReservation !== editingReservation ||
+    prevSyncState.isNewReservationOpen !== isNewReservationOpen
+  ) {
+    setPrevSyncState({
+      prefillReservation,
+      editingReservation,
+      isNewReservationOpen,
+    });
+
     if (prefillReservation && isNewReservationOpen) {
       if (prefillReservation.roomNumber) {
         setSelectedRoomNumber(prefillReservation.roomNumber);
@@ -148,60 +163,57 @@ export const NewReservationModal: React.FC = () => {
         setPhoneCountry(phoneParts.country);
       }
     }
-  }, [prefillReservation, isNewReservationOpen]);
 
-  // Edit mode prefill handling
-  useEffect(() => {
-    if (!editingReservation || !isNewReservationOpen) return;
+    if (editingReservation && isNewReservationOpen) {
+      setStep(1);
+      setErrorMessage(null);
+      setPhoneError('');
+      setSearchStatus('idle');
+      setFoundGuest(null);
 
-    setStep(1);
-    setErrorMessage(null);
-    setPhoneError('');
-    setSearchStatus('idle');
-    setFoundGuest(null);
+      const phoneParts = getPhoneInputParts(editingReservation.guest.phone || '');
+      setPhone(phoneParts.value);
+      setPhoneCountry(phoneParts.country);
+      setFirstName(editingReservation.guest.firstName || '');
+      setLastName(editingReservation.guest.lastName || '');
+      setEmail(editingReservation.guest.email || '');
+      if (editingReservation.guest.idType) {
+        setIdType(normalizeIdType(editingReservation.guest.idType));
+      }
+      setIdNumber(editingReservation.guest.idNumber || '');
+      setDateOfBirth(
+        editingReservation.guest.dateOfBirth
+          ? String(editingReservation.guest.dateOfBirth).slice(0, 10)
+          : ''
+      );
+      setCity(editingReservation.guest.city || '');
+      setStateRegion(editingReservation.guest.state || '');
+      setPurposeOfVisit(
+        editingReservation.purposeOfVisit || editingReservation.guest.purposeOfVisit || ''
+      );
+      setBookingSource(normalizeBookingSource(editingReservation.bookingSource));
+      setSpecialRequests(
+        editingReservation.specialRequests?.length
+          ? editingReservation.specialRequests
+          : editingReservation.guest.specialRequests ?? []
+      );
+      setReservationNotes(editingReservation.reservationNotes || '');
 
-    const phoneParts = getPhoneInputParts(editingReservation.guest.phone || '');
-    setPhone(phoneParts.value);
-    setPhoneCountry(phoneParts.country);
-    setFirstName(editingReservation.guest.firstName || '');
-    setLastName(editingReservation.guest.lastName || '');
-    setEmail(editingReservation.guest.email || '');
-    if (editingReservation.guest.idType) {
-      setIdType(normalizeIdType(editingReservation.guest.idType));
+      setCheckIn(editingReservation.checkInDate);
+      setCheckOut(editingReservation.checkOutDate);
+      setSelectedCategoryId(editingReservation.categoryId);
+      if (editingReservation.roomNumber) {
+        setSelectedRoomNumber(editingReservation.roomNumber);
+        setAssignAtCheckIn(false);
+      } else {
+        setSelectedRoomNumber('');
+        setAssignAtCheckIn(true);
+      }
+      setAdults(editingReservation.adultsCount || 1);
+      setChildren(editingReservation.childrenCount || 0);
+      setPaidDeposit(editingReservation.paidAmount || 0);
     }
-    setIdNumber(editingReservation.guest.idNumber || '');
-    setDateOfBirth(
-      editingReservation.guest.dateOfBirth
-        ? String(editingReservation.guest.dateOfBirth).slice(0, 10)
-        : ''
-    );
-    setCity(editingReservation.guest.city || '');
-    setStateRegion(editingReservation.guest.state || '');
-    setPurposeOfVisit(
-      editingReservation.purposeOfVisit || editingReservation.guest.purposeOfVisit || ''
-    );
-    setBookingSource(normalizeBookingSource(editingReservation.bookingSource));
-    setSpecialRequests(
-      editingReservation.specialRequests?.length
-        ? editingReservation.specialRequests
-        : editingReservation.guest.specialRequests ?? []
-    );
-    setReservationNotes(editingReservation.reservationNotes || '');
-
-    setCheckIn(editingReservation.checkInDate);
-    setCheckOut(editingReservation.checkOutDate);
-    setSelectedCategoryId(editingReservation.categoryId);
-    if (editingReservation.roomNumber) {
-      setSelectedRoomNumber(editingReservation.roomNumber);
-      setAssignAtCheckIn(false);
-    } else {
-      setSelectedRoomNumber('');
-      setAssignAtCheckIn(true);
-    }
-    setAdults(editingReservation.adultsCount || 1);
-    setChildren(editingReservation.childrenCount || 0);
-    setPaidDeposit(editingReservation.paidAmount || 0);
-  }, [editingReservation, isNewReservationOpen]);
+  }
 
   // Clean up debounce timer on unmount
   useEffect(() => {
@@ -693,7 +705,7 @@ export const NewReservationModal: React.FC = () => {
               onSetStayNights={setStayNights}
               adults={adults}
               setAdults={setAdults}
-              children={children}
+              childrenCount={children}
               setChildren={setChildren}
               activeCategories={activeCategories}
               selectedCategoryId={selectedCategoryId}

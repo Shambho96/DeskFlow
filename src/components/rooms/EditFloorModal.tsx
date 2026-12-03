@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Layers, Building2 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -27,15 +27,18 @@ export const EditFloorModal: React.FC<EditFloorModalProps> = ({
   const [buildingId, setBuildingId] = useState<number>(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prevSyncKey, setPrevSyncKey] = useState<string | null>(null);
 
-  useEffect(() => {
+  const syncKey = isOpen && floor ? `open-${floor.id}-${buildings.length}` : null;
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (isOpen && floor) {
       setName(floor.name);
       setFloorNumber(floor.floorNumber);
       setBuildingId(floor.buildingId || (buildings[0]?.id ?? 0));
       setError(null);
     }
-  }, [isOpen, floor?.id, buildings]);
+  }
 
   if (!isOpen || !floor) return null;
 

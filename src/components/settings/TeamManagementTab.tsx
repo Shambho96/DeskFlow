@@ -94,7 +94,7 @@ export const TeamManagementTab: React.FC = () => {
     try {
       setTogglingId(member.id);
       await toggleStatus(member.id, member.isActive);
-    } catch (err) {
+    } catch {
       // Error is tracked in useTeam actionError
     } finally {
       setTogglingId(null);

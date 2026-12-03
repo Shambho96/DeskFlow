@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, BedDouble, Sparkles, Tag, DollarSign, Plus } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -45,8 +45,11 @@ export const EditRoomModal: React.FC<EditRoomModalProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prevSyncKey, setPrevSyncKey] = useState<string | null>(null);
 
-  useEffect(() => {
+  const syncKey = isOpen && room ? `open-${room.id}` : null;
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (isOpen && room) {
       setFloorId(room.floorId);
       setRoomNumber(room.roomNumber);
@@ -67,7 +70,7 @@ export const EditRoomModal: React.FC<EditRoomModalProps> = ({
       }
       setError(null);
     }
-  }, [isOpen, room?.id]);
+  }
 
   if (!isOpen || !room) return null;
 

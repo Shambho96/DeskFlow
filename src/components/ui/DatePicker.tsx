@@ -25,14 +25,17 @@ export const DatePicker: React.FC<DatePickerProps> = ({ value, onChange, classNa
   // Timezone-safe date representation
   const selectedDate = parseIsoDate(value);
   const [viewDate, setViewDate] = useState(() => new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
+  const [prevSyncKey, setPrevSyncKey] = useState(`${value}|${open}`);
 
   // Sync viewDate when value or open changes
-  React.useEffect(() => {
+  const syncKey = `${value}|${open}`;
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (value) {
       const d = parseIsoDate(value);
       setViewDate(new Date(d.getFullYear(), d.getMonth(), 1));
     }
-  }, [value, open]);
+  }
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();

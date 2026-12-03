@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   X,
   Check,
@@ -138,9 +138,13 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
   // Step 2 Category & Search Filter
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [metricSearch, setMetricSearch] = useState<string>('');
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  const [prevInitialCard, setPrevInitialCard] = useState(initialCard);
 
   // Pre-fill on open or edit
-  useEffect(() => {
+  if (isOpen !== prevIsOpen || initialCard !== prevInitialCard) {
+    setPrevIsOpen(isOpen);
+    setPrevInitialCard(initialCard);
     if (initialCard) {
       setTitle(initialCard.title);
       setIsTitleManual(true);
@@ -171,7 +175,7 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
     setErrorMsg(null);
     setActiveCategory('ALL');
     setMetricSearch('');
-  }, [initialCard, isOpen]);
+  }
 
   // Smart title generation when metrics change (if user hasn't manually edited title)
   const generateSmartTitle = (metrics: string[]) => {

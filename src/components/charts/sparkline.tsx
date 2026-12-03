@@ -324,7 +324,9 @@ function useHoverState<T>(
   const controlled = hoverIndexProp !== undefined;
   const hoverIndex = controlled ? hoverIndexProp : internal;
   const current = useRef(hoverIndex);
-  current.current = hoverIndex;
+  useEffect(() => {
+    current.current = hoverIndex;
+  }, [hoverIndex]);
 
   const setHoverIndex = useCallback(
     (index: number | null) => {

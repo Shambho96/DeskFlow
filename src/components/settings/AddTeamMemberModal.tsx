@@ -1,6 +1,6 @@
 import type { CountryCode } from 'libphonenumber-js';
 import { AlertCircle, Building2, CheckCircle2, Lock, Mail, Shield, User } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { normalizePhoneNumber } from '../../lib/phone';
 import type { CreateMemberInput, TeamRole } from '../../types/team';
 import { Button } from '../ui/Button';
@@ -39,16 +39,15 @@ export const AddTeamMemberModal: React.FC<AddTeamMemberModalProps> = ({
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [prevIsOwner, setPrevIsOwner] = useState(isOwner);
 
-  // If user is Manager, force role to STAFF
-  useEffect(() => {
+  if (open !== prevOpen || isOwner !== prevIsOwner) {
+    setPrevOpen(open);
+    setPrevIsOwner(isOwner);
     if (!isOwner) {
       setRole('STAFF');
     }
-  }, [isOwner, open]);
-
-  // Reset form when modal opens/closes
-  useEffect(() => {
     if (!open) {
       setName('');
       setEmail('');
@@ -56,9 +55,9 @@ export const AddTeamMemberModal: React.FC<AddTeamMemberModalProps> = ({
       setPhoneCountry('IN');
       setPassword('');
       setError(null);
-      setRole(isOwner ? 'STAFF' : 'STAFF');
+      setRole('STAFF');
     }
-  }, [open, isOwner]);
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

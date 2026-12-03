@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 export function findPathLengthAtX(
   path: SVGPathElement | null,
@@ -51,20 +51,34 @@ export function usePathStrokeMetrics(
   enabled = true
 ): PathStrokeMetrics {
   const [metrics, setMetrics] = useState<PathStrokeMetrics>(EMPTY_METRICS);
+  const prevRef = useRef<{ enabled: boolean; deps: readonly unknown[] } | null>(
+    null
+  );
 
   useEffect(() => {
+    const prev = prevRef.current;
+    const unchanged =
+      prev !== null &&
+      prev.enabled === enabled &&
+      prev.deps.length === deps.length &&
+      deps.every((val, i) => Object.is(prev.deps[i], val));
+    if (unchanged) {
+      return;
+    }
+    prevRef.current = { enabled, deps };
+
     const path = pathRef.current;
     if (!(enabled && path)) {
       return;
     }
     const d = path.getAttribute("d");
     const len = d ? path.getTotalLength() : 0;
-    setMetrics((prev) =>
-      prev.pathD === d && prev.pathLength === len
-        ? prev
+    setMetrics((curr) =>
+      curr.pathD === d && curr.pathLength === len
+        ? curr
         : { pathD: d, pathLength: len }
     );
-  }, [enabled, ...deps]);
+  }, [enabled, deps, pathRef]);
 
   return metrics;
 }

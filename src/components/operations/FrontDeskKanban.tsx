@@ -12,7 +12,7 @@ import {
 import { cn, formatCurrency } from '../../lib/utils';
 import { Button } from '../ui/Button';
 import { KanbanBoardSkeleton } from '../skeletons';
-import { getBookingSourceBadge } from './RoomCard';
+import { getBookingSourceBadge } from './bookingSourceBadge';
 import type { OperationsKanbanPayload, ReservationRecord } from '../../types/operations';
 
 interface FrontDeskKanbanProps {

@@ -1,8 +1,9 @@
 "use client";
 
-import { memo, useEffect, useId, useMemo, useState } from "react";
+import { memo, useId, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
+import { useChartPortalContainer } from "../chart-context";
 import { useHeatmap } from "./heatmap-context";
 import {
   buildHeatmapSeparatorGradientStops,
@@ -93,13 +94,9 @@ export const HeatmapSeparator = memo(function HeatmapSeparator({
   const { gap, innerHeight, margin, separatorLayout, xScale, containerRef } =
     useHeatmap();
 
-  const [mounted, setMounted] = useState(false);
+  const container = useChartPortalContainer(containerRef);
   const reactId = useId().replace(/:/g, "");
   const gradientId = `heatmap-separator-gradient-${reactId}`;
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const separators = useMemo(() => {
     if (!separatorLayout) {
@@ -146,9 +143,8 @@ export const HeatmapSeparator = memo(function HeatmapSeparator({
     ? buildHeatmapSeparatorGradientStops(gradient, strokeOpacity)
     : null;
 
-  const container = containerRef.current;
   const labelPortal =
-    mounted && container && labels.length > 0
+    container && labels.length > 0
       ? createPortal(
           labels.map((tick) => (
             <div

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useSpring } from "motion/react";
-import { memo, useEffect, useMemo } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   resolveTooltipBoxMotion,
@@ -654,9 +654,14 @@ function DatePillTrackerInner({
     animatedX.set(xWithMargin);
   }
 
+  const latestXRef = useRef(xWithMargin);
+  useEffect(() => {
+    latestXRef.current = xWithMargin;
+  }, [xWithMargin]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: we need to jump the animatedX when the visible prop changes
   useEffect(() => {
-    animatedX.set(xWithMargin);
+    animatedX.set(latestXRef.current);
   }, [animatedX, visible]);
 
   return (

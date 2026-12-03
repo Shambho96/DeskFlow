@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Sparkles, Plus } from 'lucide-react';
 import { Card, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -43,8 +43,11 @@ export const EditCategoryModal: React.FC<EditCategoryModalProps> = ({
   const [customAmenity, setCustomAmenity] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prevSyncKey, setPrevSyncKey] = useState<string | null>(null);
 
-  useEffect(() => {
+  const syncKey = isOpen && category ? `open-${category.id}` : null;
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (isOpen && category) {
       setName(category.name);
       setCode(category.code || '');
@@ -54,7 +57,7 @@ export const EditCategoryModal: React.FC<EditCategoryModalProps> = ({
       setSelectedAmenities(category.amenities || []);
       setError(null);
     }
-  }, [isOpen, category?.id]);
+  }
 
   if (!isOpen || !category) return null;
 

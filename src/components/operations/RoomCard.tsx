@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
 import { Button } from '../ui/Button';
-import type { OperationsBoardRoom, ReservationRecord, BookingSource } from '../../types/operations';
+import { getBookingSourceBadge } from './bookingSourceBadge';
+import type { OperationsBoardRoom, ReservationRecord } from '../../types/operations';
 
 interface RoomCardProps {
   room: OperationsBoardRoom;
@@ -20,22 +21,6 @@ interface RoomCardProps {
   onCheckOut: (reservationId: number) => void;
   onOpenFolio: (reservation: ReservationRecord) => void;
 }
-
-export const getBookingSourceBadge = (source?: BookingSource) => {
-  switch (source) {
-    case 'WALKIN':
-      return { label: 'Walk-in', className: 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20' };
-    case 'DIRECT':
-      return { label: 'Direct Call', className: 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]' };
-    case 'WHATSAPP':
-      return { label: 'WhatsApp', className: 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20' };
-    case 'WEBSITE':
-      return { label: 'Website', className: 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]' };
-    case 'OTHER':
-    default:
-      return { label: 'Direct Other', className: 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]' };
-  }
-};
 
 export const RoomCard: React.FC<RoomCardProps> = ({
   room,

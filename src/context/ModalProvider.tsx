@@ -1,37 +1,6 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { useState } from 'react';
 import type { ReservationRecord } from '../types/operations';
-
-interface PrefillReservationData {
-  roomNumber?: string;
-  checkIn?: string;
-  checkOut?: string;
-  guestName?: string;
-  phone?: string;
-}
-
-interface ModalContextType {
-  isNewReservationOpen: boolean;
-  prefillReservation: PrefillReservationData | null;
-  editingReservation: ReservationRecord | null;
-  openNewReservation: (prefill?: PrefillReservationData) => void;
-  openEditReservation: (reservation: ReservationRecord) => void;
-  closeNewReservation: () => void;
-
-  isFolioOpen: boolean;
-  activeFolioReservation: any | null;
-  openFolio: (reservation: any) => void;
-  closeFolio: () => void;
-
-  isSearchOpen: boolean;
-  openSearch: () => void;
-  closeSearch: () => void;
-
-  isShiftCloseOpen: boolean;
-  openShiftClose: () => void;
-  closeShiftClose: () => void;
-}
-
-const ModalContext = createContext<ModalContextType | undefined>(undefined);
+import { ModalContext, type PrefillReservationData } from './ModalContext';
 
 export const ModalProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isNewReservationOpen, setIsNewReservationOpen] = useState(false);
@@ -103,12 +72,4 @@ export const ModalProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       {children}
     </ModalContext.Provider>
   );
-};
-
-export const useModal = () => {
-  const context = useContext(ModalContext);
-  if (!context) {
-    throw new Error('useModal must be used within a ModalProvider');
-  }
-  return context;
 };

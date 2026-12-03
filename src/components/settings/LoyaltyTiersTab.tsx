@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Award, Plus, Trash2, Save, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -18,27 +18,32 @@ const BADGE_COLOR_OPTIONS = [
 export const LoyaltyTiersTab: React.FC = () => {
   const { tiers, isLoading, isSaving, error, saveTiers } = useLoyaltySettings();
 
-  const [formTiers, setFormTiers] = useState<LoyaltyTierInput[]>([]);
+  const mapTiersToForm = (src: typeof tiers): LoyaltyTierInput[] =>
+    src.map(t => ({
+      tierCode: t.tierCode,
+      name: t.name,
+      minSpend: t.minSpend,
+      minStays: t.minStays,
+      discountPercent: t.discountPercent,
+      badgeColor: t.badgeColor,
+      perks: t.perks || [],
+      displayOrder: t.displayOrder,
+      isActive: t.isActive,
+    }));
+
+  const [formTiers, setFormTiers] = useState<LoyaltyTierInput[]>(() =>
+    tiers && tiers.length > 0 ? mapTiersToForm(tiers) : []
+  );
+  const [prevTiers, setPrevTiers] = useState(tiers);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  useEffect(() => {
+  if (tiers !== prevTiers) {
+    setPrevTiers(tiers);
     if (tiers && tiers.length > 0) {
-      setFormTiers(
-        tiers.map(t => ({
-          tierCode: t.tierCode,
-          name: t.name,
-          minSpend: t.minSpend,
-          minStays: t.minStays,
-          discountPercent: t.discountPercent,
-          badgeColor: t.badgeColor,
-          perks: t.perks || [],
-          displayOrder: t.displayOrder,
-          isActive: t.isActive,
-        }))
-      );
+      setFormTiers(mapTiersToForm(tiers));
     }
-  }, [tiers]);
+  }
 
   const handleFieldChange = (index: number, field: keyof LoyaltyTierInput, val: any) => {
     const updated = [...formTiers];
@@ -109,7 +114,7 @@ export const LoyaltyTiersTab: React.FC = () => {
       await saveTiers(sorted);
       setSuccessMsg('✅ VIP Loyalty Tiers updated successfully! The guest CRM and front desk will now use these thresholds.');
       setTimeout(() => setSuccessMsg(null), 6000);
-    } catch (err: any) {
+    } catch {
       // handled by hook
     }
   };

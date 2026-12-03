@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Sparkles, Trash2, Clock, Users, DollarSign, Plus } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -52,8 +52,11 @@ export const EditUtilityModal: React.FC<EditUtilityModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prevSyncKey, setPrevSyncKey] = useState<string | null>(null);
 
-  useEffect(() => {
+  const syncKey = isOpen && utility ? `open-${utility.id}` : null;
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (isOpen && utility) {
       setBuildingId(utility.buildingId);
       setFloorId(utility.floorId ? String(utility.floorId) : 'NONE');
@@ -67,7 +70,7 @@ export const EditUtilityModal: React.FC<EditUtilityModalProps> = ({
       setAmenities(utility.amenities || []);
       setError(null);
     }
-  }, [isOpen, utility?.id]);
+  }
 
   if (!isOpen || !utility) return null;
 

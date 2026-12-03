@@ -350,19 +350,20 @@ const ChartCore = memo(function ChartCore({
     [data, categoryAccessor]
   );
 
+  const [mountTimestamp] = useState(() => Date.now());
+
   // Create a fake time scale for compatibility with ChartContext
   const fakeTimeScale = useMemo(() => {
-    const now = Date.now();
-    const start = now - data.length * 24 * 60 * 60 * 1000;
+    const start = mountTimestamp - data.length * 24 * 60 * 60 * 1000;
     const scale = {
       ...categoryScale,
-      domain: () => [new Date(start), new Date(now)],
+      domain: () => [new Date(start), new Date(mountTimestamp)],
       range: () => [0, innerWidth] as [number, number],
-      invert: (x: number) => new Date(start + (x / innerWidth) * (now - start)),
+      invert: (x: number) => new Date(start + (x / innerWidth) * (mountTimestamp - start)),
       copy: () => scale,
     };
     return scale;
-  }, [categoryScale, innerWidth, data.length]);
+  }, [categoryScale, innerWidth, data.length, mountTimestamp]);
 
   // Animation timing — replay when motion settings / status change. The
   // reset is adjusted during render ("store previous props in state") instead
@@ -394,7 +395,7 @@ const ChartCore = memo(function ChartCore({
       setIsLoaded(true);
     }, animationDuration + staggerMs);
     return () => clearTimeout(timer);
-  }, [animationDuration, revealSignature, status]);
+  }, [animationDuration, data.length, revealSignature, status]);
 
   useEffect(() => {
     onPhaseChange?.(isLoaded ? "ready" : "revealing");

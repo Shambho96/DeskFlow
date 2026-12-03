@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import useSWR, { mutate as globalMutate } from 'swr';
 import { graphqlRequest } from '../lib/graphql';
 import { useUser } from './useUser';
@@ -240,13 +240,13 @@ export const useOperations = (
     return res.updateReservation;
   };
 
-  const fetchGuestFolio = async (reservationId: number): Promise<GuestFolioRecord | null> => {
+  const fetchGuestFolio = useCallback(async (reservationId: number): Promise<GuestFolioRecord | null> => {
     const res = await graphqlRequest<{ guestFolio: GuestFolioRecord | null }>(
       GET_GUEST_FOLIO,
       { reservationId }
     );
     return res.guestFolio;
-  };
+  }, []);
 
   const lookupGuestByPhone = async (phone: string): Promise<GuestRecord | null> => {
     try {

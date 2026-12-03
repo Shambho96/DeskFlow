@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import useSWR from 'swr';
 import { graphqlRequest } from '../lib/graphql';
 import { useUser } from './useUser';
@@ -176,11 +176,13 @@ export function useGuestCRM() {
   const [page, setPage] = useState(1);
   const [limit] = useState(50);
   const [selectedGuestId, setSelectedGuestId] = useState<number | null>(null);
+  const [prevOutletId, setPrevOutletId] = useState<number | null>(outletId);
 
   // Automatically reset selected guest when active outlet changes
-  useEffect(() => {
+  if (outletId !== prevOutletId) {
+    setPrevOutletId(outletId);
     setSelectedGuestId(null);
-  }, [outletId]);
+  }
 
   // SWR for Guests list - strictly keyed to outletId
   const guestsKey = useMemo(() => {

@@ -35,23 +35,38 @@ export const FolioModal: React.FC = () => {
   const [settling, setSettling] = useState(false);
   const [settled, setSettled] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [prevFolioOpen, setPrevFolioOpen] = useState(isFolioOpen);
+  const [prevFolioRes, setPrevFolioRes] = useState(activeFolioReservation);
+
+  if (isFolioOpen !== prevFolioOpen || activeFolioReservation !== prevFolioRes) {
+    setPrevFolioOpen(isFolioOpen);
+    setPrevFolioRes(activeFolioReservation);
+    if (!activeFolioReservation || !isFolioOpen) {
+      setLiveFolio(null);
+    }
+  }
 
   // Fetch live folio whenever activeFolioReservation changes
   useEffect(() => {
     if (!activeFolioReservation || !isFolioOpen) {
-      setLiveFolio(null);
       return;
     }
 
+    let cancelled = false;
     const numericId = Number(activeFolioReservation.id);
     if (numericId && !isNaN(numericId)) {
       fetchGuestFolio(numericId)
-        .then(folio => setLiveFolio(folio))
+        .then(folio => {
+          if (!cancelled) setLiveFolio(folio);
+        })
         .catch(err => {
           console.warn('Could not fetch live folio, falling back to active reservation state:', err);
         });
     }
-  }, [activeFolioReservation, isFolioOpen]);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeFolioReservation, isFolioOpen, fetchGuestFolio]);
 
   if (!activeFolioReservation) return null;
 

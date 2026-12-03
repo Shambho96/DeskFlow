@@ -44,12 +44,18 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prevDefaultFloorId, setPrevDefaultFloorId] = useState(defaultFloorId);
 
-  React.useEffect(() => {
+  if (defaultFloorId !== prevDefaultFloorId) {
+    setPrevDefaultFloorId(defaultFloorId);
     if (defaultFloorId) setFloorId(defaultFloorId);
-    else if (floors.length > 0 && !floorId) setFloorId(floors[0].id);
-    if (categories.length > 0 && !categoryId) setCategoryId(categories[0].id);
-  }, [defaultFloorId, floors, categories]);
+  }
+  if (!floorId && floors.length > 0) {
+    setFloorId(defaultFloorId || floors[0].id);
+  }
+  if (!categoryId && categories.length > 0) {
+    setCategoryId(categories[0].id);
+  }
 
   if (!isOpen) return null;
 

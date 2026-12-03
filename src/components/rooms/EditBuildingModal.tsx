@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Building2, Trash2 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -37,15 +37,18 @@ export const EditBuildingModal: React.FC<EditBuildingModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [prevSyncKey, setPrevSyncKey] = useState<string | null>(null);
 
-  useEffect(() => {
+  const syncKey = isOpen && building ? `open-${building.id}` : null;
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (isOpen && building) {
       setName(building.name);
       setCode(building.code || '');
       setBuildingType(building.buildingType || 'HOTEL_TOWER');
       setError(null);
     }
-  }, [isOpen, building?.id]);
+  }
 
   if (!isOpen || !building) return null;
 

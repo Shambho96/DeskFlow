@@ -193,53 +193,62 @@ export const RoomsPage: React.FC = () => {
     });
   };
 
-  useEffect(() => {
-    if (!activeFloorId || activeFloorId === 'ALL') {
-      setCanvasItems([]);
-      return;
-    }
+  const [prevCanvasDeps, setPrevCanvasDeps] = useState({
+    activeFloorId,
+    backendFloors,
+    savedCanvasPositions,
+  });
 
-    const currentFloor = backendFloors.find(f => String(f.id) === String(activeFloorId));
+  if (
+    prevCanvasDeps.activeFloorId !== activeFloorId ||
+    prevCanvasDeps.backendFloors !== backendFloors ||
+    prevCanvasDeps.savedCanvasPositions !== savedCanvasPositions
+  ) {
+    setPrevCanvasDeps({ activeFloorId, backendFloors, savedCanvasPositions });
+    const currentFloor =
+      activeFloorId && activeFloorId !== 'ALL'
+        ? backendFloors.find(f => String(f.id) === String(activeFloorId))
+        : undefined;
+
     if (!currentFloor || !currentFloor.rooms) {
       setCanvasItems([]);
-      return;
+    } else {
+      const cols = 5;
+      const cardW = 152;
+      const cardH = 106;
+      const gapX = 24;
+      const gapY = 24;
+      const startX = 32;
+      const startY = 72;
+
+      const items: CanvasItem[] = currentFloor.rooms.map((rm, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const id = `room-${rm.id}`;
+        const savedPos = savedCanvasPositions[id];
+        const x = savedPos ? savedPos.x : startX + col * (cardW + gapX);
+        const y = savedPos ? savedPos.y : startY + row * (cardH + gapY);
+
+        return {
+          id,
+          floorId: String(currentFloor.id),
+          roomId: String(rm.id),
+          label: `Room ${rm.roomNumber}`,
+          shapeType: 'SQUARE',
+          category: 'ROOM',
+          x,
+          y,
+          typeId: rm.categoryId ? String(rm.categoryId) : undefined,
+          categoryName: rm.categoryName,
+          basePrice: rm.basePrice,
+          status: rm.status,
+          isOccupied: rm.status === 'OCCUPIED'
+        };
+      });
+
+      setCanvasItems(items);
     }
-
-    const cols = 5;
-    const cardW = 152;
-    const cardH = 106;
-    const gapX = 24;
-    const gapY = 24;
-    const startX = 32;
-    const startY = 72;
-
-    const items: CanvasItem[] = currentFloor.rooms.map((rm, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const id = `room-${rm.id}`;
-      const savedPos = savedCanvasPositions[id];
-      const x = savedPos ? savedPos.x : startX + col * (cardW + gapX);
-      const y = savedPos ? savedPos.y : startY + row * (cardH + gapY);
-
-      return {
-        id,
-        floorId: String(currentFloor.id),
-        roomId: String(rm.id),
-        label: `Room ${rm.roomNumber}`,
-        shapeType: 'SQUARE',
-        category: 'ROOM',
-        x,
-        y,
-        typeId: rm.categoryId ? String(rm.categoryId) : undefined,
-        categoryName: rm.categoryName,
-        basePrice: rm.basePrice,
-        status: rm.status,
-        isOccupied: rm.status === 'OCCUPIED'
-      };
-    });
-
-    setCanvasItems(items);
-  }, [activeFloorId, backendFloors, savedCanvasPositions]);
+  }
 
   // Canvas Drag Handlers
   useEffect(() => {

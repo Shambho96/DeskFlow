@@ -30,7 +30,7 @@ interface Step2StayRoomSelectProps {
   onSetStayNights: (n: number) => void;
   adults: number;
   setAdults: (val: number) => void;
-  children: number;
+  childrenCount: number;
   setChildren: (val: number) => void;
   activeCategories: RoomCategoryOption[];
   selectedCategoryId: number;
@@ -55,7 +55,7 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
   onSetStayNights,
   adults,
   setAdults,
-  children,
+  childrenCount,
   setChildren,
   activeCategories,
   selectedCategoryId,
@@ -136,7 +136,7 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
             type="number"
             min={0}
             max={3}
-            value={children}
+            value={childrenCount}
             onChange={e => setChildren(Number(e.target.value))}
           />
         </div>

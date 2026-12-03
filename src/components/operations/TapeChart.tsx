@@ -37,7 +37,7 @@ export const TapeChart: React.FC<TapeChartProps> = ({
   onOpenFolio,
   isLoading
 }) => {
-  const rooms = tapeChart?.rooms || [];
+  const rooms = useMemo(() => tapeChart?.rooms || [], [tapeChart?.rooms]);
   const reservations = tapeChart?.reservations || [];
 
   // Generate 7 consecutive days starting from selectedDate
@@ -87,7 +87,7 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     });
 
     const sorted = Array.from(map.entries()).sort((a, b) => Number(a[0]) - Number(b[0]));
-    sorted.forEach(([_, rms]) => {
+    sorted.forEach(([, rms]) => {
       rms.sort((a, b) => a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true }));
     });
     return sorted;

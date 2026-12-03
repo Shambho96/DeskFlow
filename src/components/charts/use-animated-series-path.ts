@@ -3,7 +3,7 @@
 import type { CurveFactory } from "d3-shape";
 import { curveLinear } from "d3-shape";
 import { animate, useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LINE_LOADING_PULSE_EASE } from "./line-loading-timing";
 import {
   computeSeriesPathPoints,
@@ -111,6 +111,7 @@ export function useAnimatedSeriesPath({
     settledYScale,
     dataKey,
     curve,
+    settledYDomainKey,
   });
   // Synced in a layout effect declared before the tween effect (not during
   // render) so `renderFrame(0)` and every animation frame see this commit's
@@ -124,9 +125,10 @@ export function useAnimatedSeriesPath({
       settledYScale,
       dataKey,
       curve,
+      settledYDomainKey,
     };
   });
-  const computeLatestTarget = (settled = false) => {
+  const computeLatestTarget = useCallback((settled = false) => {
     const latest = latestRef.current;
     return computeSeriesPathPoints(
       latest.renderData,
@@ -135,7 +137,7 @@ export function useAnimatedSeriesPath({
       settled ? latest.settledYScale : latest.yScale,
       latest.dataKey
     );
-  };
+  }, []);
 
   const shouldAnimate =
     enabled &&
@@ -157,12 +159,12 @@ export function useAnimatedSeriesPath({
     const dataChanged = prevDataSignatureRef.current !== dataSignature;
     prevDataSignatureRef.current = dataSignature;
     const yDomainChanged =
-      prevSettledYDomainKeyRef.current !== settledYDomainKey;
-    prevSettledYDomainKeyRef.current = settledYDomainKey;
+      prevSettledYDomainKeyRef.current !== latestRef.current.settledYDomainKey;
+    prevSettledYDomainKeyRef.current = latestRef.current.settledYDomainKey;
 
     if (!shouldAnimate) {
       animatingRef.current = false;
-      displayedRef.current = { points: targetPoints, polyline: false };
+      displayedRef.current = { points: computeLatestTarget(), polyline: false };
       prevTransitionSignatureRef.current = transitionSignature;
       return;
     }
@@ -173,11 +175,11 @@ export function useAnimatedSeriesPath({
     prevTransitionSignatureRef.current = transitionSignature;
 
     const from = displayedRef.current ?? {
-      points: targetPoints,
+      points: computeLatestTarget(),
       polyline: false,
     };
     if (from.points.length === 0) {
-      displayedRef.current = { points: targetPoints, polyline: false };
+      displayedRef.current = { points: computeLatestTarget(), polyline: false };
       return;
     }
 
@@ -188,7 +190,7 @@ export function useAnimatedSeriesPath({
     const morph = dataChanged || from.polyline;
     const fromPolyline = from.polyline
       ? from.points
-      : flattenSeriesPath(from.points, curve);
+      : flattenSeriesPath(from.points, latestRef.current.curve);
     // When new data also moves the y-domain, hold the line in place while the
     // grid and y-axis tween to the new scale, then morph straight to its
     // settled pixels — morphing against the mid-tween scale sends the line
@@ -241,6 +243,7 @@ export function useAnimatedSeriesPath({
       animatingRef.current = false;
     };
   }, [
+    computeLatestTarget,
     transitionSignature,
     dataSignature,
     shouldAnimate,

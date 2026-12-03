@@ -1,8 +1,8 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { ThemeProvider } from './context/ThemeContext';
-import { HotelProvider } from './context/HotelContext';
-import { ModalProvider } from './context/ModalContext';
+import { ThemeProvider } from './context/ThemeProvider';
+import { HotelProvider } from './context/HotelProvider';
+import { ModalProvider } from './context/ModalProvider';
 
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './layouts/AppShell';

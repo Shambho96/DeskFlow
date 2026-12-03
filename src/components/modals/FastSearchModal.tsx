@@ -13,14 +13,22 @@ export const FastSearchModal: React.FC = () => {
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'IN_HOUSE' | 'ARRIVALS' | 'DEPARTURES'>('ALL');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [prevSearchOpen, setPrevSearchOpen] = useState(isSearchOpen);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  if (isSearchOpen !== prevSearchOpen) {
+    setPrevSearchOpen(isSearchOpen);
+    if (isSearchOpen) {
+      setQuery('');
+      setSelectedIndex(0);
+    }
+  }
 
   // Focus input when opened
   useEffect(() => {
     if (isSearchOpen) {
-      setQuery('');
-      setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      const timer = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
     }
   }, [isSearchOpen]);
 

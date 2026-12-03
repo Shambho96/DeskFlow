@@ -143,10 +143,13 @@ export const HeaderNav: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [openSearch]);
 
-  // Close mobile on route change
-  useEffect(() => {
+  const [prevPathname, setPrevPathname] = useState(location.pathname);
+
+  // Close mobile menu on route change
+  if (location.pathname !== prevPathname) {
+    setPrevPathname(location.pathname);
     setMobileMenuOpen(false);
-  }, [location.pathname]);
+  }
 
   const activeId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const activeOutlet = useMemo(() => outlets.find(o => o.id === activeId), [outlets, activeId]);

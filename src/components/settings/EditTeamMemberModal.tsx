@@ -1,6 +1,6 @@
 import type { CountryCode } from 'libphonenumber-js';
 import { AlertCircle, Building2, CheckCircle2, Lock, Mail, Shield, User } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { getPhoneInputParts, normalizePhoneNumber } from '../../lib/phone';
 import type { TeamMember, TeamRole, UpdateMemberInput } from '../../types/team';
 import { Button } from '../ui/Button';
@@ -41,9 +41,11 @@ export const EditTeamMemberModal: React.FC<EditTeamMemberModalProps> = ({
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [prevSyncKey, setPrevSyncKey] = useState<string | null>(null);
 
-  // Synchronize state when modal opens or target member changes
-  useEffect(() => {
+  const syncKey = open && member ? `open-${member.id}` : null;
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (member && open) {
       setName(member.name || '');
       setRole(member.role);
@@ -54,7 +56,7 @@ export const EditTeamMemberModal: React.FC<EditTeamMemberModalProps> = ({
       setPassword('');
       setError(null);
     }
-  }, [member, open]);
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
