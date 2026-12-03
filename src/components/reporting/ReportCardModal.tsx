@@ -50,6 +50,9 @@ const CATEGORIES: Array<{ id: string; label: string; icon: string }> = [
   { id: 'YIELD', label: 'Yield & Rates', icon: '📈' },
   { id: 'PAYMENT', label: 'Payments & Cash', icon: '💳' },
   { id: 'OPERATIONS', label: 'Front Desk & Guest', icon: '🛎️' },
+  { id: 'GUEST', label: 'Guest & Loyalty', icon: '👥' },
+  { id: 'CHANNELS', label: 'Channels & Cancels', icon: '📲' },
+  { id: 'HOUSEKEEPING', label: 'Housekeeping & Maint.', icon: '🧹' },
 ];
 
 const CHART_TYPES = [

@@ -9,9 +9,12 @@ import type {
   HousekeepingBoardPayload,
   GuestFolioRecord,
   CreateReservationInput,
+  UpdateReservationInput,
   SettlePaymentInput,
   ReservationRecord,
-  GuestRecord
+  ReservationsPagePayload,
+  GuestRecord,
+  CategoryAvailability,
 } from '../types/operations';
 
 import {
@@ -26,7 +29,11 @@ import {
   CHECK_OUT_MUTATION,
   SETTLE_FOLIO_PAYMENT_MUTATION,
   UPDATE_HOUSEKEEPING_TASK_MUTATION,
-  REASSIGN_ROOM_MUTATION
+  REASSIGN_ROOM_MUTATION,
+  GET_OPERATIONS_RESERVATIONS_PAGE,
+  GET_CATEGORY_AVAILABILITY,
+  UPDATE_RESERVATION_TAGS_NOTES_MUTATION,
+  UPDATE_RESERVATION_MUTATION,
 } from '../graphql/operationsQueries';
 
 export {
@@ -51,7 +58,8 @@ export {
 export const useOperations = (
   dateStr: string,
   buildingIdFilter?: string,
-  floorIdFilter?: string
+  floorIdFilter?: string,
+  enabled: boolean = true
 ) => {
   const { user } = useUser();
 
@@ -69,7 +77,8 @@ export const useOperations = (
 
   // 1. Operations Room Board SWR
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
-  const boardKey = outletId ? ['operationsBoard', outletId, dateStr, parsedBuildingId, parsedFloorId] : null;
+  const shouldFetch = Boolean(outletId && enabled);
+  const boardKey = shouldFetch ? ['operationsBoard', outletId, dateStr, parsedBuildingId, parsedFloorId] : null;
   const {
     data: boardData,
     error: boardError,
@@ -82,11 +91,11 @@ export const useOperations = (
       buildingId: parsedBuildingId,
       floorId: parsedFloorId
     }),
-    { revalidateOnFocus: true, dedupingInterval: 3000 }
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
   // 2. Operations Kanban SWR
-  const kanbanKey = outletId ? ['operationsKanban', outletId, dateStr] : null;
+  const kanbanKey = shouldFetch ? ['operationsKanban', outletId, dateStr] : null;
   const {
     data: kanbanData,
     error: kanbanError,
@@ -95,11 +104,11 @@ export const useOperations = (
   } = useSWR<{ operationsKanban: OperationsKanbanPayload }>(
     kanbanKey,
     () => graphqlRequest(GET_OPERATIONS_KANBAN, { dateStr }),
-    { revalidateOnFocus: true, dedupingInterval: 3000 }
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
   // 3. Operations Tape Chart SWR
-  const tapeKey = outletId ? ['operationsTapeChart', outletId, dateStr] : null;
+  const tapeKey = shouldFetch ? ['operationsTapeChart', outletId, dateStr] : null;
   const {
     data: tapeData,
     error: tapeError,
@@ -108,11 +117,11 @@ export const useOperations = (
   } = useSWR<{ operationsTapeChart: OperationsTapeChartPayload }>(
     tapeKey,
     () => graphqlRequest(GET_OPERATIONS_TAPE_CHART, { startDateStr: dateStr, daysCount: 7 }),
-    { revalidateOnFocus: true, dedupingInterval: 3000 }
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
   // 4. Housekeeping Board SWR
-  const hkKey = outletId ? ['housekeepingBoard', outletId, parsedFloorId] : null;
+  const hkKey = shouldFetch ? ['housekeepingBoard', outletId, parsedFloorId] : null;
   const {
     data: housekeepingData,
     error: housekeepingError,
@@ -121,7 +130,7 @@ export const useOperations = (
   } = useSWR<{ housekeepingBoard: HousekeepingBoardPayload }>(
     hkKey,
     () => graphqlRequest(GET_HOUSEKEEPING_BOARD, { floorId: parsedFloorId }),
-    { revalidateOnFocus: true, dedupingInterval: 3000 }
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
   // Global refresh
@@ -132,6 +141,7 @@ export const useOperations = (
       mutateTape(),
       mutateHousekeeping(),
       globalMutate(key => Array.isArray(key) && key[0] === 'crm_guests'),
+      globalMutate(key => Array.isArray(key) && key[0] === 'operationsReservationsPage'),
       globalMutate('crm_guest_stats')
     ]);
   };
@@ -149,15 +159,20 @@ export const useOperations = (
     );
     await Promise.all([
       refreshAll(),
+      globalMutate(key => Array.isArray(key) && key[0] === 'operationsReservations'),
+      globalMutate(key => Array.isArray(key) && key[0] === 'categoryAvailability'),
       globalMutate(key => Array.isArray(key) && key[0] === 'crm_guests'),
       globalMutate('crm_guest_stats')
     ]);
     return res.createReservation;
   };
 
-  const checkInGuest = async (reservationId: number) => {
-    const res = await graphqlRequest(CHECK_IN_MUTATION, { reservationId });
-    await refreshAll();
+  const checkInGuest = async (reservationId: number, roomId?: number) => {
+    const res = await graphqlRequest(CHECK_IN_MUTATION, { reservationId, roomId });
+    await Promise.all([
+      refreshAll(),
+      globalMutate(key => Array.isArray(key) && key[0] === 'operationsReservations'),
+    ]);
     return res.checkInGuest;
   };
 
@@ -191,8 +206,38 @@ export const useOperations = (
       REASSIGN_ROOM_MUTATION,
       { reservationId, newRoomId }
     );
-    await refreshAll();
+    await Promise.all([
+      refreshAll(),
+      globalMutate(key => Array.isArray(key) && key[0] === 'operationsReservations'),
+    ]);
     return res.reassignRoom;
+  };
+
+  const updateReservationTagsNotes = async (
+    reservationId: number,
+    specialRequests?: string[],
+    reservationNotes?: string
+  ) => {
+    const res = await graphqlRequest(UPDATE_RESERVATION_TAGS_NOTES_MUTATION, {
+      reservationId,
+      specialRequests,
+      reservationNotes,
+    });
+    await Promise.all([
+      refreshAll(),
+      globalMutate(key => Array.isArray(key) && key[0] === 'operationsReservations'),
+    ]);
+    return res.updateReservationTagsNotes;
+  };
+
+  const updateReservation = async (input: UpdateReservationInput) => {
+    const res = await graphqlRequest(UPDATE_RESERVATION_MUTATION, { input });
+    await Promise.all([
+      refreshAll(),
+      globalMutate(key => Array.isArray(key) && key[0] === 'operationsReservationsPage'),
+      globalMutate(key => Array.isArray(key) && key[0] === 'categoryAvailability'),
+    ]);
+    return res.updateReservation;
   };
 
   const fetchGuestFolio = async (reservationId: number): Promise<GuestFolioRecord | null> => {
@@ -240,8 +285,105 @@ export const useOperations = (
     settleFolioPayment,
     updateHousekeepingTask,
     reassignRoom,
+    updateReservationTagsNotes,
+    updateReservation,
     fetchGuestFolio,
     lookupGuestByPhone,
     refreshAll
+  };
+};
+
+export const useCategoryAvailability = (
+  checkInDate: string,
+  checkOutDate: string,
+  enabled: boolean = true
+) => {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
+  const key =
+    outletId && enabled && checkInDate && checkOutDate && checkOutDate > checkInDate
+      ? ['categoryAvailability', outletId, checkInDate, checkOutDate]
+      : null;
+
+  const { data, isLoading, mutate } = useSWR<{ categoryAvailability: CategoryAvailability[] }>(
+    key,
+    () => graphqlRequest(GET_CATEGORY_AVAILABILITY, { checkInDate, checkOutDate }),
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
+  );
+
+  return {
+    availability: data?.categoryAvailability ?? [],
+    isLoading,
+    refreshAvailability: mutate,
+  };
+};
+
+export const useOperationsReservationsPage = ({
+  enabled = true,
+  dateStr,
+  statusFilter = 'ALL',
+  bookingSource = 'ALL',
+  search = '',
+  page = 1,
+  pageSize = 10,
+}: {
+  enabled?: boolean;
+  dateStr?: string;
+  statusFilter?: string;
+  bookingSource?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}) => {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
+  const cleanSearch = search.trim();
+  const key =
+    outletId && enabled
+      ? [
+          'operationsReservationsPage',
+          outletId,
+          dateStr || 'ALL',
+          statusFilter,
+          bookingSource,
+          cleanSearch,
+          page,
+          pageSize,
+        ]
+      : null;
+
+  const { data, error, isLoading, mutate } = useSWR<{
+    operationsReservationsPage: ReservationsPagePayload;
+  }>(
+    key,
+    () =>
+      graphqlRequest(GET_OPERATIONS_RESERVATIONS_PAGE, {
+        dateStr: dateStr || null,
+        statusFilter,
+        bookingSource,
+        search: cleanSearch || null,
+        page,
+        pageSize,
+      }),
+    { revalidateOnFocus: false, dedupingInterval: 5000, keepPreviousData: true }
+  );
+
+  const payload = data?.operationsReservationsPage;
+
+  return {
+    reservations: payload?.items ?? [],
+    totalCount: payload?.totalCount ?? 0,
+    page: payload?.page ?? page,
+    pageSize: payload?.pageSize ?? pageSize,
+    totalPages: payload?.totalPages ?? 1,
+    stats: {
+      total: payload?.allCount ?? 0,
+      unassigned: payload?.unassignedCount ?? 0,
+      arrivingToday: payload?.arrivingTodayCount ?? 0,
+      checkedIn: payload?.checkedInCount ?? 0,
+    },
+    error,
+    isLoading,
+    refreshReservations: mutate,
   };
 };

@@ -275,11 +275,15 @@ export const CREATE_RESERVATION_MUTATION = `
       reservationCode
       roomId
       roomNumber
+      categoryId
+      categoryName
       checkInDate
       checkOutDate
       status
       bookingSource
       purposeOfVisit
+      specialRequests
+      reservationNotes
       ratePerNight
       totalRoomCharges
       taxAmount
@@ -302,11 +306,12 @@ export const CREATE_RESERVATION_MUTATION = `
 `;
 
 export const CHECK_IN_MUTATION = `
-  mutation CheckInGuest($reservationId: Int!) {
-    checkInGuest(reservationId: $reservationId) {
+  mutation CheckInGuest($reservationId: Int!, $roomId: Int) {
+    checkInGuest(reservationId: $reservationId, roomId: $roomId) {
       id
       status
       actualCheckInTime
+      roomId
       roomNumber
     }
   }
@@ -354,6 +359,212 @@ export const REASSIGN_ROOM_MUTATION = `
       roomId
       roomNumber
       status
+    }
+  }
+`;
+
+export const GET_OPERATIONS_RESERVATIONS = `
+  query GetOperationsReservations(
+    $dateStr: String
+    $statusFilter: String
+    $bookingSource: String
+    $unassignedOnly: Boolean
+    $limit: Int
+  ) {
+    operationsReservations(
+      dateStr: $dateStr
+      statusFilter: $statusFilter
+      bookingSource: $bookingSource
+      unassignedOnly: $unassignedOnly
+      limit: $limit
+    ) {
+      id
+      reservationCode
+      roomId
+      roomNumber
+      categoryId
+      categoryName
+      checkInDate
+      checkOutDate
+      actualCheckInTime
+      actualCheckOutTime
+      eta
+      status
+      bookingSource
+      purposeOfVisit
+      adultsCount
+      childrenCount
+      specialRequests
+      reservationNotes
+      ratePerNight
+      totalRoomCharges
+      taxAmount
+      grandTotal
+      paidAmount
+      balanceDue
+      guest {
+        id
+        firstName
+        lastName
+        fullName
+        phone
+        email
+        idType
+        idNumber
+        dateOfBirth
+        city
+        state
+        purposeOfVisit
+        vipStatus
+        specialRequests
+      }
+    }
+  }
+`;
+
+export const GET_CATEGORY_AVAILABILITY = `
+  query GetCategoryAvailability($checkInDate: String!, $checkOutDate: String!) {
+    categoryAvailability(checkInDate: $checkInDate, checkOutDate: $checkOutDate) {
+      categoryId
+      categoryName
+      basePrice
+      totalRooms
+      bookedCount
+      availableCount
+    }
+  }
+`;
+
+export const GET_OPERATIONS_RESERVATIONS_PAGE = `
+  query GetOperationsReservationsPage(
+    $dateStr: String
+    $statusFilter: String
+    $bookingSource: String
+    $search: String
+    $page: Int
+    $pageSize: Int
+  ) {
+    operationsReservationsPage(
+      dateStr: $dateStr
+      statusFilter: $statusFilter
+      bookingSource: $bookingSource
+      search: $search
+      page: $page
+      pageSize: $pageSize
+    ) {
+      totalCount
+      page
+      pageSize
+      totalPages
+      allCount
+      unassignedCount
+      arrivingTodayCount
+      checkedInCount
+      items {
+        id
+        reservationCode
+        roomId
+        roomNumber
+        categoryId
+        categoryName
+        checkInDate
+        checkOutDate
+        actualCheckInTime
+        actualCheckOutTime
+        eta
+        status
+        bookingSource
+        purposeOfVisit
+        adultsCount
+        childrenCount
+        specialRequests
+        reservationNotes
+        ratePerNight
+        totalRoomCharges
+        taxAmount
+        grandTotal
+        paidAmount
+        balanceDue
+        guest {
+          id
+          firstName
+          lastName
+          fullName
+          phone
+          email
+          idType
+          idNumber
+          dateOfBirth
+          city
+          state
+          purposeOfVisit
+          vipStatus
+          specialRequests
+        }
+      }
+    }
+  }
+`;
+
+export const UPDATE_RESERVATION_TAGS_NOTES_MUTATION = `
+  mutation UpdateReservationTagsNotes(
+    $reservationId: Int!
+    $specialRequests: [String!]
+    $reservationNotes: String
+  ) {
+    updateReservationTagsNotes(
+      reservationId: $reservationId
+      specialRequests: $specialRequests
+      reservationNotes: $reservationNotes
+    ) {
+      id
+      specialRequests
+      reservationNotes
+    }
+  }
+`;
+
+export const UPDATE_RESERVATION_MUTATION = `
+  mutation UpdateReservation($input: UpdateReservationInput!) {
+    updateReservation(input: $input) {
+      id
+      reservationCode
+      roomId
+      roomNumber
+      categoryId
+      categoryName
+      checkInDate
+      checkOutDate
+      eta
+      status
+      bookingSource
+      purposeOfVisit
+      adultsCount
+      childrenCount
+      specialRequests
+      reservationNotes
+      ratePerNight
+      totalRoomCharges
+      taxAmount
+      grandTotal
+      paidAmount
+      balanceDue
+      guest {
+        id
+        firstName
+        lastName
+        fullName
+        phone
+        email
+        idType
+        idNumber
+        dateOfBirth
+        city
+        state
+        purposeOfVisit
+        vipStatus
+        specialRequests
+      }
     }
   }
 `;

@@ -67,12 +67,25 @@ export const ReportCardItem: React.FC<ReportCardItemProps> = React.memo(({
     custom: card.date_from && card.date_to ? `${card.date_from} – ${card.date_to}` : 'Custom Range',
   };
 
-  // Format currency / number
+  // Format currency / number using metric catalog unit
   const formatVal = (val: number, key: string) => {
-    if (key.includes('pct') || key.includes('occupancy')) {
+    const unit = AVAILABLE_METRICS.find(m => m.key === key)?.unit;
+    if (unit === '%' || key.includes('pct') || key.includes('occupancy')) {
       return `${val.toFixed(1)}%`;
     }
-    if (key.includes('count') || key.includes('bookings') || key.includes('arrivals') || key.includes('departures')) {
+    if (unit === 'nights') {
+      return `${val.toFixed(1)} nights`;
+    }
+    if (unit === 'mins') {
+      return `${val.toFixed(1)} mins`;
+    }
+    if (
+      unit === 'count' ||
+      key.includes('count') ||
+      key.includes('bookings') ||
+      key.includes('arrivals') ||
+      key.includes('departures')
+    ) {
       return val.toLocaleString('en-IN');
     }
     return `₹${val.toLocaleString('en-IN')}`;

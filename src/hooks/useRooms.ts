@@ -73,12 +73,12 @@ interface CampusDataResponse {
   roomCategories: BackendRoomCategory[];
 }
 
-export function useRooms() {
+export function useRooms(enabled: boolean = true) {
   const { user } = useUser();
   const outletId = user?.active_outlet_id;
 
   // SWR automatically revalidates whenever the active outlet changes!
-  const swrKey = outletId ? ['hotel-campus-data', outletId] : null;
+  const swrKey = outletId && enabled ? ['hotel-campus-data', outletId] : null;
 
   const { data, error, isLoading, isValidating, mutate } = useSWR<CampusDataResponse>(
     swrKey,
@@ -86,8 +86,8 @@ export function useRooms() {
       return await graphqlRequest<CampusDataResponse>(GET_CAMPUS_DATA_QUERY);
     },
     {
-      revalidateOnFocus: true,
-      dedupingInterval: 5000,
+      revalidateOnFocus: false,
+      dedupingInterval: 60000,
       keepPreviousData: false,
     }
   );

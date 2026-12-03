@@ -24,7 +24,12 @@ export const FolioModal: React.FC = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   });
 
-  const { fetchGuestFolio, settleFolioPayment, checkOutGuest: backendCheckOut } = useOperations(todayStr);
+  const { fetchGuestFolio, settleFolioPayment, checkOutGuest: backendCheckOut } = useOperations(
+    todayStr,
+    undefined,
+    undefined,
+    false
+  );
 
   const [liveFolio, setLiveFolio] = useState<GuestFolioRecord | null>(null);
   const [settling, setSettling] = useState(false);

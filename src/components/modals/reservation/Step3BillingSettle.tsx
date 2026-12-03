@@ -50,7 +50,9 @@ export const Step3BillingSettle: React.FC<Step3BillingSettleProps> = ({
         </div>
         <div className="flex justify-between">
           <span className="text-[var(--muted-foreground)]">Assigned Room:</span>
-          <span className="font-bold text-[var(--primary)]">Room {selectedRoomNumber || 'Auto-assign'}</span>
+          <span className="font-bold text-[var(--primary)]">
+            {selectedRoomNumber ? `Room ${selectedRoomNumber}` : 'Assign at Check-in (Category Pool)'}
+          </span>
         </div>
         <div className="flex justify-between">
           <span className="text-[var(--muted-foreground)]">Direct Source:</span>

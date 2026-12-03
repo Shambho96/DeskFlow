@@ -55,6 +55,8 @@ export interface ReservationRecord {
   purposeOfVisit?: string;
   adultsCount: number;
   childrenCount: number;
+  specialRequests?: string[];
+  reservationNotes?: string;
   ratePerNight: number;
   totalRoomCharges: number;
   taxAmount: number;
@@ -181,6 +183,7 @@ export interface CreateReservationInput {
   idType?: string;
   idNumber?: string;
   specialRequests?: string[];
+  reservationNotes?: string;
   bookingSource?: BookingSource;
   adultsCount?: number;
   childrenCount?: number;
@@ -202,4 +205,51 @@ export interface SettlePaymentInput {
   paymentMethod: PaymentMethod;
   transactionRef?: string;
   idempotencyKey?: string;
+}
+
+export interface CategoryAvailability {
+  categoryId: number;
+  categoryName: string;
+  basePrice: number;
+  totalRooms: number;
+  bookedCount: number;
+  availableCount: number;
+}
+
+export interface ReservationsPagePayload {
+  items: ReservationRecord[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  allCount: number;
+  unassignedCount: number;
+  arrivingTodayCount: number;
+  checkedInCount: number;
+}
+
+export interface UpdateReservationInput {
+  reservationId: number;
+  categoryId?: number;
+  roomId?: number;
+  clearRoom?: boolean;
+  checkInDate?: string;
+  checkOutDate?: string;
+  guestFirstName?: string;
+  guestLastName?: string;
+  guestPhone?: string;
+  guestEmail?: string;
+  idType?: string;
+  idNumber?: string;
+  dateOfBirth?: string;
+  city?: string;
+  state?: string;
+  purposeOfVisit?: string;
+  bookingSource?: BookingSource;
+  adultsCount?: number;
+  childrenCount?: number;
+  eta?: string;
+  ratePerNight?: number;
+  specialRequests?: string[];
+  reservationNotes?: string;
 }

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useHotel } from '../../context/HotelContext';
 import { useRooms } from '../../hooks/useRooms';
-import { useOperations } from '../../hooks/useOperations';
+import { useOperations, useCategoryAvailability } from '../../hooks/useOperations';
 import { useHotelPreferences } from '../../hooks/useHotelPreferences';
 import { useModal } from '../../context/ModalContext';
 import { getPhoneInputParts, normalizePhoneNumber } from '../../lib/phone';
@@ -29,9 +29,14 @@ import { Step2StayRoomSelect } from './reservation/Step2StayRoomSelect';
 import { Step3BillingSettle } from './reservation/Step3BillingSettle';
 
 export const NewReservationModal: React.FC = () => {
-  const { isNewReservationOpen, closeNewReservation, prefillReservation } = useModal();
+  const {
+    isNewReservationOpen,
+    closeNewReservation,
+    prefillReservation,
+    editingReservation,
+  } = useModal();
   const { roomTypes: fallbackRoomTypes, addReservation, reservations: hotelReservations } = useHotel();
-  const { categories, allRooms } = useRooms();
+  const { categories, allRooms } = useRooms(isNewReservationOpen);
 
   const [todayStr] = useState(() => {
     const d = new Date();
@@ -50,8 +55,17 @@ export const NewReservationModal: React.FC = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   });
 
-  // Active operations hook for mutations, live room availability & guest lookup
-  const { createReservation, checkInGuest, tapeChart, lookupGuestByPhone } = useOperations(checkIn);
+  const { availability: categoryAvailability } = useCategoryAvailability(
+    checkIn,
+    checkOut,
+    isNewReservationOpen
+  );
+  const { createReservation, updateReservation, checkInGuest, tapeChart, lookupGuestByPhone } = useOperations(
+    checkIn,
+    undefined,
+    undefined,
+    isNewReservationOpen
+  );
   const { activeSpecialRequests, activeGuestTags } = useHotelPreferences();
   const [customTagInput, setCustomTagInput] = useState('');
 
@@ -73,6 +87,8 @@ export const NewReservationModal: React.FC = () => {
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<number>(() => activeCategories[0]?.id || 1);
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
+  const [assignAtCheckIn, setAssignAtCheckIn] = useState<boolean>(true);
+  const [reservationNotes, setReservationNotes] = useState<string>('');
 
   // Step 1 State - Guest Details
   const [phone, setPhone] = useState('');
@@ -112,7 +128,13 @@ export const NewReservationModal: React.FC = () => {
   // Prefill handling from board / tape chart
   useEffect(() => {
     if (prefillReservation && isNewReservationOpen) {
-      if (prefillReservation.roomNumber) setSelectedRoomNumber(prefillReservation.roomNumber);
+      if (prefillReservation.roomNumber) {
+        setSelectedRoomNumber(prefillReservation.roomNumber);
+        setAssignAtCheckIn(false);
+      } else {
+        setSelectedRoomNumber('');
+        setAssignAtCheckIn(true);
+      }
       if (prefillReservation.checkIn) setCheckIn(prefillReservation.checkIn);
       if (prefillReservation.checkOut) setCheckOut(prefillReservation.checkOut);
       if (prefillReservation.guestName) {
@@ -127,6 +149,59 @@ export const NewReservationModal: React.FC = () => {
       }
     }
   }, [prefillReservation, isNewReservationOpen]);
+
+  // Edit mode prefill handling
+  useEffect(() => {
+    if (!editingReservation || !isNewReservationOpen) return;
+
+    setStep(1);
+    setErrorMessage(null);
+    setPhoneError('');
+    setSearchStatus('idle');
+    setFoundGuest(null);
+
+    const phoneParts = getPhoneInputParts(editingReservation.guest.phone || '');
+    setPhone(phoneParts.value);
+    setPhoneCountry(phoneParts.country);
+    setFirstName(editingReservation.guest.firstName || '');
+    setLastName(editingReservation.guest.lastName || '');
+    setEmail(editingReservation.guest.email || '');
+    if (editingReservation.guest.idType) {
+      setIdType(normalizeIdType(editingReservation.guest.idType));
+    }
+    setIdNumber(editingReservation.guest.idNumber || '');
+    setDateOfBirth(
+      editingReservation.guest.dateOfBirth
+        ? String(editingReservation.guest.dateOfBirth).slice(0, 10)
+        : ''
+    );
+    setCity(editingReservation.guest.city || '');
+    setStateRegion(editingReservation.guest.state || '');
+    setPurposeOfVisit(
+      editingReservation.purposeOfVisit || editingReservation.guest.purposeOfVisit || ''
+    );
+    setBookingSource(normalizeBookingSource(editingReservation.bookingSource));
+    setSpecialRequests(
+      editingReservation.specialRequests?.length
+        ? editingReservation.specialRequests
+        : editingReservation.guest.specialRequests ?? []
+    );
+    setReservationNotes(editingReservation.reservationNotes || '');
+
+    setCheckIn(editingReservation.checkInDate);
+    setCheckOut(editingReservation.checkOutDate);
+    setSelectedCategoryId(editingReservation.categoryId);
+    if (editingReservation.roomNumber) {
+      setSelectedRoomNumber(editingReservation.roomNumber);
+      setAssignAtCheckIn(false);
+    } else {
+      setSelectedRoomNumber('');
+      setAssignAtCheckIn(true);
+    }
+    setAdults(editingReservation.adultsCount || 1);
+    setChildren(editingReservation.childrenCount || 0);
+    setPaidDeposit(editingReservation.paidAmount || 0);
+  }, [editingReservation, isNewReservationOpen]);
 
   // Clean up debounce timer on unmount
   useEffect(() => {
@@ -190,6 +265,7 @@ export const NewReservationModal: React.FC = () => {
 
     const reservationsList = tapeChart?.reservations || [];
     const conflict = reservationsList.find(res => {
+      if (editingReservation && res.id === editingReservation.id) return false;
       if (res.roomId !== roomId) return false;
       if (res.status === 'CANCELLED' || res.status === 'CHECKED_OUT') return false;
       return !(res.checkOutDate <= checkIn || res.checkInDate >= checkOut);
@@ -215,6 +291,9 @@ export const NewReservationModal: React.FC = () => {
     setIdType('Aadhaar');
     setIdNumber('');
     setSpecialRequests([]);
+    setReservationNotes('');
+    setSelectedRoomNumber('');
+    setAssignAtCheckIn(true);
     setBookingSource('WALKIN');
     setPurposeOfVisit('LEISURE');
     setDateOfBirth('');
@@ -388,7 +467,65 @@ export const NewReservationModal: React.FC = () => {
           return;
         }
       }
-      const roomId = matchedRoom?.id;
+      let roomId = !assignAtCheckIn ? matchedRoom?.id : undefined;
+
+      if (editingReservation) {
+        if (editingReservation.status === 'CHECKED_IN' && !roomId) {
+          setErrorMessage('A checked-in reservation must have a physical room assigned.');
+          setStep(2);
+          setIsSubmitting(false);
+          return;
+        }
+        await updateReservation({
+          reservationId: editingReservation.id,
+          categoryId: selectedCategory.id,
+          roomId: roomId || undefined,
+          clearRoom:
+            assignAtCheckIn &&
+            Boolean(editingReservation.roomId) &&
+            editingReservation.status === 'RESERVED',
+          checkInDate: checkIn,
+          checkOutDate: checkOut,
+          guestFirstName: firstName.trim(),
+          guestLastName: lastName.trim() || 'Guest',
+          guestPhone: normalizedPhone || phone || '+91 99000 00000',
+          guestEmail: email,
+          idType,
+          idNumber,
+          dateOfBirth,
+          city: city.trim(),
+          state: stateRegion.trim(),
+          purposeOfVisit,
+          bookingSource,
+          adultsCount: adults,
+          childrenCount: children,
+          ratePerNight: nightlyRate,
+          specialRequests,
+          reservationNotes: reservationNotes.trim(),
+        });
+        closeNewReservation();
+        resetForm();
+        return;
+      }
+
+      // For instant Walk-in Check-In without a pre-selected room, auto-pick an available clean room in the category
+      if (isInstantCheckIn && !roomId) {
+        const autoRoom =
+          allRooms.find(
+            r =>
+              r.categoryId === selectedCategory.id &&
+              r.status !== 'MAINTENANCE' &&
+              getRoomAvailability(r.id).isAvailable
+          ) || allRooms.find(r => r.categoryId === selectedCategory.id && getRoomAvailability(r.id).isAvailable);
+        if (!autoRoom) {
+          setErrorMessage(`No available ${selectedCategory.name} rooms to check in right now.`);
+          setStep(2);
+          setIsSubmitting(false);
+          return;
+        }
+        roomId = autoRoom.id;
+      }
+
       const idempotencyKey = generateReservationIdempotencyKey();
 
       const createdRes = await createReservation({
@@ -403,6 +540,7 @@ export const NewReservationModal: React.FC = () => {
         idType: idType,
         idNumber: idNumber || undefined,
         specialRequests: specialRequests,
+        reservationNotes: reservationNotes.trim() || undefined,
         bookingSource: bookingSource,
         adultsCount: adults,
         childrenCount: children,
@@ -417,7 +555,7 @@ export const NewReservationModal: React.FC = () => {
       });
 
       if (isInstantCheckIn && createdRes?.id) {
-        await checkInGuest(createdRes.id);
+        await checkInGuest(createdRes.id, roomId);
       }
 
       addReservation({
@@ -460,7 +598,9 @@ export const NewReservationModal: React.FC = () => {
             <DialogTitle className="flex items-center justify-between text-lg font-bold">
               <span className="flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-[var(--primary)]" />
-                Create Direct Booking
+                {editingReservation
+                  ? `Edit Reservation · ${editingReservation.reservationCode}`
+                  : 'Create Direct Booking'}
               </span>
               <span className="text-xs font-mono font-normal text-[var(--muted-foreground)]">
                 Step {step} of 3
@@ -558,6 +698,11 @@ export const NewReservationModal: React.FC = () => {
               activeCategories={activeCategories}
               selectedCategoryId={selectedCategoryId}
               onSelectCategoryId={setSelectedCategoryId}
+              categoryAvailability={categoryAvailability}
+              assignAtCheckIn={assignAtCheckIn}
+              onToggleAssignAtCheckIn={setAssignAtCheckIn}
+              reservationNotes={reservationNotes}
+              onReservationNotesChange={setReservationNotes}
               allRooms={allRooms}
               selectedRoomNumber={selectedRoomNumber}
               onSelectRoomNumber={setSelectedRoomNumber}
@@ -613,6 +758,15 @@ export const NewReservationModal: React.FC = () => {
                 onClick={() => setStep((step + 1) as any)}
               >
                 Continue <ChevronRight className="w-4 h-4" />
+              </Button>
+            ) : editingReservation ? (
+              <Button
+                size="sm"
+                className="bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 font-bold rounded-xl shadow-md cursor-pointer"
+                onClick={() => handleFinish(false)}
+                disabled={isSubmitting}
+              >
+                <Key className="w-4 h-4" /> {isSubmitting ? 'Saving...' : 'Save Changes'}
               </Button>
             ) : (
               <>

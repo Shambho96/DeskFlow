@@ -45,6 +45,9 @@ const METRIC_CATEGORIES = [
   { id: 'YIELD', label: 'Yield & Rates' },
   { id: 'PAYMENT', label: 'Payments' },
   { id: 'OPERATIONS', label: 'Operations' },
+  { id: 'GUEST', label: 'Guest & Loyalty' },
+  { id: 'CHANNELS', label: 'Channels & Cancels' },
+  { id: 'HOUSEKEEPING', label: 'Housekeeping' },
 ] as const;
 
 const FREQUENCIES: AutomationFrequency[] = ['DAILY', 'WEEKLY', 'MONTHLY'];

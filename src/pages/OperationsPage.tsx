@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   BedDouble,
+  ClipboardList,
   Kanban,
   Calendar,
   Sparkles,
   CheckCircle2,
   AlertCircle
 } from 'lucide-react';
-import { useOperations } from '../hooks/useOperations';
+import { useOperations, useOperationsReservationsPage } from '../hooks/useOperations';
 import { useRooms } from '../hooks/useRooms';
 import { useModal } from '../context/ModalContext';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/Tabs';
@@ -16,8 +17,11 @@ import {
   RoomReservationBoard,
   FrontDeskKanban,
   TapeChart,
-  HousekeepingHub
+  HousekeepingHub,
+  ReservationListTab,
+  AssignRoomModal
 } from '../components/operations';
+import type { ReservationRecord } from '../types/operations';
 
 export const OperationsPage: React.FC = () => {
   // Current active operational date (defaults to today)
@@ -26,7 +30,31 @@ export const OperationsPage: React.FC = () => {
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   });
 
-  const [activeMainTab, setActiveMainTab] = useState<'rooms' | 'kanban' | 'tapechart' | 'housekeeping'>('rooms');
+  const [activeMainTab, setActiveMainTab] = useState<'rooms' | 'reservations' | 'kanban' | 'tapechart' | 'housekeeping'>('rooms');
+  const [showAllReservationDates, setShowAllReservationDates] = useState(false);
+  const [resPage, setResPage] = useState(1);
+  const [resPageSize, setResPageSize] = useState(10);
+  const [resStatusFilter, setResStatusFilter] = useState<'ALL' | 'UNASSIGNED' | 'RESERVED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'CANCELLED'>('ALL');
+  const [resSourceFilter, setResSourceFilter] = useState('ALL');
+  const [resSearch, setResSearch] = useState('');
+  const [debouncedResSearch, setDebouncedResSearch] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedResSearch(resSearch);
+      setResPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [resSearch]);
+  const [assignModalState, setAssignModalState] = useState<{
+    isOpen: boolean;
+    mode: 'ASSIGN' | 'CHECK_IN';
+    reservation: ReservationRecord | null;
+  }>({
+    isOpen: false,
+    mode: 'ASSIGN',
+    reservation: null,
+  });
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>('ALL');
   const [selectedFloorId, setSelectedFloorId] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -43,10 +71,10 @@ export const OperationsPage: React.FC = () => {
   };
 
   // Modals
-  const { openNewReservation, openFolio, isNewReservationOpen, isFolioOpen } = useModal();
+  const { openNewReservation, openEditReservation, openFolio, isNewReservationOpen, isFolioOpen } = useModal();
 
   // Hotel rooms & buildings metadata
-  const { buildings, floors } = useRooms();
+  const { buildings, floors, allRooms } = useRooms();
 
   // Backend Operations GraphQL Hook
   const {
@@ -58,8 +86,33 @@ export const OperationsPage: React.FC = () => {
     isBoardLoading,
     checkInGuest,
     checkOutGuest,
+    reassignRoom,
     updateHousekeepingTask
   } = useOperations(selectedDate, selectedBuildingId, selectedFloorId);
+
+  const {
+    reservations: allReservations,
+    totalCount: resTotalCount,
+    page: resCurrentPage,
+    pageSize: resCurrentPageSize,
+    totalPages: resTotalPages,
+    stats: resStats,
+    error: reservationsError,
+    isLoading: isReservationsLoading,
+    refreshReservations,
+  } = useOperationsReservationsPage({
+    enabled: activeMainTab === 'reservations',
+    dateStr: showAllReservationDates ? undefined : selectedDate,
+    statusFilter: resStatusFilter,
+    bookingSource: resSourceFilter,
+    search: debouncedResSearch,
+    page: resPage,
+    pageSize: resPageSize,
+  });
+
+  const pendingAllotmentCount = activeMainTab === 'reservations'
+    ? resStats.unassigned
+    : (kanban?.arrivals || []).filter((r) => !r.roomId && r.status === 'RESERVED').length;
 
   // Fullscreen & Expanded Mode handling
   useEffect(() => {
@@ -160,6 +213,43 @@ export const OperationsPage: React.FC = () => {
     }
   };
 
+  const handleOpenAssignModal = (reservation: ReservationRecord, mode: 'ASSIGN' | 'CHECK_IN') => {
+    setAssignModalState({ isOpen: true, mode, reservation });
+  };
+
+  const handleCloseAssignModal = () => {
+    setAssignModalState({ isOpen: false, mode: 'ASSIGN', reservation: null });
+  };
+
+  const handleConfirmRoomAssignment = async (
+    reservationId: number,
+    roomId: number,
+    mode: 'ASSIGN' | 'CHECK_IN'
+  ) => {
+    try {
+      if (mode === 'CHECK_IN') {
+        await checkInGuest(reservationId, roomId);
+        showNotification('Room assigned and guest checked in successfully!', 'success');
+      } else {
+        await reassignRoom(reservationId, roomId);
+        showNotification('Room allotted to reservation successfully!', 'success');
+      }
+      await refreshReservations();
+    } catch (err: any) {
+      console.error('Room assignment error:', err);
+      showNotification(err.message || 'Failed to allot room.', 'warning');
+      throw err;
+    }
+  };
+
+  const handleListCheckIn = (reservation: ReservationRecord) => {
+    if (!reservation.roomId) {
+      handleOpenAssignModal(reservation, 'CHECK_IN');
+      return;
+    }
+    void handleCheckIn(reservation.id);
+  };
+
   return (
     <div
       ref={operationsContainerRef}
@@ -219,6 +309,19 @@ export const OperationsPage: React.FC = () => {
             >
               <BedDouble className="w-4 h-4" />
               <span>Room Board</span>
+            </TabsTrigger>
+
+            <TabsTrigger
+              value="reservations"
+              className="rounded-xl text-xs font-bold gap-2 data-[state=active]:bg-[var(--card)] data-[state=active]:text-[var(--foreground)] data-[state=active]:shadow-xs"
+            >
+              <ClipboardList className="w-4 h-4" />
+              <span>Reservations</span>
+              {pendingAllotmentCount > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  {pendingAllotmentCount}
+                </span>
+              )}
             </TabsTrigger>
 
             <TabsTrigger
@@ -296,7 +399,59 @@ export const OperationsPage: React.FC = () => {
             isLoading={isLoading}
           />
         </TabsContent>
+
+        {/* Tab 5: Reservations List & Allotment */}
+        <TabsContent value="reservations" className="mt-4">
+          <ReservationListTab
+            reservations={allReservations}
+            totalCount={resTotalCount}
+            page={resCurrentPage}
+            pageSize={resCurrentPageSize}
+            totalPages={resTotalPages}
+            stats={resStats}
+            statusFilter={resStatusFilter}
+            onStatusFilterChange={(status) => {
+              setResStatusFilter(status);
+              setResPage(1);
+            }}
+            sourceFilter={resSourceFilter}
+            onSourceFilterChange={(src) => {
+              setResSourceFilter(src);
+              setResPage(1);
+            }}
+            search={resSearch}
+            onSearchChange={setResSearch}
+            onPageChange={setResPage}
+            onPageSizeChange={(size) => {
+              setResPageSize(size);
+              setResPage(1);
+            }}
+            isLoading={isReservationsLoading}
+            error={reservationsError}
+            selectedDate={selectedDate}
+            showAllDates={showAllReservationDates}
+            onToggleShowAllDates={(showAll) => {
+              setShowAllReservationDates(showAll);
+              setResPage(1);
+            }}
+            onAssignRoom={(res) => handleOpenAssignModal(res, 'ASSIGN')}
+            onEditReservation={openEditReservation}
+            onCheckIn={handleListCheckIn}
+            onCheckOut={(res) => void handleCheckOut(res.id)}
+            onOpenFolio={openFolio}
+          />
+        </TabsContent>
       </Tabs>
+
+      <AssignRoomModal
+        isOpen={assignModalState.isOpen}
+        mode={assignModalState.mode}
+        reservation={assignModalState.reservation}
+        allRooms={allRooms}
+        existingReservations={allReservations}
+        onClose={handleCloseAssignModal}
+        onConfirm={handleConfirmRoomAssignment}
+      />
     </div>
   );
 };

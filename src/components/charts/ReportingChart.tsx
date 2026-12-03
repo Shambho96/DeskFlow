@@ -452,8 +452,11 @@ const CartesianChartInner: React.FC<{
             </p>
             {series.map(s => {
               const val = Number(activeRow[s.metric_key] || 0);
-              const isPct = s.metric_key.includes('occupancy') || s.metric_key.includes('pct');
-              const isRev = s.metric_key.includes('revenue') || s.metric_key.includes('adr') || s.metric_key.includes('revpar');
+              const unit = getMetricUnit(s.metric_key);
+              const isPct = unit === '%';
+              const isRev = unit === '₹';
+              const hasDecimal = isPct || unit === 'nights' || unit === 'mins';
+              const suffix = isPct ? '%' : unit === 'nights' ? ' nights' : unit === 'mins' ? ' mins' : '';
               return (
                 <div
                   key={`tip-${s.metric_key}`}
@@ -472,13 +475,13 @@ const CartesianChartInner: React.FC<{
                       value={val}
                       locales="en-IN"
                       format={
-                        isPct
+                        hasDecimal
                           ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
                           : { maximumFractionDigits: 0 }
                       }
                       transformTiming={{ duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
                     />
-                    {isPct ? '%' : ''}
+                    {suffix}
                   </span>
                 </div>
               );
@@ -684,6 +687,14 @@ const PieDonutChartInner: React.FC<{
   const displayUnit = getMetricUnit(displayKey);
   const isCurrency = displayUnit === '₹';
   const isPercent = displayUnit === '%';
+  const displayHasDecimal = isPercent || displayUnit === 'nights' || displayUnit === 'mins';
+  const displaySuffix = isPercent
+    ? '%'
+    : displayUnit === 'nights'
+    ? ' nights'
+    : displayUnit === 'mins'
+    ? ' mins'
+    : '';
 
   return (
     <div
@@ -740,13 +751,15 @@ const PieDonutChartInner: React.FC<{
               value={Number(displayVal) || 0}
               locales="en-IN"
               format={
-                isPercent
+                displayHasDecimal
                   ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
                   : { maximumFractionDigits: 0 }
               }
               transformTiming={{ duration: 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
             />
-            {isPercent && <span className="ml-0.5 text-lg sm:text-xl font-bold opacity-80">%</span>}
+            {displaySuffix && (
+              <span className="ml-0.5 text-lg sm:text-xl font-bold opacity-80">{displaySuffix}</span>
+            )}
           </div>
           <span
             className="text-xs text-[var(--muted-foreground)] font-bold uppercase tracking-wider truncate max-w-44 mt-0.5 transition-all duration-200 ease-out"
@@ -764,7 +777,12 @@ const PieDonutChartInner: React.FC<{
 
       {/* Floating Hover Badge with Smooth Value Transition */}
       <AnimatePresence>
-        {activeSlice && (
+        {activeSlice && (() => {
+          const sliceUnit = getMetricUnit(activeSlice.metric_key);
+          const sliceHasDecimal = sliceUnit === '%' || sliceUnit === 'nights' || sliceUnit === 'mins';
+          const sliceSuffix =
+            sliceUnit === '%' ? '%' : sliceUnit === 'nights' ? ' nights' : sliceUnit === 'mins' ? ' mins' : '';
+          return (
           <motion.div
             initial={{ opacity: 0, y: -5, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -780,18 +798,18 @@ const PieDonutChartInner: React.FC<{
               {activeSlice.fullLabel || activeSlice.name}:
             </span>
             <span className="font-mono text-[var(--primary)] font-bold inline-flex items-baseline">
-              {getMetricUnit(activeSlice.metric_key) === '₹' && <span className="mr-0.5">₹</span>}
+              {sliceUnit === '₹' && <span className="mr-0.5">₹</span>}
               <NumberFlow
                 value={Number(activeSlice.realValue) || 0}
                 locales="en-IN"
                 format={
-                  getMetricUnit(activeSlice.metric_key) === '%'
+                  sliceHasDecimal
                     ? { minimumFractionDigits: 1, maximumFractionDigits: 1 }
                     : { maximumFractionDigits: 0 }
                 }
                 transformTiming={{ duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
               />
-              {getMetricUnit(activeSlice.metric_key) === '%' && <span className="ml-0.5">%</span>}
+              {sliceSuffix && <span className="ml-0.5">{sliceSuffix}</span>}
             </span>
             {!areMetricsIncompatible && grandTotal > 0 && !isSingleMetricPeriodBreakdown && (
               <span className="text-xs text-[var(--muted-foreground)] font-mono">
@@ -799,7 +817,8 @@ const PieDonutChartInner: React.FC<{
               </span>
             )}
           </motion.div>
-        )}
+          );
+        })()}
       </AnimatePresence>
     </div>
   );
