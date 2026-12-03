@@ -142,7 +142,7 @@ export const useOperations = (
       mutateHousekeeping(),
       globalMutate(key => Array.isArray(key) && key[0] === 'crm_guests'),
       globalMutate(key => Array.isArray(key) && key[0] === 'operationsReservationsPage'),
-      globalMutate('crm_guest_stats')
+      globalMutate(key => Array.isArray(key) && key[0] === 'crm_guest_stats')
     ]);
   };
 
@@ -162,7 +162,7 @@ export const useOperations = (
       globalMutate(key => Array.isArray(key) && key[0] === 'operationsReservations'),
       globalMutate(key => Array.isArray(key) && key[0] === 'categoryAvailability'),
       globalMutate(key => Array.isArray(key) && key[0] === 'crm_guests'),
-      globalMutate('crm_guest_stats')
+      globalMutate(key => Array.isArray(key) && key[0] === 'crm_guest_stats')
     ]);
     return res.createReservation;
   };

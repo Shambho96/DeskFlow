@@ -621,11 +621,12 @@ export const DashboardPage: React.FC = () => {
                     <tr key={res.reservationId} className="hover:bg-[var(--muted)]/40 transition-colors">
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-2.5">
-                          <img
-                            src={`https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(res.guestName)}`}
-                            alt={res.guestName}
-                            className="w-8 h-8 rounded-full bg-[var(--muted)] border border-[var(--border)] shrink-0"
-                          />
+                          <div
+                            aria-label={res.guestName}
+                            className="w-8 h-8 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 shrink-0 flex items-center justify-center text-xs font-bold uppercase"
+                          >
+                            {(res.guestName || 'G').trim().slice(0, 2)}
+                          </div>
                           <div>
                             <div className="font-bold text-[var(--foreground)] flex items-center gap-1.5">
                               {res.guestName}
@@ -767,7 +768,7 @@ export const DashboardPage: React.FC = () => {
 
               <Button
                 size="sm"
-                onClick={() => window.open(`/book/${analytics?.outletId || Number(user?.active_outlet_id) || 1}`, '_blank')}
+                onClick={() => window.open(`/book/${analytics?.outletId || Number(user?.active_outlet_id) || 1}`, '_blank', 'noopener,noreferrer')}
                 className="text-xs font-semibold bg-[var(--primary)] text-white gap-1.5 rounded-xl cursor-pointer"
               >
                 <span>Open Public Page</span>

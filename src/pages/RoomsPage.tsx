@@ -250,6 +250,11 @@ export const RoomsPage: React.FC = () => {
     }
   }
 
+  const canvasItemsRef = useRef(canvasItems);
+  useEffect(() => {
+    canvasItemsRef.current = canvasItems;
+  }, [canvasItems]);
+
   // Canvas Drag Handlers
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -282,7 +287,7 @@ export const RoomsPage: React.FC = () => {
 
     const handleMouseUp = () => {
       if (draggingItemId) {
-        const dragged = canvasItems.find(it => it.id === draggingItemId);
+        const dragged = canvasItemsRef.current.find(it => it.id === draggingItemId);
         if (dragged) {
           saveRoomPosition(dragged.id, dragged.x, dragged.y);
         }
@@ -298,7 +303,7 @@ export const RoomsPage: React.FC = () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [draggingItemId, dragOffset, snapToGrid, canvasItems]);
+  }, [draggingItemId, dragOffset, snapToGrid]);
 
   const handleNodeMouseDown = (e: React.MouseEvent, item: CanvasItem) => {
     e.stopPropagation();

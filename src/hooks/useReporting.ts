@@ -268,6 +268,7 @@ export function useReportExecution(card: CustomReportCard | null, isEnabled = tr
   const normCard = card ? normalizeCard(card) : null;
   const metricsKey = (normCard?.selected_metrics || []).join(',');
   const outletsKey = (normCard?.outlet_ids || []).join(',');
+  const filtersKey = JSON.stringify(normCard?.filters || {});
 
   const key = normCard && isEnabled
     ? [
@@ -280,6 +281,7 @@ export function useReportExecution(card: CustomReportCard | null, isEnabled = tr
         normCard.group_by,
         metricsKey,
         outletsKey,
+        filtersKey,
       ]
     : null;
 
@@ -451,5 +453,6 @@ export function downloadReportCSV(card: CustomReportCard) {
   if (norm.date_from) query.set('date_from', norm.date_from);
   if (norm.date_to) query.set('date_to', norm.date_to);
 
-  window.open(`/api/v1/reports/export?${query.toString()}`, '_blank');
+  const baseUrl = import.meta.env.VITE_API_URL || '';
+  window.open(`${baseUrl}/api/v1/reports/export?${query.toString()}`, '_blank', 'noopener,noreferrer');
 }

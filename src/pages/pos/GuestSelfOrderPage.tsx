@@ -63,6 +63,15 @@ export const GuestSelfOrderPage: React.FC = () => {
     });
   }, [menuItems, activeCategoryId, dietaryFilter, searchQuery]);
 
+  const trackingTimersRef = React.useRef<number[]>([]);
+
+  React.useEffect(() => {
+    return () => {
+      trackingTimersRef.current.forEach(id => window.clearTimeout(id));
+      trackingTimersRef.current = [];
+    };
+  }, []);
+
   const handlePlaceOrder = () => {
     if (cart.length === 0) return;
 
@@ -74,15 +83,21 @@ export const GuestSelfOrderPage: React.FC = () => {
       setSelectedRoomNumber(roomParam);
     }
 
-    const order = fireKot();
+    const order = fireKot(
+      tableParam
+        ? { channel: 'GUEST_QR', tableNumber: tableParam }
+        : { channel: 'ROOM_SERVICE', roomNumber: roomParam }
+    );
     if (order) {
       setPlacedOrderId(order.id);
       setIsCheckoutModalOpen(false);
       setTrackingStep(1);
 
       // Simulate live order status progression for guest experience
-      setTimeout(() => setTrackingStep(2), 3500); // Cooking
-      setTimeout(() => setTrackingStep(3), 8000); // Out for delivery
+      trackingTimersRef.current.push(
+        window.setTimeout(() => setTrackingStep(2), 3500),
+        window.setTimeout(() => setTrackingStep(3), 8000)
+      );
     }
   };
 

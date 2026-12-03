@@ -21,6 +21,13 @@ function notifySubscribers(success: boolean) {
   refreshSubscribers = [];
 }
 
+export function resetRefreshCoordinator(): void {
+  isRefreshing = false;
+  refreshPromise = null;
+  lastSuccessfulRefreshTime = 0;
+  notifySubscribers(false);
+}
+
 /**
  * Attempts to silently refresh the access token.
  * Features:
@@ -61,9 +68,11 @@ export async function tryRefreshToken(): Promise<boolean> {
         return true;
       }
 
+      lastSuccessfulRefreshTime = 0;
       notifySubscribers(false);
       return false;
     } catch {
+      lastSuccessfulRefreshTime = 0;
       notifySubscribers(false);
       return false;
     } finally {
@@ -102,7 +111,8 @@ export async function customFetch<T = any>(
     response.status === 401 &&
     !isRetry &&
     !endpoint.includes('/auth/login') &&
-    !endpoint.includes('/auth/refresh')
+    !endpoint.includes('/auth/refresh') &&
+    !endpoint.includes('/auth/logout')
   ) {
     const refreshed = await tryRefreshToken();
     if (refreshed) {
@@ -122,6 +132,7 @@ export async function customFetch<T = any>(
     if (
       !endpoint.includes('/auth/login') &&
       !endpoint.includes('/auth/refresh') &&
+      !endpoint.includes('/auth/logout') &&
       (isDeactivated || isPermanentAuthFail)
     ) {
       if (typeof window !== 'undefined') {

@@ -35,7 +35,7 @@ export const NewReservationModal: React.FC = () => {
     prefillReservation,
     editingReservation,
   } = useModal();
-  const { roomTypes: fallbackRoomTypes, addReservation, reservations: hotelReservations } = useHotel();
+  const { roomTypes: fallbackRoomTypes, addReservation } = useHotel();
   const { categories, allRooms } = useRooms(isNewReservationOpen);
 
   const [todayStr] = useState(() => {
@@ -112,6 +112,7 @@ export const NewReservationModal: React.FC = () => {
   const [searchStatus, setSearchStatus] = useState<'idle' | 'searching' | 'found' | 'not_found'>('idle');
   const [foundGuest, setFoundGuest] = useState<FoundGuestProfile | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lookupSeqRef = useRef<number>(0);
 
   // Step 3 State - Billing & Settlement
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
@@ -317,6 +318,7 @@ export const NewReservationModal: React.FC = () => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
+    lookupSeqRef.current += 1;
   };
 
   // Debounced Phone Change & CRM Auto-Fill
@@ -343,6 +345,9 @@ export const NewReservationModal: React.FC = () => {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
+    lookupSeqRef.current += 1;
+
+    const seq = ++lookupSeqRef.current;
 
     const rawDigits = val.replace(/\D/g, '');
     if (rawDigits.length < 7) {
@@ -358,37 +363,10 @@ export const NewReservationModal: React.FC = () => {
         const normalized = normalizePhoneNumber(val, country) || val;
 
         let guest = await lookupGuestByPhone(normalized);
+        if (seq !== lookupSeqRef.current) return;
         if (!guest && normalized !== cleanDigits) {
           guest = await lookupGuestByPhone(cleanDigits);
-        }
-
-        if (!guest && hotelReservations && hotelReservations.length > 0) {
-          const matchedRes = hotelReservations.find(r => {
-            if (!r.phone) return false;
-            const rDigits = r.phone.replace(/\D/g, '');
-            return (
-              rDigits.length >= 7 &&
-              (rDigits.endsWith(cleanDigits) || cleanDigits.endsWith(rDigits) || r.phone === normalized)
-            );
-          });
-
-          if (matchedRes) {
-            const nameParts = (matchedRes.guestName || '').trim().split(' ');
-            guest = {
-              id: 0,
-              firstName: nameParts[0] || '',
-              lastName: nameParts.slice(1).join(' ') || '',
-              fullName: matchedRes.guestName || '',
-              phone: matchedRes.phone,
-              email: matchedRes.email || '',
-              idType: matchedRes.idType || 'Aadhaar',
-              idNumber: matchedRes.idNumber || '',
-              vipStatus: matchedRes.tags?.includes('VIP') ? 'VIP' : undefined,
-              nationality: 'Indian',
-              bookingSource: normalizeBookingSource(matchedRes.source),
-              specialRequests: matchedRes.specialRequests || matchedRes.tags || []
-            };
-          }
+          if (seq !== lookupSeqRef.current) return;
         }
 
         if (guest) {

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import useSWR from 'swr';
-import { customFetch, fetcher } from '../lib/api';
+import { customFetch, fetcher, resetRefreshCoordinator } from '../lib/api';
 
 export interface UserContext {
   id: string | number;
@@ -70,6 +70,7 @@ export function useUser() {
     });
 
     // Instantly populate SWR cache with the authenticated user context
+    resetRefreshCoordinator();
     await mutate(res.user, false);
     return res;
   }
@@ -78,9 +79,11 @@ export function useUser() {
    * 2. Log out and wipe SWR cache (POST /api/v1/auth/logout)
    */
   async function logout() {
+    resetRefreshCoordinator();
     try {
       await customFetch('/api/v1/auth/logout', { method: 'POST' });
     } finally {
+      resetRefreshCoordinator();
       // Clear SWR cache and set to null
       await mutate(null as any, false);
     }

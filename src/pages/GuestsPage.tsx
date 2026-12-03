@@ -195,11 +195,12 @@ export const GuestsPage: React.FC = () => {
                       )}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={`https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(g.fullName)}`}
-                          alt={g.fullName}
-                          className="w-10 h-10 rounded-full bg-[var(--muted)] border border-[var(--border)] shrink-0 object-cover"
-                        />
+                        <div
+                          aria-label={g.fullName}
+                          className="w-10 h-10 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 shrink-0 flex items-center justify-center text-xs font-bold uppercase"
+                        >
+                          {(g.fullName || 'G').trim().slice(0, 2)}
+                        </div>
                         <div className="min-w-0 leading-tight">
                           <p className="font-extrabold text-sm text-[var(--foreground)] truncate">
                             {g.fullName}

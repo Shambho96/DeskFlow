@@ -102,6 +102,37 @@ const DINING_SUB_ITEMS = [
   { to: '/pos/menu', label: 'Menu & Pricing', icon: BookOpen },
 ];
 
+const HeaderClock: React.FC = () => {
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const msUntilNextMinute = (60 - new Date().getSeconds()) * 1000;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    const timeoutId = setTimeout(() => {
+      setNow(new Date());
+      intervalId = setInterval(() => setNow(new Date()), 60_000);
+    }, msUntilNextMinute);
+
+    return () => {
+      clearTimeout(timeoutId);
+      if (intervalId) clearInterval(intervalId);
+    };
+  }, []);
+
+  const formattedTime = now.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+
+  return (
+    <div className="hidden xl:flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] font-mono tabular-nums px-2 py-1">
+      <Clock className="w-3.5 h-3.5 opacity-60" />
+      <span>{formattedTime}</span>
+    </div>
+  );
+};
+
 export const HeaderNav: React.FC = () => {
   const { user, switchOutlet, logout } = useUser();
   const { cashRegister } = useHotel();
@@ -117,19 +148,6 @@ export const HeaderNav: React.FC = () => {
   const [outletQuery, setOutletQuery] = useState('');
   const [switchingId, setSwitchingId] = useState<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // Live ticking clock
-  const [now, setNow] = useState<Date>(new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const formattedTime = now.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
 
   // Shortcut ⌘K / Ctrl+K
   useEffect(() => {
@@ -280,10 +298,7 @@ export const HeaderNav: React.FC = () => {
         {/* ── Right: Clean, Flat Utilities (No Pill Overload) ── */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {/* Subtle Live Clock */}
-          <div className="hidden xl:flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] font-mono tabular-nums px-2 py-1">
-            <Clock className="w-3.5 h-3.5 opacity-60" />
-            <span>{formattedTime}</span>
-          </div>
+          <HeaderClock />
 
           {/* Property Switcher */}
           <Popover.Root open={outletOpen} onOpenChange={setOutletOpen}>

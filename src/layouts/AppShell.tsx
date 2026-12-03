@@ -1,11 +1,20 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
 import { HeaderNav } from '../components/navigation/HeaderNav';
-import { NewReservationModal } from '../components/modals/NewReservationModal';
-import { FolioModal } from '../components/modals/FolioModal';
-import { FastSearchModal } from '../components/modals/FastSearchModal';
-import { ShiftCloseModal } from '../components/modals/ShiftCloseModal';
 import { useUser } from '../hooks/useUser';
+
+const NewReservationModal = lazy(() =>
+  import('../components/modals/NewReservationModal').then(m => ({ default: m.NewReservationModal }))
+);
+const FolioModal = lazy(() =>
+  import('../components/modals/FolioModal').then(m => ({ default: m.FolioModal }))
+);
+const FastSearchModal = lazy(() =>
+  import('../components/modals/FastSearchModal').then(m => ({ default: m.FastSearchModal }))
+);
+const ShiftCloseModal = lazy(() =>
+  import('../components/modals/ShiftCloseModal').then(m => ({ default: m.ShiftCloseModal }))
+);
 
 export const AppShell: React.FC = () => {
   const { user, loading } = useUser();
@@ -51,10 +60,12 @@ export const AppShell: React.FC = () => {
       </main>
 
       {/* ── GLOBAL MODALS & OVERLAYS ── */}
-      <NewReservationModal />
-      <FolioModal />
-      <FastSearchModal />
-      <ShiftCloseModal />
+      <Suspense fallback={null}>
+        <NewReservationModal />
+        <FolioModal />
+        <FastSearchModal />
+        <ShiftCloseModal />
+      </Suspense>
     </div>
   );
 };

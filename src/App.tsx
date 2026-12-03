@@ -6,7 +6,10 @@ import { ModalProvider } from './context/ModalProvider';
 
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './layouts/AppShell';
-import { DashboardPage } from './pages/DashboardPage';
+
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage }))
+);
 
 const PublicBookingPage = lazy(() =>
   import('./pages/PublicBookingPage').then(m => ({ default: m.PublicBookingPage }))

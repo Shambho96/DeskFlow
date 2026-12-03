@@ -81,17 +81,18 @@ export const EditTeamMemberModal: React.FC<EditTeamMemberModalProps> = ({
       return;
     }
 
-    // 3. Manager validations: Email and Password are MUST
+    // 3. Manager validations: Email is required; Password is required only when promoting from STAFF, or if provided must be >= 6 chars
     if (role === 'MANAGER') {
       if (!email.trim()) {
         setError('Email address is required for Manager accounts.');
         return;
       }
-      if (!password.trim()) {
-        setError('Password is required for Manager accounts (minimum 6 characters).');
+      const isPromotingToManager = member.role !== 'MANAGER';
+      if (isPromotingToManager && !password.trim()) {
+        setError('Password is required when promoting a team member to Manager (minimum 6 characters).');
         return;
       }
-      if (password.trim().length < 6) {
+      if (password.trim() && password.trim().length < 6) {
         setError('Password must be at least 6 characters long.');
         return;
       }

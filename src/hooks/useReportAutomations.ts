@@ -139,8 +139,9 @@ export function useReportAutomations(outletId?: number) {
 }
 
 export function useReportAutomationLogs(automationId: number | null) {
+  const { user } = useUser();
   const { data, isLoading } = useSWR<{ reportAutomationLogs: any[] }>(
-    automationId ? ['report-automation-logs', automationId] : null,
+    user && automationId ? ['report-automation-logs', user.id, automationId] : null,
     () => graphqlRequest(GET_REPORT_AUTOMATION_LOGS, { automationId, limit: 25, offset: 0 }),
     { revalidateOnFocus: false }
   );

@@ -1,6 +1,6 @@
 import { AsYouType, getCountries, getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 import { Check, ChevronDown, CircleCheck, CircleX } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { formatPhoneInput } from '../../lib/phone';
 import { CountryFlag } from './CountryFlag';
 import { Popover, PopoverContent, PopoverTrigger } from './Popover';
@@ -38,8 +38,12 @@ export function PhoneNumberInput({
     const selectedCountry = countryOptions.find(option => option.country === country) ?? countryOptions[0];
     const phoneNumber = value ? parsePhoneNumberFromString(value, country) : undefined;
     const isValid = phoneNumber?.isValid() ?? false;
-    const filteredCountries = countryOptions.filter(option =>
-        `${option.name} +${option.callingCode}`.toLowerCase().includes(countryFilter.trim().toLowerCase())
+    const filteredCountries = useMemo(
+        () =>
+            countryOptions.filter(option =>
+                `${option.name} +${option.callingCode}`.toLowerCase().includes(countryFilter.trim().toLowerCase())
+            ),
+        [countryFilter]
     );
 
     const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {

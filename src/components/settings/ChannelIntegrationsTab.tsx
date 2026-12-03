@@ -77,29 +77,41 @@ export const ChannelIntegrationsTab: React.FC = () => {
   const printerIP = '192.168.1.150:9100';
 
   // API states
-  const [apiKey] = useState('live_sec_89f02c4b711e98d246011bc90a5f78');
+  const [apiKey] = useState('');
   const [isApiKeyVisible, setIsApiKeyVisible] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState('https://api.grandazure.com/webhooks/pms');
   const [isWebhookSaved, setIsWebhookSaved] = useState(false);
+  const timersRef = React.useRef<number[]>([]);
+
+  React.useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
 
   const handleSyncAll = () => {
     setIsSyncingAll(true);
     setSyncSuccessMsg(null);
-    setTimeout(() => {
+    const t1 = window.setTimeout(() => {
       setIsSyncingAll(false);
       setSyncSuccessMsg('All 3 connected channels successfully synced with real-time rates and room availability!');
       setChannels(prev =>
         prev.map(c => (c.status === 'connected' ? { ...c, lastSync: 'Just now' } : c))
       );
-      setTimeout(() => setSyncSuccessMsg(null), 4000);
+      const t2 = window.setTimeout(() => setSyncSuccessMsg(null), 4000);
+      timersRef.current.push(t2);
     }, 1500);
+    timersRef.current.push(t1);
   };
 
   const handleCopyKey = () => {
+    if (!apiKey) return;
     navigator.clipboard.writeText(apiKey);
     setCopiedKey(true);
-    setTimeout(() => setCopiedKey(false), 2000);
+    const t = window.setTimeout(() => setCopiedKey(false), 2000);
+    timersRef.current.push(t);
   };
 
   const handleTestPrint = () => {

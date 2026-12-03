@@ -9,7 +9,7 @@ import { DietaryDot } from './PosTerminalPage';
 import type { PosMenuItem, DietaryType, KitchenStation } from '../../types/pos';
 
 export const MenuManagementPage: React.FC = () => {
-  const { categories, menuItems, toggleItemAvailability } = usePos();
+  const { categories, menuItems, addMenuItem, toggleItemAvailability } = usePos();
 
   const [activeCategoryId, setActiveCategoryId] = useState<number | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -54,8 +54,7 @@ export const MenuManagementPage: React.FC = () => {
       displayOrder: menuItems.length + 1,
     };
 
-    menuItems.push(newItem);
-    localStorage.setItem('deskfloow_pos_menu_items', JSON.stringify(menuItems));
+    addMenuItem(newItem);
 
     setIsAddModalOpen(false);
     setNewName('');

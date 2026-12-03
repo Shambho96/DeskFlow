@@ -1,5 +1,6 @@
 import useSWR from 'swr';
 import { fetcher } from '../lib/api';
+import { useUser } from './useUser';
 
 export interface OutletInfo {
   id: number;
@@ -12,9 +13,10 @@ export interface OutletInfo {
  * current user has access to. Caches result across page navigation so it only calls once.
  */
 export function useOutlets(enabled = true) {
+  const { user } = useUser();
   const { data, error, isLoading, mutate } = useSWR<OutletInfo[]>(
-    enabled ? '/api/v1/auth/outlets' : null,
-    fetcher,
+    enabled && user ? ['/api/v1/auth/outlets', user.id] : null,
+    () => fetcher<OutletInfo[]>('/api/v1/auth/outlets'),
     {
       shouldRetryOnError: false,
       revalidateOnFocus: false,

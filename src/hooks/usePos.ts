@@ -23,24 +23,29 @@ export { IN_HOUSE_GUESTS };
 
 // ─── HOOK IMPLEMENTATION ──────────────────────────────────────────────────────
 
+function safeParseJson<T>(key: string, fallback: T): T {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? (JSON.parse(saved) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function usePos() {
   const [categories] = useState<PosMenuCategory[]>(SEED_CATEGORIES);
-  const [menuItems, setMenuItems] = useState<PosMenuItem[]>(() => {
-    const saved = localStorage.getItem('deskfloow_pos_menu_items');
-    return saved ? JSON.parse(saved) : SEED_MENU_ITEMS;
-  });
-  const [tables, setTables] = useState<PosTable[]>(() => {
-    const saved = localStorage.getItem('deskfloow_pos_tables');
-    return saved ? JSON.parse(saved) : SEED_TABLES;
-  });
-  const [kots, setKots] = useState<PosKotTicket[]>(() => {
-    const saved = localStorage.getItem('deskfloow_pos_kots');
-    return saved ? JSON.parse(saved) : SEED_KOTS;
-  });
-  const [orders, setOrders] = useState<PosOrder[]>(() => {
-    const saved = localStorage.getItem('deskfloow_pos_orders');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [menuItems, setMenuItems] = useState<PosMenuItem[]>(() =>
+    safeParseJson('deskfloow_pos_menu_items', SEED_MENU_ITEMS)
+  );
+  const [tables, setTables] = useState<PosTable[]>(() =>
+    safeParseJson('deskfloow_pos_tables', SEED_TABLES)
+  );
+  const [kots, setKots] = useState<PosKotTicket[]>(() =>
+    safeParseJson('deskfloow_pos_kots', SEED_KOTS)
+  );
+  const [orders, setOrders] = useState<PosOrder[]>(() =>
+    safeParseJson('deskfloow_pos_orders', [])
+  );
 
   // Current Cart State for active terminal order
   const [cart, setCart] = useState<PosCartItem[]>([]);
@@ -140,8 +145,16 @@ export function usePos() {
 
   // ─── ORDER & KOT DISPATCH ───────────────────────────────────────────────────
 
-  const fireKot = useCallback((): PosOrder | null => {
+  const fireKot = useCallback((overrides?: {
+    channel?: OrderChannel;
+    tableNumber?: string;
+    roomNumber?: string;
+  }): PosOrder | null => {
     if (cart.length === 0) return null;
+
+    const effectiveChannel = overrides?.channel ?? orderChannel;
+    const effectiveTableNumber = overrides?.tableNumber ?? selectedTableNumber;
+    const effectiveRoomNumber = overrides?.roomNumber ?? selectedRoomNumber;
 
     const orderSeq = Math.floor(100 + Math.random() * 900);
     const orderNum = `ORD-${orderSeq}`;
@@ -166,14 +179,14 @@ export function usePos() {
     const newOrder: PosOrder = {
       id: orderSeq,
       orderNumber: orderNum,
-      channel: orderChannel,
+      channel: effectiveChannel,
       status: 'NEW',
       createdAt: new Date().toISOString(),
-      tableNumber: orderChannel === 'DINE_IN' ? selectedTableNumber : undefined,
-      roomNumber: orderChannel === 'ROOM_SERVICE' ? selectedRoomNumber : undefined,
-      guestName: orderChannel === 'ROOM_SERVICE' ? selectedGuest?.guestName : undefined,
-      guestPhone: orderChannel === 'ROOM_SERVICE' ? selectedGuest?.phone : undefined,
-      guestTags: orderChannel === 'ROOM_SERVICE' ? selectedGuest?.tags : undefined,
+      tableNumber: effectiveChannel === 'DINE_IN' || effectiveChannel === 'GUEST_QR' ? effectiveTableNumber : undefined,
+      roomNumber: effectiveChannel === 'ROOM_SERVICE' ? effectiveRoomNumber : undefined,
+      guestName: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.guestName : undefined,
+      guestPhone: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.phone : undefined,
+      guestTags: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.tags : undefined,
       serverName: 'Captain Terminal',
       items: orderItems,
       subtotal: cartSubtotal,
@@ -189,14 +202,14 @@ export function usePos() {
       kotNumber: kotSeq,
       orderId: orderSeq,
       orderNumber: orderNum,
-      orderChannel: orderChannel,
+      orderChannel: effectiveChannel,
       station: 'KITCHEN',
       status: 'NEW',
       createdAt: new Date().toISOString(),
-      tableNumber: orderChannel === 'DINE_IN' ? selectedTableNumber : undefined,
-      roomNumber: orderChannel === 'ROOM_SERVICE' ? selectedRoomNumber : undefined,
-      guestName: orderChannel === 'ROOM_SERVICE' ? selectedGuest?.guestName : undefined,
-      guestTags: orderChannel === 'ROOM_SERVICE' ? selectedGuest?.tags : undefined,
+      tableNumber: effectiveChannel === 'DINE_IN' || effectiveChannel === 'GUEST_QR' ? effectiveTableNumber : undefined,
+      roomNumber: effectiveChannel === 'ROOM_SERVICE' ? effectiveRoomNumber : undefined,
+      guestName: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.guestName : undefined,
+      guestTags: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.tags : undefined,
       serverName: 'Captain Terminal',
       notes: orderNotes,
       items: cart.map(c => ({
@@ -209,10 +222,10 @@ export function usePos() {
     };
 
     // Update Tables if Dine-in
-    if (orderChannel === 'DINE_IN' && selectedTableNumber) {
+    if (effectiveChannel === 'DINE_IN' && effectiveTableNumber) {
       setTables(prev =>
         prev.map(t =>
-          t.tableNumber === selectedTableNumber
+          t.tableNumber === effectiveTableNumber
             ? {
                 ...t,
                 status: 'OCCUPIED',
@@ -327,9 +340,14 @@ export function usePos() {
     );
   }, []);
 
+  const addMenuItem = useCallback((item: PosMenuItem) => {
+    setMenuItems(prev => [...prev, item]);
+  }, []);
+
   return {
     categories,
     menuItems,
+    addMenuItem,
     tables,
     kots,
     orders,
