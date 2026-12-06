@@ -9,6 +9,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
+import { diffNights } from '../../lib/bookingValidation';
 import { Button } from '../ui/Button';
 import { getBookingSourceBadge } from './bookingSourceBadge';
 import type { OperationsBoardRoom, ReservationRecord } from '../../types/operations';
@@ -20,6 +21,7 @@ interface RoomCardProps {
   onCheckIn: (reservationId: number) => void;
   onCheckOut: (reservationId: number) => void;
   onOpenFolio: (reservation: ReservationRecord) => void;
+  onMarkCleaning?: (room: OperationsBoardRoom) => void;
 }
 
 export const RoomCard: React.FC<RoomCardProps> = ({
@@ -27,19 +29,28 @@ export const RoomCard: React.FC<RoomCardProps> = ({
   cardSize = 'compact',
   onQuickBook,
   onCheckIn,
-  onCheckOut: _onCheckOut,
-  onOpenFolio
+  onCheckOut,
+  onOpenFolio,
+  onMarkCleaning
 }) => {
-  const isAvailable = room.computedStatus === 'AVAILABLE';
-  const isReserved = room.computedStatus === 'RESERVED';
-  const isOccupied = room.computedStatus === 'OCCUPIED';
-  const isOOO = room.computedStatus === 'OOO';
+  const isOOO = room.computedStatus === 'OOO' || room.roomStatus === 'MAINTENANCE';
+  const isOccupied = !isOOO && room.computedStatus === 'OCCUPIED';
+  const isReserved = !isOOO && !isOccupied && room.computedStatus === 'RESERVED';
+  const isCleaning = !isOOO && !isOccupied && room.roomStatus === 'CLEANING';
+  const isAvailable = !isOOO && !isOccupied && !isReserved && !isCleaning;
   const res = room.activeReservation;
 
   const sourceBadge = getBookingSourceBadge(res?.bookingSource);
 
   // Status Styling Palette (strictly themed)
-  const statusTheme = isAvailable
+  const statusTheme = isCleaning
+    ? {
+        border: 'border-amber-500/40 hover:border-amber-500',
+        bg: 'bg-[var(--card)]',
+        badgeBg: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
+        badgeText: 'CLEANING'
+      }
+    : isAvailable
     ? {
         border: 'border-[var(--border)] hover:border-[var(--primary)]/60',
         bg: 'bg-[var(--card)]',
@@ -85,6 +96,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             <span className={cn('px-1.5 py-0.2 text-[9px] font-bold rounded-md uppercase border leading-normal', statusTheme.badgeBg)}>
               {statusTheme.badgeText}
             </span>
+            {res?.isOverstay && (
+              <span className="px-1 py-0.2 text-[8px] font-bold rounded bg-rose-600 text-white uppercase">
+                OVERSTAY
+              </span>
+            )}
           </div>
           <span className="text-[10px] font-bold text-[var(--muted-foreground)]">
             {formatCurrency(room.effectivePrice)}
@@ -114,14 +130,27 @@ export const RoomCard: React.FC<RoomCardProps> = ({
         {/* Action button row */}
         <div className="flex items-center justify-end gap-1 pt-1 border-t border-[var(--border)]/60">
           {isAvailable && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onQuickBook(room.roomNumber)}
-              className="h-6 px-2 text-[10px] font-bold text-[var(--primary)] border-[var(--primary)]/30 hover:bg-[var(--primary)]/10 gap-1 w-full justify-center"
-            >
-              <Plus className="w-2.5 h-2.5" /> Book
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onQuickBook(room.roomNumber)}
+                className="h-6 px-2 text-[10px] font-bold text-[var(--primary)] border-[var(--primary)]/30 hover:bg-[var(--primary)]/10 gap-1 flex-1 justify-center cursor-pointer"
+              >
+                <Plus className="w-2.5 h-2.5" /> Book
+              </Button>
+              {onMarkCleaning && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onMarkCleaning(room)}
+                  className="h-6 px-1.5 text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-400 hover:bg-amber-500/15 cursor-pointer"
+                  title="Send Room back to Cleaning Process"
+                >
+                  <Sparkles className="w-2.5 h-2.5" />
+                </Button>
+              )}
+            </>
           )}
           {isReserved && res && (
             <>
@@ -143,21 +172,26 @@ export const RoomCard: React.FC<RoomCardProps> = ({
               </Button>
             </>
           )}
+          {isCleaning && (
+            <span className="text-[10px] text-amber-700 dark:text-amber-400 font-semibold w-full text-center py-0.5">
+              Cleaning Pending
+            </span>
+          )}
           {isOccupied && res && (
             <>
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => onOpenFolio(res)}
-                className="h-6 px-1.5 text-[10px]"
+                className="h-6 px-1.5 text-[10px] cursor-pointer"
                 title="View Folio"
               >
                 <FileText className="w-2.5 h-2.5" />
               </Button>
               <Button
                 size="sm"
-                onClick={() => onOpenFolio(res)}
-                className="h-6 px-2 text-[10px] font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1 flex-1 justify-center"
+                onClick={() => onCheckOut(res.id)}
+                className="h-6 px-2 text-[10px] font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1 flex-1 justify-center cursor-pointer"
               >
                 <LogOut className="w-2.5 h-2.5" /> Check-Out
               </Button>
@@ -190,6 +224,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({
           <span className={cn('px-2 py-0.5 text-[10px] font-bold rounded-full uppercase border tracking-wider', statusTheme.badgeBg)}>
             {statusTheme.badgeText}
           </span>
+          {res?.isOverstay && (
+            <span className="px-2 py-0.5 text-[9px] font-bold rounded-full bg-rose-600 text-white uppercase tracking-wider">
+              OVERSTAY
+            </span>
+          )}
         </div>
         <div className="text-right">
           <p className="text-xs font-extrabold text-[var(--foreground)]">
@@ -219,7 +258,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
 
             <div className="flex items-center justify-between text-[10px] text-[var(--muted-foreground)] pt-0.5">
               <span>
-                {res.checkInDate} → {res.checkOutDate} ({Math.max(1, Math.round((new Date(res.checkOutDate).getTime() - new Date(res.checkInDate).getTime()) / (1000 * 60 * 60 * 24)))}N)
+                {res.checkInDate} → {res.checkOutDate} ({diffNights(res.checkInDate, res.checkOutDate)}N)
               </span>
               {res.balanceDue > 0 ? (
                 <span className="font-bold text-[var(--destructive)]">
@@ -232,26 +271,47 @@ export const RoomCard: React.FC<RoomCardProps> = ({
               )}
             </div>
           </div>
+        ) : isCleaning ? (
+          <div className="flex items-center justify-between text-xs text-amber-700 dark:text-amber-400">
+            <span className="flex items-center gap-1.5 font-semibold">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              Turnover Cleaning in Housekeeping
+            </span>
+          </div>
         ) : (
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span className="flex items-center gap-1.5 italic">
               <Sparkles className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-              Clean & Ready for Guest
+              Clean &amp; Ready for Guest
             </span>
           </div>
         )}
       </div>
 
       {/* Bottom Action Footer */}
-      <div className="flex items-center gap-2 pt-1 border-t border-[var(--border)]/50">
+      <div className="flex items-center gap-2 pt-2 border-t border-[var(--border)]/50">
         {isAvailable && (
-          <Button
-            size="sm"
-            onClick={() => onQuickBook(room.roomNumber)}
-            className="w-full h-8 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" /> Book Room
-          </Button>
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onQuickBook(room.roomNumber)}
+              className="flex-1 h-8 text-xs font-bold border-[var(--primary)]/40 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] gap-1.5 rounded-xl transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Book Room
+            </Button>
+            {onMarkCleaning && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onMarkCleaning(room)}
+                className="h-8 px-2.5 text-xs font-bold border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 gap-1 rounded-xl cursor-pointer shrink-0"
+                title="Revert room back to Housekeeping Cleaning process"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> Clean
+              </Button>
+            )}
+          </>
         )}
 
         {isReserved && res && (
@@ -260,18 +320,35 @@ export const RoomCard: React.FC<RoomCardProps> = ({
               size="sm"
               variant="outline"
               onClick={() => onOpenFolio(res)}
-              className="h-8 px-2.5 text-xs font-semibold gap-1"
+              className="h-8 px-2.5 text-xs font-semibold gap-1 rounded-xl cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5 text-[var(--muted-foreground)]" /> Folio
             </Button>
+            {onMarkCleaning && !isCleaning && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onMarkCleaning(room)}
+                className="h-8 px-2 text-xs font-bold border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 rounded-xl cursor-pointer shrink-0"
+                title="Send room to Cleaning before Check-In"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+              </Button>
+            )}
             <Button
               size="sm"
               onClick={() => onCheckIn(res.id)}
-              className="flex-1 h-8 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 shadow-sm"
+              className="flex-1 h-8 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs cursor-pointer"
             >
-              <Key className="w-3.5 h-3.5" /> 1-Click Check-In
+              <Key className="w-3.5 h-3.5" /> Check-In
             </Button>
           </>
+        )}
+
+        {isCleaning && (
+          <div className="w-full flex items-center justify-center gap-1.5 text-xs text-amber-700 dark:text-amber-400 py-1 font-semibold">
+            <Sparkles className="w-3.5 h-3.5" /> Awaiting Housekeeping Release
+          </div>
         )}
 
         {isOccupied && res && (
@@ -280,14 +357,14 @@ export const RoomCard: React.FC<RoomCardProps> = ({
               size="sm"
               variant="outline"
               onClick={() => onOpenFolio(res)}
-              className="h-8 px-2.5 text-xs font-semibold gap-1"
+              className="h-8 px-3 text-xs font-semibold gap-1 rounded-xl cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5 text-[var(--muted-foreground)]" /> Folio
             </Button>
             <Button
               size="sm"
-              onClick={() => onOpenFolio(res)}
-              className="flex-1 h-8 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 shadow-sm"
+              onClick={() => onCheckOut(res.id)}
+              className="flex-1 h-8 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" /> Check-Out
             </Button>

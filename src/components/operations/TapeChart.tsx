@@ -1,18 +1,14 @@
 import React, { useMemo } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Calendar,
-  CheckCircle2
-} from 'lucide-react';
-import { Button } from '../ui/Button';
+import { CheckCircle2 } from 'lucide-react';
 import { TapeChartSkeleton } from '../skeletons';
 import { cn } from '../../lib/utils';
+import { getTodayIsoDate, parseLocalIsoDate } from '../../lib/bookingValidation';
 import type { OperationsTapeChartPayload, ReservationRecord, OperationsBoardRoom } from '../../types/operations';
 
 interface TapeChartProps {
   tapeChart?: OperationsTapeChartPayload;
-  selectedDate: string;
+  fromDate: string;
+  toDate: string;
   onDateChange: (dateStr: string) => void;
   onSelectSlot: (roomNumber: string, checkInDate: string) => void;
   onOpenFolio: (reservation: ReservationRecord) => void;
@@ -31,7 +27,8 @@ interface BarPlacement {
 
 export const TapeChart: React.FC<TapeChartProps> = ({
   tapeChart,
-  selectedDate,
+  fromDate,
+  toDate,
   onDateChange,
   onSelectSlot,
   onOpenFolio,
@@ -40,7 +37,7 @@ export const TapeChart: React.FC<TapeChartProps> = ({
   const rooms = useMemo(() => tapeChart?.rooms || [], [tapeChart?.rooms]);
   const reservations = tapeChart?.reservations || [];
 
-  // Generate 7 consecutive days starting from selectedDate
+  // Generate consecutive days across the user-selected From -> To window (1..60 days)
   const days = useMemo(() => {
     const list: Array<{
       dateStr: string;
@@ -48,12 +45,17 @@ export const TapeChart: React.FC<TapeChartProps> = ({
       dayNumAndMonth: string;
       isToday: boolean;
     }> = [];
-    const [y, m, d] = selectedDate.split('-').map(Number);
+    const s = parseLocalIsoDate(fromDate);
+    const e = parseLocalIsoDate(toDate);
+    const rawDiff = Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())
+      ? 6
+      : Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+    const spanDays = Math.max(1, Math.min(60, rawDiff + 1));
+    const [y, m, d] = fromDate.split('-').map(Number);
     const start = new Date(y, m - 1, d);
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const todayStr = getTodayIsoDate();
 
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < spanDays; i++) {
       const current = new Date(start);
       current.setDate(start.getDate() + i);
       const yr = current.getFullYear();
@@ -69,7 +71,9 @@ export const TapeChart: React.FC<TapeChartProps> = ({
       });
     }
     return list;
-  }, [selectedDate]);
+  }, [fromDate, toDate]);
+
+  const totalDays = days.length;
 
   // Group rooms by Floor
   const roomsByFloor = useMemo(() => {
@@ -92,23 +96,6 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     });
     return sorted;
   }, [rooms]);
-
-  const stepSevenDays = (delta: number) => {
-    const [y, m, d] = selectedDate.split('-').map(Number);
-    const dateObj = new Date(y, m - 1, d + delta * 7);
-    const yr = dateObj.getFullYear();
-    const mo = String(dateObj.getMonth() + 1).padStart(2, '0');
-    const dy = String(dateObj.getDate()).padStart(2, '0');
-    onDateChange(`${yr}-${mo}-${dy}`);
-  };
-
-  const jumpToToday = () => {
-    const today = new Date();
-    const yr = today.getFullYear();
-    const mo = String(today.getMonth() + 1).padStart(2, '0');
-    const dy = String(today.getDate()).padStart(2, '0');
-    onDateChange(`${yr}-${mo}-${dy}`);
-  };
 
   const formatShortDate = (dateStr: string) => {
     try {
@@ -146,6 +133,16 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     }
   };
 
+  const gridTrackStyle = useMemo(
+    () => ({ gridTemplateColumns: `200px repeat(${totalDays}, minmax(112px, 1fr))` }),
+    [totalDays]
+  );
+
+  const dayColumnsStyle = useMemo(
+    () => ({ gridTemplateColumns: `repeat(${totalDays}, minmax(0, 1fr))` }),
+    [totalDays]
+  );
+
   if (isLoading && rooms.length === 0) {
     return <TapeChartSkeleton />;
   }
@@ -177,11 +174,11 @@ export const TapeChart: React.FC<TapeChartProps> = ({
       const dIn = getDayOffset(checkInStr, baseDateStr);
       const dOut = getDayOffset(checkOutStr, baseDateStr);
 
-      // Must intersect the 7-day window [0..6]
-      if (dOut < 0 || dIn > 6) return;
+      // Must intersect the visible window [0 .. totalDays - 1]
+      if (dOut < 0 || dIn > totalDays - 1) return;
 
       const isStartsBefore = dIn < 0;
-      const isEndsAfter = dOut > 6;
+      const isEndsAfter = dOut > totalDays - 1;
       const totalNights = getStayNights(checkInStr, checkOutStr);
 
       // Start coordinate calculation:
@@ -202,7 +199,7 @@ export const TapeChart: React.FC<TapeChartProps> = ({
       // The bar extends all the way through check-out date (dOut) so both dates are completely covered
       let fEnd: number;
       if (isEndsAfter) {
-        fEnd = 7.0; // Extends flush to the right edge of the 7-day grid
+        fEnd = totalDays; // Extends flush to the right edge of the visible grid
       } else {
         // If ANOTHER guest is checking in on this checkout day afternoon on this room:
         const arrivingOther = checkInDays.get(dOut);
@@ -215,12 +212,12 @@ export const TapeChart: React.FC<TapeChartProps> = ({
       }
 
       fStart = Math.max(0, fStart);
-      fEnd = Math.min(7, fEnd);
+      fEnd = Math.min(totalDays, fEnd);
 
       if (fEnd <= fStart) return;
 
-      const leftPercent = (fStart / 7) * 100;
-      const widthPercent = ((fEnd - fStart) / 7) * 100;
+      const leftPercent = (fStart / totalDays) * 100;
+      const widthPercent = ((fEnd - fStart) / totalDays) * 100;
 
       // Themed Reservation Bar Palette:
       let colorClass = 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'; // Reserved
@@ -257,62 +254,21 @@ export const TapeChart: React.FC<TapeChartProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Top Header Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center">
-            <Calendar className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-[var(--foreground)]">
-              Front-Desk Tape Chart
-            </h2>
-            <p className="text-xs text-[var(--muted-foreground)]">
-              {days[0]?.dayNumAndMonth} — {days[6]?.dayNumAndMonth}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => stepSevenDays(-1)}
-            className="h-8 px-2.5 text-xs font-semibold rounded-xl"
+    <div className="space-y-3">
+      {/* Main Grid Card — both vertical & horizontal scroll so Dates header stays pinned on top and Room column stays pinned on left */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-auto max-h-[calc(100vh-250px)] shadow-xs">
+        <div style={{ minWidth: `${Math.max(920, 200 + totalDays * 112)}px` }}>
+          {/* Sticky Header Row: Room Column + Dynamic Date Columns */}
+          <div
+            className="grid border-b border-[var(--border)] text-xs sticky top-0 z-40 bg-[var(--card)] shadow-2xs"
+            style={gridTrackStyle}
           >
-            <ChevronLeft className="w-3.5 h-3.5 mr-1" /> Prev
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={jumpToToday}
-            className="h-8 px-3 text-xs font-bold rounded-xl text-[var(--primary)]"
-          >
-            Today
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => stepSevenDays(1)}
-            className="h-8 px-2.5 text-xs font-semibold rounded-xl"
-          >
-            Next <ChevronRight className="w-3.5 h-3.5 ml-1" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Main Grid Card */}
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-x-auto shadow-xs">
-        <div className="min-w-[950px]">
-          {/* Header Row: Room Column + 7 Date Columns */}
-          <div className="grid grid-cols-8 border-b border-[var(--border)] text-xs">
-            {/* Room Column Header */}
-            <div className="p-3 border-r border-[var(--border)] text-xs font-semibold text-[var(--muted-foreground)] flex items-center">
+            {/* Sticky Top-Left Corner: Room Column Header */}
+            <div className="p-3 border-r border-[var(--border)] text-xs font-semibold text-[var(--muted-foreground)] flex items-center sticky left-0 z-50 bg-[var(--card)]">
               Room
             </div>
 
-            {/* 7 Days Columns */}
+            {/* Sticky Top Dynamic Date Columns */}
             {days.map(d => {
               const isHighlight = d.isToday;
 
@@ -323,8 +279,8 @@ export const TapeChart: React.FC<TapeChartProps> = ({
                   className={cn(
                     'p-3 text-center border-r border-[var(--border)] last:border-r-0 flex flex-col items-center justify-center cursor-pointer transition-colors select-none',
                     isHighlight
-                      ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
-                      : 'hover:bg-[var(--muted)] text-[var(--foreground)]'
+                      ? 'bg-[var(--card)] text-[var(--primary)] shadow-[inset_0_0_0_9999px_color-mix(in_srgb,var(--primary)_10%,transparent)]'
+                      : 'bg-[var(--card)] hover:bg-[var(--muted)] text-[var(--foreground)]'
                   )}
                 >
                   <span
@@ -358,8 +314,8 @@ export const TapeChart: React.FC<TapeChartProps> = ({
               {roomsByFloor.map(([floorId, floorRooms]) => (
                 <div key={`floor-${floorId}`}>
                   {/* Floor Header Bar */}
-                  <div className="grid grid-cols-8 border-b border-[var(--border)] bg-[var(--muted)]/50">
-                    <div className="col-span-8 px-4 py-1.5 text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
+                  <div className="border-b border-[var(--border)] bg-[var(--muted)]/50">
+                    <div className="px-4 py-1.5 text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider sticky left-0 w-fit">
                       FLOOR {floorId}
                     </div>
                   </div>
@@ -375,10 +331,11 @@ export const TapeChart: React.FC<TapeChartProps> = ({
                     return (
                       <div
                         key={rm.id}
-                        className="grid grid-cols-8 items-stretch border-b border-[var(--border)] hover:bg-[var(--muted)]/30 transition-colors"
+                        className="grid items-stretch border-b border-[var(--border)] hover:bg-[var(--muted)]/30 transition-colors"
+                        style={gridTrackStyle}
                       >
                         {/* Col 1: Room Meta (Room Number, Category, Clean/Dirty Pill) */}
-                        <div className="p-3 border-r border-[var(--border)] flex flex-col justify-center text-left bg-[var(--card)] z-10">
+                        <div className="p-3 border-r border-[var(--border)] flex flex-col justify-center text-left sticky left-0 z-30 bg-[var(--card)]">
                           <div className="flex items-center gap-1.5 text-xs">
                             <span className="font-bold text-[var(--foreground)]">
                               {rm.roomNumber}
@@ -404,10 +361,13 @@ export const TapeChart: React.FC<TapeChartProps> = ({
                           </div>
                         </div>
 
-                        {/* Cols 2-8: Continuous 7-Day Track with increased height and margins */}
-                        <div className="col-span-7 relative h-[68px] min-h-[68px] bg-[var(--card)]">
+                        {/* Continuous Multi-Day Track spanning From -> To */}
+                        <div
+                          className="relative h-[68px] min-h-[68px] bg-[var(--card)]"
+                          style={{ gridColumn: `2 / span ${totalDays}` }}
+                        >
                           {/* Background Grid Cells */}
-                          <div className="grid grid-cols-7 absolute inset-0">
+                          <div className="grid absolute inset-0" style={dayColumnsStyle}>
                             {days.map(d => {
                               const isHighlight = d.isToday;
 

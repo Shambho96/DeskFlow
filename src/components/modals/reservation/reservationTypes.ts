@@ -1,4 +1,8 @@
 import type { BookingSource } from '../../../types/operations';
+import {
+  calculateStayFinancialsExact,
+  type StayFinancialCalculation,
+} from '../../../lib/bookingValidation';
 
 export const normalizeIdType = (val?: string): string => {
   if (!val) return 'Aadhaar';
@@ -40,39 +44,14 @@ export interface FoundGuestProfile {
   city?: string;
   state?: string;
   purposeOfVisit?: string;
+  isBlacklisted?: boolean;
+  blacklistReason?: string;
 }
 
-export interface StayFinancialSummary {
-  nights: number;
-  nightlyRate: number;
-  subtotal: number;
-  gstRate: number;
-  gstTax: number;
-  grandTotal: number;
-}
+export type StayFinancialSummary = StayFinancialCalculation;
 
 export const calculateStayFinancials = (
   checkIn: string,
   checkOut: string,
   nightlyRate: number
-): StayFinancialSummary => {
-  const nights = Math.max(
-    1,
-    Math.ceil(
-      (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / (1000 * 60 * 60 * 24)
-    ) || 1
-  );
-  const subtotal = nightlyRate * nights;
-  const gstRate = nightlyRate >= 7500 ? 0.18 : 0.12;
-  const gstTax = Math.round(subtotal * gstRate);
-  const grandTotal = subtotal + gstTax;
-
-  return {
-    nights,
-    nightlyRate,
-    subtotal,
-    gstRate,
-    gstTax,
-    grandTotal,
-  };
-};
+): StayFinancialSummary => calculateStayFinancialsExact(checkIn, checkOut, nightlyRate);

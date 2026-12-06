@@ -9,6 +9,7 @@ import {
   Tag,
   Plus,
   Compass,
+  ShieldAlert,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { Input } from '../../ui/Input';
@@ -52,6 +53,10 @@ interface Step1GuestProfileProps {
   customTagInput: string;
   setCustomTagInput: (val: string) => void;
   handleAddCustomTag: () => void;
+  isBlacklistedGuest?: boolean;
+  blacklistReason?: string;
+  blacklistOverrideReason?: string;
+  setBlacklistOverrideReason?: (val: string) => void;
 }
 
 export const Step1GuestProfile: React.FC<Step1GuestProfileProps> = ({
@@ -88,7 +93,13 @@ export const Step1GuestProfile: React.FC<Step1GuestProfileProps> = ({
   customTagInput,
   setCustomTagInput,
   handleAddCustomTag,
+  isBlacklistedGuest = false,
+  blacklistReason,
+  blacklistOverrideReason = '',
+  setBlacklistOverrideReason,
 }) => {
+  const showBlacklistWarning = Boolean(foundGuest?.isBlacklisted || isBlacklistedGuest);
+  const effectiveBlacklistReason = foundGuest?.blacklistReason || blacklistReason;
   return (
     <div className="space-y-4 text-left">
       {/* Dynamic CRM Status Banner */}
@@ -136,11 +147,41 @@ export const Step1GuestProfile: React.FC<Step1GuestProfileProps> = ({
         </div>
       )}
 
+      {showBlacklistWarning && (
+        <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs space-y-2">
+          <div className="flex items-start gap-2 text-rose-700 dark:text-rose-300 font-bold">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <p>BLACKLISTED GUEST WARNING</p>
+              {effectiveBlacklistReason && (
+                <p className="font-normal text-[11px] mt-0.5">Reason: {effectiveBlacklistReason}</p>
+              )}
+              <p className="font-normal text-[11px] mt-0.5">
+                Authorized management (Owner/Manager) override reason is required and will be logged in the audit trail.
+              </p>
+            </div>
+          </div>
+          {setBlacklistOverrideReason && (
+            <div>
+              <label className="block text-[11px] font-bold text-rose-700 dark:text-rose-300 mb-1">
+                Authorized Override Reason *
+              </label>
+              <Input
+                value={blacklistOverrideReason}
+                onChange={e => setBlacklistOverrideReason(e.target.value)}
+                placeholder="Explain management approval reason to proceed..."
+                className="h-8 text-xs bg-[var(--background)] border-rose-500/40"
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Row 1: Phone Number (CRM Lookup) & Direct Booking Source */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
-            Phone Number
+            Phone Number <span className="text-[var(--destructive)]">*</span>
           </label>
           <PhoneNumberInput
             value={phone}

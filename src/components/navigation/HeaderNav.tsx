@@ -51,16 +51,16 @@ interface NavItemDef {
 
 const NAV_ITEMS: NavItemDef[] = [
   {
-    to: '/operations',
-    icon: LayoutGrid,
-    label: 'PMS',
-    activeMatch: p => p === '/operations',
-  },
-  {
     to: '/dashboard',
     icon: LayoutDashboard,
     label: 'Dashboard',
     activeMatch: p => p === '/dashboard',
+  },
+  {
+    to: '/operations',
+    icon: LayoutGrid,
+    label: 'PMS',
+    activeMatch: p => p === '/operations',
   },
   {
     to: '/rooms',

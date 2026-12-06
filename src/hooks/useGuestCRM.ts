@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import useSWR from 'swr';
+import useSWR, { mutate as globalMutate } from 'swr';
 import { graphqlRequest } from '../lib/graphql';
 import { useUser } from './useUser';
 import type {
@@ -215,7 +215,7 @@ export function useGuestCRM() {
         page,
         limit,
       }),
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
   // SWR for Outlet CRM KPI stats - strictly keyed to outletId
@@ -228,7 +228,7 @@ export function useGuestCRM() {
   } = useSWR<{ crmGuestStats: GuestCRMStats }>(
     statsKey,
     () => graphqlRequest<{ crmGuestStats: GuestCRMStats }>(GET_CRM_GUEST_STATS),
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
   const guests = useMemo(() => guestsData?.crmGuests?.items || [], [guestsData]);
@@ -258,28 +258,41 @@ export function useGuestCRM() {
       graphqlRequest<{ crmGuestStays: GuestStayHistory[] }>(GET_CRM_GUEST_STAYS, {
         guestId: selectedGuest!.id,
       }),
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
   const stays = staysData?.crmGuestStays || [];
 
+  const syncConnectedModules = () =>
+    globalMutate(key =>
+      Array.isArray(key) &&
+      [
+        'operationsBoard',
+        'operationsKanban',
+        'operationsReservations',
+        'operationsReservationsPage',
+        'pos_in_house_guests',
+        'dashboard-analytics',
+      ].includes(String(key[0]))
+    );
+
   // Actions
   const createGuest = async (input: CreateGuestInput): Promise<GuestCRMItem> => {
     const res = await graphqlRequest<{ createCrmGuest: GuestCRMItem }>(CREATE_CRM_GUEST, { input });
-    await Promise.all([mutateGuests(), mutateStats()]);
+    await Promise.all([mutateGuests(), mutateStats(), syncConnectedModules()]);
     setSelectedGuestId(res.createCrmGuest.id);
     return res.createCrmGuest;
   };
 
   const updateGuest = async (id: number, input: UpdateGuestInput): Promise<GuestCRMItem> => {
     const res = await graphqlRequest<{ updateCrmGuest: GuestCRMItem }>(UPDATE_CRM_GUEST, { id, input });
-    await Promise.all([mutateGuests(), mutateStats()]);
+    await Promise.all([mutateGuests(), mutateStats(), syncConnectedModules()]);
     return res.updateCrmGuest;
   };
 
   const verifyKyc = async (id: number, input: VerifyKycInput): Promise<GuestCRMItem> => {
     const res = await graphqlRequest<{ verifyGuestKyc: GuestCRMItem }>(VERIFY_GUEST_KYC, { id, input });
-    await Promise.all([mutateGuests(), mutateStats()]);
+    await Promise.all([mutateGuests(), mutateStats(), syncConnectedModules()]);
     return res.verifyGuestKyc;
   };
 
@@ -302,7 +315,7 @@ export function useGuestCRM() {
       isBlacklisted,
       reason,
     });
-    await Promise.all([mutateGuests(), mutateStats()]);
+    await Promise.all([mutateGuests(), mutateStats(), syncConnectedModules()]);
     return res.setGuestBlacklist;
   };
 

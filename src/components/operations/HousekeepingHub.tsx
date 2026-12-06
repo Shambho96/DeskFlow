@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Sparkles,
   AlertTriangle,
@@ -8,21 +8,36 @@ import {
   Layers,
   BedDouble,
   ShieldCheck,
-  Check
+  Check,
+  Loader2,
+  Filter
 } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/Dialog';
 import { HousekeepingSkeleton } from '../skeletons';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/Select';
 import { cn } from '../../lib/utils';
 import type { HousekeepingBoardPayload, HousekeepingTaskRecord } from '../../types/operations';
+
+export type HousekeepingStatusFilter = 'ALL' | 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'INSPECTED';
 
 interface HousekeepingHubProps {
   housekeeping?: HousekeepingBoardPayload;
   floors: Array<{ id: number; name: string; floorNumber?: number | null }>;
   selectedFloorId: string;
   onFloorChange: (floorId: string) => void;
-  onUpdateTask: (taskId: number, status: string, notes?: string) => void;
+  selectedStatus: HousekeepingStatusFilter;
+  onStatusChange: (status: HousekeepingStatusFilter) => void;
+  onUpdateTask: (taskId: number, status: string, notes?: string) => Promise<void> | void;
   isLoading?: boolean;
+}
+
+interface PendingTaskConfirm {
+  task: HousekeepingTaskRecord;
+  nextStatus: 'IN_PROGRESS' | 'COMPLETED' | 'INSPECTED';
+  title: string;
+  description: string;
+  actionLabel: string;
 }
 
 export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
@@ -30,9 +45,14 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
   floors,
   selectedFloorId,
   onFloorChange,
+  selectedStatus,
+  onStatusChange,
   onUpdateTask,
   isLoading
 }) => {
+  const [confirmAction, setConfirmAction] = useState<PendingTaskConfirm | null>(null);
+  const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
+
   const tasks = housekeeping?.tasks || [];
   const dirtyCount = housekeeping?.dirtyCount || 0;
   const cleanCount = housekeeping?.cleanCount || 0;
@@ -42,6 +62,43 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
   if (isLoading && tasks.length === 0) {
     return <HousekeepingSkeleton />;
   }
+
+  const requestTaskUpdate = (
+    task: HousekeepingTaskRecord,
+    nextStatus: 'IN_PROGRESS' | 'COMPLETED' | 'INSPECTED'
+  ) => {
+    const config =
+      nextStatus === 'IN_PROGRESS'
+        ? {
+            title: `Start Cleaning Room ${task.roomNumber}?`,
+            description: `Mark ${task.taskType.replace('_', ' ')} for Room ${task.roomNumber} as In Progress now.`,
+            actionLabel: 'Confirm & Start Cleaning',
+          }
+        : nextStatus === 'COMPLETED'
+          ? {
+              title: `Mark Room ${task.roomNumber} Cleaned?`,
+              description: `Completing this task will release Room ${task.roomNumber} from CLEANING to AVAILABLE for new guests.`,
+              actionLabel: 'Confirm & Mark Cleaned',
+            }
+          : {
+              title: `Inspect & Release Room ${task.roomNumber}?`,
+              description: `Supervisor verification will mark Room ${task.roomNumber} as Inspected & Ready (AVAILABLE).`,
+              actionLabel: 'Confirm & Release Room',
+            };
+    setConfirmAction({ task, nextStatus, ...config });
+  };
+
+  const handleConfirmUpdate = async () => {
+    if (!confirmAction) return;
+    const { task, nextStatus } = confirmAction;
+    setConfirmAction(null);
+    setBusyTaskId(task.id);
+    try {
+      await onUpdateTask(task.id, nextStatus);
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
 
   const getTaskStatusBadge = (status: HousekeepingTaskRecord['status']) => {
     switch (status) {
@@ -122,22 +179,43 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
           </p>
         </div>
 
-        {/* Floor Filter using Shadcn Select */}
-        <div className="w-44">
-          <Select value={selectedFloorId} onValueChange={onFloorChange}>
-            <SelectTrigger className="h-9 text-xs font-semibold rounded-xl">
-              <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
-              <SelectValue placeholder="All Floors" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Floors</SelectItem>
-              {floors.map(f => (
-                <SelectItem key={f.id} value={String(f.id)}>
-                  Floor {f.name || f.floorNumber}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {/* Floor + Status Filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-44">
+            <Select value={selectedFloorId} onValueChange={onFloorChange}>
+              <SelectTrigger className="h-9 text-xs font-semibold rounded-xl">
+                <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                <SelectValue placeholder="All Floors" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Floors</SelectItem>
+                {floors.map(f => (
+                  <SelectItem key={f.id} value={String(f.id)}>
+                    Floor {f.name || f.floorNumber}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="w-48">
+            <Select
+              value={selectedStatus}
+              onValueChange={val => onStatusChange(val as HousekeepingStatusFilter)}
+            >
+              <SelectTrigger className="h-9 text-xs font-semibold rounded-xl">
+                <Filter className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                <SelectValue placeholder="All Statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Statuses</SelectItem>
+                <SelectItem value="PENDING">Pending</SelectItem>
+                <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                <SelectItem value="COMPLETED">Cleaned</SelectItem>
+                <SelectItem value="INSPECTED">Inspected &amp; Ready</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
 
@@ -146,8 +224,14 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
         {tasks.length === 0 ? (
           <div className="p-12 text-center text-xs text-[var(--muted-foreground)]">
             <Sparkles className="w-8 h-8 text-[var(--primary)] mx-auto mb-2 opacity-60" />
-            <p className="font-bold text-sm text-[var(--foreground)]">All Rooms Clean & Ready</p>
-            <p className="mt-1">No pending housekeeping or turnover tasks recorded.</p>
+            <p className="font-bold text-sm text-[var(--foreground)]">
+              {selectedStatus === 'ALL' ? 'All Rooms Clean & Ready' : 'No Matching Housekeeping Tasks'}
+            </p>
+            <p className="mt-1">
+              {selectedStatus === 'ALL'
+                ? 'No checked-out rooms are awaiting cleaning for the selected filters.'
+                : 'Try switching the status, floor, or date filter above.'}
+            </p>
           </div>
         ) : (
           <div className="divide-y divide-[var(--border)]">
@@ -188,30 +272,48 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                     {t.status === 'PENDING' && (
                       <Button
                         size="sm"
-                        onClick={() => onUpdateTask(t.id, 'IN_PROGRESS')}
-                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs"
+                        disabled={busyTaskId === t.id}
+                        onClick={() => requestTaskUpdate(t, 'IN_PROGRESS')}
+                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs cursor-pointer"
                       >
-                        <Play className="w-3.5 h-3.5" /> Start Cleaning
+                        {busyTaskId === t.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
+                        {busyTaskId === t.id ? 'Starting...' : 'Start Cleaning'}
                       </Button>
                     )}
 
                     {t.status === 'IN_PROGRESS' && (
                       <Button
                         size="sm"
-                        onClick={() => onUpdateTask(t.id, 'COMPLETED')}
-                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs"
+                        disabled={busyTaskId === t.id}
+                        onClick={() => requestTaskUpdate(t, 'COMPLETED')}
+                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5" /> Mark Cleaned
+                        {busyTaskId === t.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Check className="w-3.5 h-3.5" />
+                        )}
+                        {busyTaskId === t.id ? 'Updating...' : 'Mark Cleaned'}
                       </Button>
                     )}
 
                     {t.status === 'COMPLETED' && (
                       <Button
                         size="sm"
-                        onClick={() => onUpdateTask(t.id, 'INSPECTED')}
-                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs"
+                        disabled={busyTaskId === t.id}
+                        onClick={() => requestTaskUpdate(t, 'INSPECTED')}
+                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs cursor-pointer"
                       >
-                        <ShieldCheck className="w-3.5 h-3.5" /> Inspect & Release
+                        {busyTaskId === t.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                        )}
+                        {busyTaskId === t.id ? 'Updating...' : 'Inspect & Release'}
                       </Button>
                     )}
 
@@ -227,6 +329,45 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
           </div>
         )}
       </div>
+
+      {/* Confirmation Dialog for Housekeeping Status Changes */}
+      <Dialog open={Boolean(confirmAction)} onOpenChange={open => { if (!open) setConfirmAction(null); }}>
+        <DialogContent
+          className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl"
+          onPointerDownOutside={e => e.preventDefault()}
+          onInteractOutside={e => e.preventDefault()}
+          onEscapeKeyDown={e => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--primary)] shrink-0" />
+              <span>{confirmAction?.title}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--muted-foreground)] pt-1">
+              {confirmAction?.description}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmAction(null)}
+              className="h-8 px-3 text-xs font-semibold rounded-xl cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleConfirmUpdate}
+              className="h-8 px-3.5 text-xs font-bold rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer"
+            >
+              {confirmAction?.actionLabel}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

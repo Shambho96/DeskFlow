@@ -7,7 +7,8 @@ import {
   FileText,
   Key,
   CheckCircle2,
-  Sparkles
+  Sparkles,
+  RotateCcw
 } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
 import { Button } from '../ui/Button';
@@ -17,8 +18,9 @@ import type { OperationsKanbanPayload, ReservationRecord } from '../../types/ope
 
 interface FrontDeskKanbanProps {
   kanban?: OperationsKanbanPayload;
-  onCheckIn: (reservationId: number) => void;
-  onCheckOut?: (reservationId: number) => void;
+  onCheckIn: (reservation: ReservationRecord) => void;
+  onCheckOut: (reservation: ReservationRecord) => void;
+  onRevertCheckOut: (reservation: ReservationRecord) => void;
   onOpenFolio: (reservation: ReservationRecord) => void;
   isLoading?: boolean;
 }
@@ -26,6 +28,8 @@ interface FrontDeskKanbanProps {
 export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
   kanban,
   onCheckIn,
+  onCheckOut,
+  onRevertCheckOut,
   onOpenFolio,
   isLoading
 }) => {
@@ -63,8 +67,21 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
     if (!resId) return;
 
     if (targetColumn === 'inHouse') {
-      onCheckIn(resId);
-    } else if (targetColumn === 'departures' || targetColumn === 'settled') {
+      const arrival = arrivals.find(r => r.id === resId);
+      if (arrival) {
+        onCheckIn(arrival);
+      } else {
+        const checkedOut = settled.find(r => r.id === resId);
+        if (checkedOut) {
+          onRevertCheckOut(checkedOut);
+        }
+      }
+    } else if (targetColumn === 'settled') {
+      const match = inHouse.find(r => r.id === resId) || departures.find(r => r.id === resId);
+      if (match) {
+        onCheckOut(match);
+      }
+    } else if (targetColumn === 'departures') {
       const match = inHouse.find(r => r.id === resId) || departures.find(r => r.id === resId);
       if (match) {
         onOpenFolio(match);
@@ -94,6 +111,11 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
             <span className={cn('px-1.5 py-0.5 rounded text-[9px] font-bold border', sourceBadge.className)}>
               {sourceBadge.label}
             </span>
+            {res.isOverstay && (
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-600 text-white">
+                OVERSTAY
+              </span>
+            )}
           </div>
           <span className="text-[10px] font-mono text-[var(--muted-foreground)]">
             #{res.reservationCode}
@@ -140,18 +162,18 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
           {columnType === 'arrivals' && (
             <Button
               size="sm"
-              onClick={() => onCheckIn(res.id)}
+              onClick={() => onCheckIn(res)}
               className="flex-1 h-7 text-[10px] font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1 shadow-xs"
             >
-              <Key className="w-3 h-3" /> Check-In
+              <Key className="w-3 h-3" /> {res.roomId ? 'Check-In' : 'Assign & Check-In'}
             </Button>
           )}
 
           {columnType === 'inHouse' && (
             <Button
               size="sm"
-              onClick={() => onOpenFolio(res)}
-              className="flex-1 h-7 text-[10px] font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1 shadow-xs"
+              onClick={() => onCheckOut(res)}
+              className="flex-1 h-7 text-[10px] font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1 shadow-xs cursor-pointer"
             >
               <LogOut className="w-3 h-3" /> Check-Out
             </Button>
@@ -160,17 +182,23 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
           {columnType === 'departures' && (
             <Button
               size="sm"
-              onClick={() => onOpenFolio(res)}
-              className="flex-1 h-7 text-[10px] font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1 shadow-xs"
+              onClick={() => onCheckOut(res)}
+              className="flex-1 h-7 text-[10px] font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1 shadow-xs cursor-pointer"
             >
-              <LogOut className="w-3 h-3" /> Settle & Depart
+              <LogOut className="w-3 h-3" /> Check-Out
             </Button>
           )}
 
           {columnType === 'settled' && (
-            <span className="text-[10px] font-bold text-[var(--primary)] flex items-center gap-1 ml-auto">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Checked Out
-            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onRevertCheckOut(res)}
+              className="flex-1 h-7 text-[10px] font-bold border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 gap-1 cursor-pointer"
+              title="Revert Check-Out back to In-House (asks confirmation)"
+            >
+              <RotateCcw className="w-3 h-3" /> Move to Check-In
+            </Button>
           )}
         </div>
       </div>
@@ -221,7 +249,7 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
       <div className="flex items-center justify-between">
         <p className="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" />
-          Drag guests between columns to trigger instant Check-In or Folio Check-Out.
+          Drag guests between columns (or use buttons) to Check-In, Check-Out, or Move Checked-Out back to In-House (all ask for confirmation).
         </p>
       </div>
 

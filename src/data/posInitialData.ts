@@ -281,7 +281,171 @@ export const SEED_MENU_ITEMS: PosMenuItem[] = [
     isAvailable: true,
     displayOrder: 2,
   },
+  // Kolhapur Signature Specialties
+  {
+    id: 211,
+    categoryId: 2,
+    categoryName: 'Main Course',
+    name: 'Kolhapuri Royal Veg Thali',
+    description: 'Authentic Kolhapuri Veg, Bharli Vangi, Zunka, Jowar Bhakri, Indrayani Rice, Thecha & Solkadhi.',
+    price: 540,
+    taxRate: 5.0,
+    itemType: 'VEG',
+    station: 'KITCHEN',
+    prepTimeMinutes: 18,
+    isAvailable: true,
+    displayOrder: 10,
+  },
+  {
+    id: 212,
+    categoryId: 2,
+    categoryName: 'Main Course',
+    name: 'Kolhapuri Mutton Tambda & Pandhra Rassa',
+    description: 'Slow-cooked tender mutton served with iconic spicy Tambda Rassa, creamy Pandhra Rassa & Bhakri.',
+    price: 760,
+    taxRate: 5.0,
+    itemType: 'NON_VEG',
+    station: 'KITCHEN',
+    prepTimeMinutes: 24,
+    isAvailable: true,
+    displayOrder: 11,
+  },
+  {
+    id: 603,
+    categoryId: 6,
+    categoryName: 'Room Service Specials',
+    name: 'Kolhapuri Misal Pav Platter',
+    description: 'Traditional sprouted matki curry topped with farsan, onion, lemon & toasted butter pav.',
+    price: 240,
+    taxRate: 5.0,
+    itemType: 'VEG',
+    station: 'KITCHEN',
+    prepTimeMinutes: 12,
+    isAvailable: true,
+    displayOrder: 3,
+  },
+  {
+    id: 411,
+    categoryId: 4,
+    categoryName: 'Beverages & Bar',
+    name: 'Chilled Kokum Solkadhi',
+    description: 'Refreshing coastal kokum and coconut milk digestive cooler tempered with cumin & coriander.',
+    price: 160,
+    taxRate: 5.0,
+    itemType: 'BEVERAGE',
+    station: 'BAR',
+    prepTimeMinutes: 5,
+    isAvailable: true,
+    displayOrder: 10,
+  },
 ];
+
+export function getSeedTablesForOutlet(outletId: number): PosTable[] {
+  if (outletId === 2) {
+    return [
+      { id: 1, outletId: 2, sectionName: 'Sahyadri Main Dining', tableNumber: 'T-01', capacity: 2, status: 'VACANT' },
+      { id: 2, outletId: 2, sectionName: 'Sahyadri Main Dining', tableNumber: 'T-02', capacity: 4, status: 'OCCUPIED', currentOrderId: 201, currentOrderNumber: 'ORD-KLP-201', seatedGuests: 3, timeSeated: new Date(Date.now() - 32 * 60000).toISOString(), activeTotal: 1512 },
+      { id: 3, outletId: 2, sectionName: 'Sahyadri Main Dining', tableNumber: 'T-03', capacity: 4, status: 'VACANT' },
+      { id: 4, outletId: 2, sectionName: 'Sahyadri Main Dining', tableNumber: 'T-04', capacity: 6, status: 'BILLING', currentOrderId: 202, currentOrderNumber: 'ORD-KLP-202', seatedGuests: 5, timeSeated: new Date(Date.now() - 52 * 60000).toISOString(), activeTotal: 2289 },
+      { id: 5, outletId: 2, sectionName: 'Sahyadri Main Dining', tableNumber: 'T-05', capacity: 8, status: 'VACANT' },
+      { id: 6, outletId: 2, sectionName: 'Rankala Sky Terrace', tableNumber: 'R-01', capacity: 2, status: 'VACANT' },
+      { id: 7, outletId: 2, sectionName: 'Rankala Sky Terrace', tableNumber: 'R-02', capacity: 4, status: 'OCCUPIED', currentOrderId: 203, currentOrderNumber: 'ORD-KLP-203', seatedGuests: 2, timeSeated: new Date(Date.now() - 18 * 60000).toISOString(), activeTotal: 1092 },
+      { id: 8, outletId: 2, sectionName: 'Rankala Sky Terrace', tableNumber: 'R-03', capacity: 6, status: 'VACANT' },
+      { id: 9, outletId: 2, sectionName: 'Panchganga Poolside Bar', tableNumber: 'B-01', capacity: 2, status: 'VACANT' },
+      { id: 10, outletId: 2, sectionName: 'Panchganga Poolside Bar', tableNumber: 'B-02', capacity: 4, status: 'CLEANING' },
+    ];
+  }
+  return SEED_TABLES.map(t => ({ ...t, outletId }));
+}
+
+export function buildSeedKotsForOutlet(
+  outletId: number,
+  inHouseGuests: InHouseGuestSummary[]
+): PosKotTicket[] {
+  const leadGuest = inHouseGuests[0];
+  const secondGuest = inHouseGuests[1] || leadGuest;
+  if (outletId === 2) {
+    return [
+      {
+        id: 201,
+        kotNumber: 'KOT-KLP-201',
+        orderId: 201,
+        orderNumber: 'ORD-KLP-201',
+        orderChannel: 'DINE_IN',
+        station: 'KITCHEN',
+        status: 'IN_PROGRESS',
+        createdAt: new Date(Date.now() - 12 * 60000).toISOString(),
+        tableNumber: 'T-02',
+        serverName: 'Snehal (Captain)',
+        items: [
+          { name: 'Kolhapuri Royal Veg Thali', quantity: 2, notes: 'Medium spice, extra bhakri', itemType: 'VEG', status: 'COOKING' },
+          { name: 'Chilled Kokum Solkadhi', quantity: 2, itemType: 'BEVERAGE', status: 'READY' },
+        ],
+      },
+      {
+        id: 202,
+        kotNumber: 'KOT-KLP-202',
+        orderId: 202,
+        orderNumber: 'ORD-KLP-202',
+        orderChannel: 'DINE_IN',
+        station: 'KITCHEN',
+        status: 'READY',
+        createdAt: new Date(Date.now() - 24 * 60000).toISOString(),
+        tableNumber: 'T-04',
+        serverName: 'Santosh (Dining)',
+        items: [
+          { name: 'Kolhapuri Mutton Tambda & Pandhra Rassa', quantity: 2, itemType: 'NON_VEG', status: 'READY' },
+          { name: 'Paneer Tikka Angara', quantity: 1, itemType: 'VEG', status: 'READY' },
+        ],
+      },
+      ...(leadGuest
+        ? [
+            {
+              id: 203,
+              kotNumber: 'KOT-KLP-203',
+              orderId: 203,
+              orderNumber: 'ORD-KLP-203',
+              orderChannel: 'ROOM_SERVICE' as const,
+              station: 'KITCHEN' as const,
+              status: 'NEW' as const,
+              createdAt: new Date(Date.now() - 4 * 60000).toISOString(),
+              roomNumber: leadGuest.roomNumber,
+              guestName: leadGuest.guestName,
+              guestTags: leadGuest.tags,
+              serverName: 'In-Room Service Desk',
+              notes: 'Deliver hot with extra napkins — charge to Room Folio',
+              items: [
+                { name: 'Kolhapuri Misal Pav Platter', quantity: 2, notes: 'Less spicy farsan on side', itemType: 'VEG' as const, status: 'PENDING' as const },
+                { name: 'Chilled Kokum Solkadhi', quantity: 2, itemType: 'BEVERAGE' as const, status: 'PENDING' as const },
+              ],
+            },
+          ]
+        : []),
+      ...(secondGuest && secondGuest.roomNumber !== leadGuest?.roomNumber
+        ? [
+            {
+              id: 204,
+              kotNumber: 'KOT-KLP-204',
+              orderId: 204,
+              orderNumber: 'ORD-KLP-204',
+              orderChannel: 'ROOM_SERVICE' as const,
+              station: 'PANTRY' as const,
+              status: 'IN_PROGRESS' as const,
+              createdAt: new Date(Date.now() - 9 * 60000).toISOString(),
+              roomNumber: secondGuest.roomNumber,
+              guestName: secondGuest.guestName,
+              guestTags: secondGuest.tags,
+              serverName: 'In-Room Service Desk',
+              items: [
+                { name: 'Chef Special Peri-Peri Fries', quantity: 1, itemType: 'VEG' as const, status: 'COOKING' as const },
+              ],
+            },
+          ]
+        : []),
+    ];
+  }
+  return SEED_KOTS;
+}
 
 export const SEED_TABLES: PosTable[] = [
   { id: 1, outletId: 1, sectionName: 'Main Dining', tableNumber: 'T-01', capacity: 2, status: 'VACANT' },

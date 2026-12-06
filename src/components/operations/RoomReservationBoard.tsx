@@ -10,16 +10,19 @@ import { RoomCard } from './RoomCard';
 import { RoomBoardSkeleton } from '../skeletons';
 import { cn } from '../../lib/utils';
 import type { OperationsBoardRoom, ReservationRecord } from '../../types/operations';
+import type { BoardRoomStatusFilter } from './OperationsHeader';
 
 interface RoomReservationBoardProps {
   rooms: OperationsBoardRoom[];
   floors: Array<{ id: number; name: string; floorNumber?: number | null }>;
   cardSize: 'compact' | 'mini';
   searchQuery: string;
+  statusFilter?: BoardRoomStatusFilter;
   onQuickBook: (roomNumber: string) => void;
   onCheckIn: (reservationId: number) => void;
   onCheckOut: (reservationId: number) => void;
   onOpenFolio: (reservation: ReservationRecord) => void;
+  onMarkCleaning?: (room: OperationsBoardRoom) => void;
   isLoading?: boolean;
 }
 
@@ -28,13 +31,14 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
   floors,
   cardSize,
   searchQuery,
+  statusFilter = 'ALL',
   onQuickBook,
   onCheckIn,
   onCheckOut,
   onOpenFolio,
+  onMarkCleaning,
   isLoading
 }) => {
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'RESERVED' | 'OCCUPIED'>('ALL');
   const [collapsedFloors, setCollapsedFloors] = useState<Record<string, boolean>>({});
 
   const toggleFloor = (floorKey: string) => {
@@ -47,8 +51,16 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
   // Filtered rooms
   const filteredRooms = useMemo(() => {
     return rooms.filter(rm => {
-      // 1. Status Filter
-      if (statusFilter !== 'ALL' && rm.computedStatus !== statusFilter) {
+      // 1. Status Filter (distinguishes Vacant/Ready vs Under Cleaning cleanly)
+      if (statusFilter === 'CLEANING') {
+        if (rm.roomStatus !== 'CLEANING' || rm.computedStatus === 'OCCUPIED' || rm.computedStatus === 'OOO') {
+          return false;
+        }
+      } else if (statusFilter === 'AVAILABLE') {
+        if (rm.computedStatus !== 'AVAILABLE' || rm.roomStatus === 'CLEANING') {
+          return false;
+        }
+      } else if (statusFilter !== 'ALL' && rm.computedStatus !== statusFilter) {
         return false;
       }
       // 2. Search Query (matches roomNumber or guestName)
@@ -117,34 +129,6 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Sub-bar: Status Filter Pills */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-xs font-bold">
-          {(['ALL', 'AVAILABLE', 'RESERVED', 'OCCUPIED'] as const).map(tab => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setStatusFilter(tab)}
-              className={cn(
-                'px-3 py-1 rounded-lg transition-all',
-                statusFilter === tab
-                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
-                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-              )}
-            >
-              {tab === 'ALL' && 'All Statuses'}
-              {tab === 'AVAILABLE' && 'Vacant / Ready'}
-              {tab === 'RESERVED' && 'Arrivals Expected'}
-              {tab === 'OCCUPIED' && 'In-House'}
-            </button>
-          ))}
-        </div>
-
-        <p className="text-xs font-semibold text-[var(--muted-foreground)]">
-          Showing {filteredRooms.length} of {rooms.length} Rooms
-        </p>
-      </div>
-
       {/* Floor Sections */}
       <div className="space-y-4">
         {Object.entries(groupedByFloor).map(([floorKey, group]) => {
@@ -222,6 +206,7 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                           onCheckIn={onCheckIn}
                           onCheckOut={onCheckOut}
                           onOpenFolio={onOpenFolio}
+                          onMarkCleaning={onMarkCleaning}
                         />
                       ))}
                     </div>

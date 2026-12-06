@@ -1,7 +1,7 @@
 import React from 'react';
 import { cn, formatCurrency } from '../../../lib/utils';
 import { Input } from '../../ui/Input';
-import type { CategoryAvailability } from '../../../types/operations';
+import type { AvailableRoom, CategoryAvailability } from '../../../types/operations';
 
 export interface RoomCategoryOption {
   id: number;
@@ -14,17 +14,11 @@ export interface RoomCategoryOption {
   isActive?: boolean;
 }
 
-export interface RoomUnitOption {
-  id: number;
-  roomNumber: string;
-  categoryId?: number | null;
-  categoryName?: string;
-}
-
 interface Step2StayRoomSelectProps {
   checkIn: string;
   checkOut: string;
   nights: number;
+  isCheckInLocked?: boolean;
   onCheckInChange: (val: string) => void;
   onCheckOutChange: (val: string) => void;
   onSetStayNights: (n: number) => void;
@@ -40,16 +34,17 @@ interface Step2StayRoomSelectProps {
   onToggleAssignAtCheckIn: (val: boolean) => void;
   reservationNotes: string;
   onReservationNotesChange: (val: string) => void;
-  allRooms: RoomUnitOption[];
+  availableRooms: AvailableRoom[];
+  isRoomsLoading?: boolean;
   selectedRoomNumber: string;
-  onSelectRoomNumber: (num: string) => void;
-  getRoomAvailability: (roomId: number) => { isAvailable: boolean; reason: string };
+  onSelectRoomNumber: (num: string, categoryId?: number) => void;
 }
 
 export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
   checkIn,
   checkOut,
   nights,
+  isCheckInLocked = false,
   onCheckInChange,
   onCheckOutChange,
   onSetStayNights,
@@ -65,27 +60,38 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
   onToggleAssignAtCheckIn,
   reservationNotes,
   onReservationNotesChange,
-  allRooms,
+  availableRooms,
+  isRoomsLoading = false,
   selectedRoomNumber,
   onSelectRoomNumber,
-  getRoomAvailability,
 }) => {
+  const selectedCategory = activeCategories.find(c => c.id === selectedCategoryId);
+  const occupancyExceeded =
+    Boolean(selectedCategory) &&
+    (adults > (selectedCategory?.maxAdults ?? 99) || childrenCount > (selectedCategory?.maxChildren ?? 99));
+
+  const categoryRooms = availableRooms.filter(
+    r => r.categoryId === selectedCategoryId || r.roomNumber === selectedRoomNumber
+  );
+  const displayRooms = categoryRooms.length > 0 ? categoryRooms : availableRooms;
+
   return (
     <div className="space-y-4 text-left">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
-            Check-in Date
+            Check-in Date {isCheckInLocked && <span className="text-[10px]">(Locked after check-in)</span>}
           </label>
           <Input
             type="date"
             value={checkIn}
+            disabled={isCheckInLocked}
             onChange={e => onCheckInChange(e.target.value)}
           />
         </div>
         <div>
           <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
-            Check-out Date ({nights} Nights)
+            Check-out Date ({nights} Night{nights > 1 ? 's' : ''})
           </label>
           <Input
             type="date"
@@ -118,35 +124,44 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
-            Adults Count
+            Adults Count {selectedCategory ? `(Max ${selectedCategory.maxAdults})` : ''}
           </label>
           <Input
             type="number"
             min={1}
-            max={4}
+            max={Math.max(selectedCategory?.maxAdults ?? 4, 1)}
             value={adults}
-            onChange={e => setAdults(Number(e.target.value))}
+            onChange={e => setAdults(Math.max(1, Number(e.target.value) || 1))}
           />
         </div>
         <div>
           <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
-            Children Count
+            Children Count {selectedCategory ? `(Max ${selectedCategory.maxChildren})` : ''}
           </label>
           <Input
             type="number"
             min={0}
-            max={3}
+            max={Math.max(selectedCategory?.maxChildren ?? 3, 0)}
             value={childrenCount}
-            onChange={e => setChildren(Number(e.target.value))}
+            onChange={e => setChildren(Math.max(0, Number(e.target.value) || 0))}
           />
         </div>
       </div>
 
-      {/* Room Category Cards */}
+      {occupancyExceeded && selectedCategory && (
+        <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+          Guest count ({adults}A / {childrenCount}C) exceeds {selectedCategory.name} capacity (max{' '}
+          {selectedCategory.maxAdults}A / {selectedCategory.maxChildren}C). Please adjust guest count or select a larger category.
+        </div>
+      )}
+
+      {/* Room Category Cards (Strictly 1 room per reservation) */}
       <div>
-        <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-2">
-          Select Room Category
-        </label>
+        <div className="flex items-center justify-between mb-2">
+          <label className="text-xs font-semibold text-[var(--muted-foreground)]">
+            Select Room Category (1 room per booking)
+          </label>
+        </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {activeCategories.map(cat => {
             const catAvail = categoryAvailability.find(c => c.categoryId === cat.id);
@@ -182,7 +197,8 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
                   )}
                 </div>
                 <p className="text-xs font-extrabold text-[var(--primary)] mt-1">
-                  {formatCurrency(cat.basePrice)} <span className="text-[10px] text-[var(--muted-foreground)] font-normal">/night</span>
+                  {formatCurrency(cat.basePrice)}{' '}
+                  <span className="text-[10px] text-[var(--muted-foreground)] font-normal">/night</span>
                 </p>
                 <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">
                   Max: {cat.maxAdults}A {cat.maxChildren}C
@@ -193,7 +209,7 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
         </div>
       </div>
 
-      {/* Room Allotment Mode: Category Pool (Recommended) vs Specific Room Pin */}
+      {/* Room Allotment Mode */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <label className="text-xs font-semibold text-[var(--muted-foreground)]">
@@ -202,12 +218,13 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
           <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--muted)]/60 p-0.5 text-[11px]">
             <button
               type="button"
+              disabled={isCheckInLocked}
               onClick={() => {
                 onToggleAssignAtCheckIn(true);
                 onSelectRoomNumber('');
               }}
               className={cn(
-                'px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer',
+                'px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
                 assignAtCheckIn
                   ? 'bg-[var(--card)] text-[var(--foreground)] shadow-2xs'
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -232,47 +249,61 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
 
         {assignAtCheckIn ? (
           <div className="p-3 rounded-xl border border-dashed border-[var(--primary)]/40 bg-[var(--primary)]/5 text-xs text-[var(--foreground)]">
-            <span className="font-bold text-[var(--primary)]">Category Pool Mode:</span> Reserves 1 room count in the selected category. Front desk will assign the exact clean room number at check-in (recommended for future/online bookings).
+            <span className="font-bold text-[var(--primary)]">Category Pool Mode:</span> Reserves 1 room count in the selected category. Front desk will assign the exact clean room at check-in.
+          </div>
+        ) : isRoomsLoading ? (
+          <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 text-xs text-[var(--muted-foreground)] text-center">
+            Checking live room availability for {checkIn} → {checkOut}...
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {allRooms.map(rm => {
-              const avail = getRoomAvailability(rm.id);
+            {displayRooms.map(rm => {
               const isSelected = selectedRoomNumber === rm.roomNumber;
               const isMatchCat = rm.categoryId === selectedCategoryId;
 
               return (
                 <button
-                  key={rm.id}
+                  key={rm.roomId}
                   type="button"
-                  disabled={!avail.isAvailable}
+                  disabled={!rm.isAvailable}
                   onClick={() => {
-                    if (avail.isAvailable) onSelectRoomNumber(rm.roomNumber);
+                    if (rm.isAvailable) onSelectRoomNumber(rm.roomNumber, rm.categoryId ?? undefined);
                   }}
                   className={cn(
-                    'p-2.5 rounded-xl text-left border transition-all flex flex-col justify-between min-h-[58px]',
+                    'p-2.5 rounded-xl text-left border transition-all flex flex-col justify-between min-h-[64px]',
                     isSelected
                       ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-sm ring-2 ring-[var(--primary)]/30'
-                      : avail.isAvailable
+                      : rm.isAvailable
                         ? isMatchCat
                           ? 'bg-[var(--primary)]/10 border-[var(--primary)]/40 text-[var(--foreground)] hover:bg-[var(--primary)]/20 cursor-pointer'
                           : 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]/50 cursor-pointer'
                         : 'bg-[var(--muted)]/40 border-[var(--border)] text-[var(--muted-foreground)] opacity-50 cursor-not-allowed'
                   )}
                 >
-                  <div className="flex items-center justify-between w-full">
+                  <div className="flex items-center justify-between w-full gap-1">
                     <span className="text-xs font-bold">Room {rm.roomNumber}</span>
-                    <span className="text-[9px] font-medium opacity-80">{rm.categoryName}</span>
+                    <span className="text-[10px] font-bold opacity-90">
+                      {formatCurrency(rm.effectivePrice)}
+                    </span>
+                  </div>
+                  <div className={cn('text-[9px] truncate', isSelected ? 'text-white/80' : 'text-[var(--muted-foreground)]')}>
+                    {rm.categoryName}
                   </div>
                   <div className="text-[10px] font-semibold mt-1">
-                    {avail.isAvailable ? (
-                      <span className={isSelected ? 'text-white' : 'text-[var(--primary)]'}>
-                        ✓ Available ({nights}N)
+                    {rm.isAvailable ? (
+                      <span
+                        className={
+                          isSelected
+                            ? 'text-white'
+                            : rm.isReady
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                        }
+                      >
+                        {rm.isReady ? `✓ Available (${nights}N)` : `⚠ ${rm.reason}`}
                       </span>
                     ) : (
-                      <span className="text-[var(--destructive)] truncate">
-                        ✕ {avail.reason}
-                      </span>
+                      <span className="text-[var(--destructive)] truncate">✕ {rm.reason}</span>
                     )}
                   </div>
                 </button>

@@ -466,6 +466,59 @@ export const RoomsPage: React.FC = () => {
   const activeFloor = backendFloors.find(f => String(f.id) === String(activeFloorId));
   const activeFloorRooms = activeFloor?.rooms || [];
 
+  const activeBuildingRooms = useMemo(() => {
+    if (activeBuildingId === 'ALL') return backendRooms;
+    return backendRooms.filter(r => r.buildingId === activeBuildingId);
+  }, [backendRooms, activeBuildingId]);
+
+  const statusFilterOptions = useMemo(() => {
+    return [
+      {
+        id: 'ALL' as const,
+        label: 'All Statuses',
+        count: activeBuildingRooms.length,
+        dotClass: undefined as string | undefined,
+      },
+      {
+        id: 'AVAILABLE' as const,
+        label: 'Available',
+        count: activeBuildingRooms.filter(r => r.status === 'AVAILABLE').length,
+        dotClass: 'bg-emerald-500',
+      },
+      {
+        id: 'OCCUPIED' as const,
+        label: 'Occupied',
+        count: activeBuildingRooms.filter(r => r.status === 'OCCUPIED').length,
+        dotClass: 'bg-sky-500',
+      },
+      {
+        id: 'CLEANING' as const,
+        label: 'Cleaning',
+        count: activeBuildingRooms.filter(r => r.status === 'CLEANING').length,
+        dotClass: 'bg-amber-500',
+      },
+      {
+        id: 'MAINTENANCE' as const,
+        label: 'Maintenance',
+        count: activeBuildingRooms.filter(r => r.status === 'MAINTENANCE').length,
+        dotClass: 'bg-rose-500',
+      },
+    ];
+  }, [activeBuildingRooms]);
+
+  const visibleFilteredRoomCount = useMemo(() => {
+    return activeBuildingRooms.filter(r => {
+      if (activeFloorId !== 'ALL' && String(r.floorId) !== String(activeFloorId)) return false;
+      if (quickStatusFilter !== 'ALL' && r.status !== quickStatusFilter) return false;
+      return true;
+    }).length;
+  }, [activeBuildingRooms, activeFloorId, quickStatusFilter]);
+
+  const selectedBuildingObj = useMemo(() => {
+    if (activeBuildingId === 'ALL') return null;
+    return buildings.find(b => b.id === activeBuildingId) || null;
+  }, [buildings, activeBuildingId]);
+
   const totalRoomsCount = layout?.totalRooms ?? backendRooms.length;
   const availableRoomsCount = layout?.availableRooms ?? backendRooms.filter(r => r.status === 'AVAILABLE').length;
   const occupiedRoomsCount = layout?.occupiedRooms ?? backendRooms.filter(r => r.status === 'OCCUPIED').length;
@@ -475,33 +528,33 @@ export const RoomsPage: React.FC = () => {
 
   return (
     <div className="space-y-4 text-left select-none pb-8 font-sans">
-      {/* ─── 4 THEMED GLANCEABLE KPI STAT CARDS ──────────────────────────────── */}
-      <RoomKpiCards
-        totalRoomsCount={totalRoomsCount}
-        availableRoomsCount={availableRoomsCount}
-        occupiedRoomsCount={occupiedRoomsCount}
-        attentionRoomsCount={attentionRoomsCount}
-        cleaningRoomsCount={cleaningRoomsCount}
-        maintenanceRoomsCount={maintenanceRoomsCount}
-        buildings={buildings}
-        backendFloors={backendFloors}
-        totalFloors={layout?.totalFloors}
-      />
-
-      {/* ─── PAGE HEADER & UNIFIED ACTION BAR ───────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* ─── ZONE 1: PAGE HEADER & PRIMARY CREATION ACTIONS ────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-[var(--foreground)] flex items-center gap-2">
-            Rooms &amp; Floor Architecture
+          <h1 className="text-2xl font-black tracking-tight text-[var(--foreground)] flex items-center gap-2">
+            <span>Rooms &amp; Floor Architecture</span>
             {isLoading && <span className="text-[10px] text-[var(--muted-foreground)] font-normal animate-pulse">Syncing...</span>}
           </h1>
-          <p className="text-xs text-[var(--muted-foreground)]">
-            Configure campus wings, floor levels, room types, and live property occupancy.
+          <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+            Property setup: configure wings, floors, room types, facilities &amp; inventory (for daily bookings, use Operations).
           </p>
         </div>
 
-        {/* Unified "+ New Item" Dropdown Menu */}
-        <div className="flex items-center gap-2">
+        {/* Direct "+ Add Room" + Unified "+ New Item" Dropdown Menu */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setTargetCreateRoomFloorId(activeFloor ? activeFloor.id : undefined);
+              setShowCreateRoomModal(true);
+            }}
+            className="h-9 px-3.5 text-xs font-bold rounded-xl border-[var(--border)] bg-[var(--card)] hover:bg-[var(--muted)] flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 text-[var(--primary)]" />
+            <span>Add Room</span>
+          </Button>
+
           <Popover open={newItemPopoverOpen} onOpenChange={setNewItemPopoverOpen}>
             <PopoverTrigger asChild>
               <Button
@@ -581,261 +634,251 @@ export const RoomsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* ─── ZONE 2: COMPACT 4-CARD KPI STRIP ──────────────────────────────── */}
+      <RoomKpiCards
+        totalRoomsCount={totalRoomsCount}
+        availableRoomsCount={availableRoomsCount}
+        occupiedRoomsCount={occupiedRoomsCount}
+        attentionRoomsCount={attentionRoomsCount}
+        cleaningRoomsCount={cleaningRoomsCount}
+        maintenanceRoomsCount={maintenanceRoomsCount}
+        buildings={buildings}
+        backendFloors={backendFloors}
+        totalFloors={layout?.totalFloors}
+      />
+
       {/* ─── MAIN TABS ──────────────────────────────────────────────────────── */}
       {isLoading && buildings.length === 0 ? (
         <CampusLayoutSkeleton />
       ) : (
         <Tabs defaultValue="visual" className="w-full">
-          <TabsList className="w-full justify-start border-b border-[var(--border)] rounded-none bg-transparent p-0 h-auto gap-0 overflow-x-auto no-scrollbar">
-            <TabsTrigger
-              value="visual"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] font-bold text-xs whitespace-nowrap px-3.5 py-2.5 cursor-pointer"
-            >
-              Floor Elevation ({backendRooms.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="list"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] font-bold text-xs whitespace-nowrap px-3.5 py-2.5 cursor-pointer"
-            >
-              Room Directory ({backendRooms.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="categories"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] font-bold text-xs whitespace-nowrap px-3.5 py-2.5 cursor-pointer"
-            >
-              Pricing &amp; Categories ({backendCategories.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="facilities"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] font-bold text-xs whitespace-nowrap px-3.5 py-2.5 cursor-pointer"
-            >
-              Campus Facilities ({backendUtilities.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="generator"
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] font-bold text-xs whitespace-nowrap px-3.5 py-2.5 cursor-pointer"
-            >
-              Bulk Generator
-            </TabsTrigger>
-          </TabsList>
+          <div className="border-b border-[var(--border)]">
+            <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 w-full bg-transparent p-0 h-auto gap-0 rounded-none">
+              <TabsTrigger
+                value="visual"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+              >
+                <Building2 className="w-4 h-4 shrink-0" />
+                <span>Floor Elevation ({backendRooms.length})</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="list"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+              >
+                <BedDouble className="w-4 h-4 shrink-0" />
+                <span>Room Directory ({backendRooms.length})</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="categories"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+              >
+                <Tag className="w-4 h-4 shrink-0" />
+                <span>Pricing &amp; Categories ({backendCategories.length})</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="facilities"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>Campus Facilities ({backendUtilities.length})</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="generator"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+              >
+                <Layers className="w-4 h-4 shrink-0" />
+                <span>Bulk Generator</span>
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
           {/* TAB 1: VISUAL ELEVATION / 2D CANVAS */}
-          <TabsContent value="visual" className="pt-3 space-y-4">
-            {/* Building wings selector pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-              <button
-                type="button"
-                onClick={() => handleSelectBuilding('ALL')}
-                className={cn(
-                  'h-8 px-3 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer',
-                  activeBuildingId === 'ALL'
-                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
-                    : 'bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]/50'
-                )}
-              >
-                <Building2 className="w-3.5 h-3.5" />
-                <span>All Wings</span>
-                <span className={cn(
-                  'ml-1 px-1.5 py-0.2 rounded-md font-mono text-[10px]',
-                  activeBuildingId === 'ALL' ? 'bg-white/20 text-white' : 'bg-[var(--muted)] text-[var(--muted-foreground)]'
-                )}>
-                  {backendRooms.length}
-                </span>
-              </button>
-
-              {buildings.map(b => {
-                const isSelected = activeBuildingId === b.id;
-                return (
-                  <div
-                    key={b.id}
-                    className={cn(
-                      'h-8 px-3 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer group',
-                      isSelected
-                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
-                        : 'bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]/50'
+          <TabsContent value="visual" className="mt-3 space-y-3">
+            {/* Compact Single-Row Filter Bar (matching PMS OperationsFilterBar) */}
+            <div className="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+                {/* Left: Building/Wing + Floor + Status Dropdowns */}
+                <div className="flex items-center gap-2 flex-wrap flex-1">
+                  {/* Wings / Buildings Dropdown */}
+                  <div className="flex items-center gap-1">
+                    <div className="w-48">
+                      <Select
+                        value={String(activeBuildingId)}
+                        onValueChange={val => handleSelectBuilding(val === 'ALL' ? 'ALL' : Number(val))}
+                      >
+                        <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                          <Building2 className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                          <SelectValue placeholder="All Wings" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="ALL">All Wings ({backendRooms.length})</SelectItem>
+                          {buildings.map(b => (
+                            <SelectItem key={b.id} value={String(b.id)}>
+                              {b.name} ({b.roomCount})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {selectedBuildingObj && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingBuilding(selectedBuildingObj)}
+                        className="h-8 w-8 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                        title={`Edit ${selectedBuildingObj.name}`}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
                     )}
-                    onClick={() => handleSelectBuilding(b.id)}
-                  >
-                    <span>{b.name}</span>
-                    <span className={cn(
-                      'px-1.5 py-0.2 rounded-md font-mono text-[10px]',
-                      isSelected ? 'bg-white/20 text-white' : 'bg-[var(--muted)] text-[var(--muted-foreground)]'
-                    )}>
-                      {b.roomCount}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingBuilding(b);
-                      }}
-                      className={cn(
-                        'p-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer',
-                        isSelected ? 'hover:bg-white/20 text-white' : 'hover:bg-[var(--muted)] text-[var(--muted-foreground)]'
-                      )}
-                      title="Edit Wing"
-                    >
-                      <Pencil className="w-3 h-3" />
-                    </button>
                   </div>
-                );
-              })}
 
-              <button
-                type="button"
-                onClick={() => setShowCreateBuildingModal(true)}
-                className="h-8 px-2.5 rounded-xl border border-dashed border-[var(--primary)]/40 hover:border-[var(--primary)] hover:bg-[var(--primary)]/10 text-[var(--primary)] text-xs font-bold shrink-0 flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Wing</span>
-              </button>
-            </div>
-
-            {/* Quick Status Filters & Controls */}
-            <div className="p-2.5 bg-[var(--card)] border border-[var(--border)] rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-xs">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mr-1">Filter:</span>
-                {(['ALL', 'AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as const).map(st => {
-                  const isSelected = quickStatusFilter === st;
-                  const count = st === 'ALL'
-                    ? backendRooms.filter(r => activeBuildingId === 'ALL' || r.buildingId === activeBuildingId).length
-                    : backendRooms.filter(r => (activeBuildingId === 'ALL' || r.buildingId === activeBuildingId) && r.status === st).length;
-
-                  let badgeColor = 'text-[var(--foreground)]';
-                  if (st === 'AVAILABLE') badgeColor = 'text-[var(--primary)]';
-                  if (st === 'OCCUPIED') badgeColor = 'text-[var(--foreground)]';
-                  if (st === 'CLEANING') badgeColor = 'text-[var(--muted-foreground)]';
-                  if (st === 'MAINTENANCE') badgeColor = 'text-[var(--destructive)]';
-
-                  return (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setQuickStatusFilter(st)}
-                      className={cn(
-                        'px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer',
-                        isSelected
-                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs'
-                          : 'bg-[var(--muted)]/50 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]'
-                      )}
-                    >
-                      <span>{st === 'ALL' ? 'All' : st.charAt(0) + st.slice(1).toLowerCase()}</span>
-                      <span className={cn(
-                        'px-1 py-0.2 rounded text-[10px] font-mono',
-                        isSelected ? 'bg-white/20 text-white' : badgeColor
-                      )}>
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center gap-2 flex-wrap">
-                {/* Elevation vs 2D Canvas Toggle */}
-                <div className="flex items-center rounded-xl bg-[var(--muted)]/50 p-0.5 border border-[var(--border)]">
-                  <button
-                    type="button"
-                    onClick={() => setActiveFloorId('ALL')}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer',
-                      activeFloorId === 'ALL'
-                        ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs font-extrabold'
-                        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                    )}
-                  >
-                    <ArrowUpDown className="w-3.5 h-3.5 text-[var(--primary)]" />
-                    <span>Elevation</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (activeFloorId === 'ALL' && displayedFloors.length > 0) {
-                        setActiveFloorId(String(displayedFloors[0].id));
-                      }
-                    }}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer',
-                      activeFloorId !== 'ALL'
-                        ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs font-extrabold'
-                        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                    )}
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5 text-[var(--primary)]" />
-                    <span>2D Canvas</span>
-                  </button>
-                </div>
-
-                {activeFloorId !== 'ALL' && displayedFloors.length > 0 && (
-                  <div className="flex items-center gap-1.5 bg-[var(--muted)]/50 px-2 py-0.5 rounded-xl border border-[var(--border)]">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Level:</span>
+                  {/* Floor Dropdown */}
+                  <div className="w-44">
                     <Select value={activeFloorId} onValueChange={setActiveFloorId}>
-                      <SelectTrigger className="h-7 text-xs font-bold rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] px-2 shadow-2xs w-auto min-w-[140px]">
-                        <SelectValue placeholder="Select Floor" />
+                      <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                        <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                        <SelectValue placeholder="All Floors" />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="ALL">All Floors ({displayedFloors.length})</SelectItem>
                         {displayedFloors.map(f => (
                           <SelectItem key={f.id} value={String(f.id)}>
-                            L{f.floorNumber} — {f.name} ({f.rooms?.length || 0} rms)
+                            L{f.floorNumber} — {f.name} ({f.rooms?.length || 0})
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
-                )}
 
-                {activeFloorId === 'ALL' && (
+                  {/* Status Filter Dropdown beside All Floors */}
+                  <div className="w-44">
+                    <Select
+                      value={quickStatusFilter}
+                      onValueChange={val => setQuickStatusFilter(val as 'ALL' | LiveRoomStatus)}
+                    >
+                      <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                        <SelectValue placeholder="All Statuses" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {statusFilterOptions.map(opt => (
+                          <SelectItem key={opt.id} value={opt.id}>
+                            <span className="inline-flex items-center gap-1.5">
+                              {opt.dotClass && (
+                                <span className={cn('w-2 h-2 rounded-full shrink-0', opt.dotClass)} />
+                              )}
+                              <span>
+                                {opt.label} ({opt.count})
+                              </span>
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {/* Right: Showing Count + View Mode Toggle + Collapse + Add Wing/Floor */}
+                <div className="flex items-center justify-between xl:justify-end gap-2 shrink-0 flex-wrap">
+                  <span className="text-[11px] font-semibold text-[var(--muted-foreground)] whitespace-nowrap">
+                    Showing <strong className="text-[var(--foreground)]">{visibleFilteredRoomCount}</strong> of {activeBuildingRooms.length}
+                  </span>
+
+                  {/* Elevation vs 2D Canvas Segmented Toggle (matches Compact / Mini in PMS) */}
+                  <div className="inline-flex items-center p-0.5 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-[11px] font-bold h-8">
+                    <button
+                      type="button"
+                      onClick={() => setActiveFloorId('ALL')}
+                      className={cn(
+                        'px-2.5 h-full rounded-lg transition-all flex items-center gap-1 cursor-pointer',
+                        activeFloorId === 'ALL'
+                          ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
+                          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      )}
+                    >
+                      <ArrowUpDown className="w-3 h-3 text-[var(--primary)]" />
+                      <span>Elevation</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (activeFloorId === 'ALL' && displayedFloors.length > 0) {
+                          setActiveFloorId(String(displayedFloors[0].id));
+                        }
+                      }}
+                      className={cn(
+                        'px-2.5 h-full rounded-lg transition-all flex items-center gap-1 cursor-pointer',
+                        activeFloorId !== 'ALL'
+                          ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
+                          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      )}
+                    >
+                      <LayoutGrid className="w-3 h-3 text-[var(--primary)]" />
+                      <span>2D Canvas</span>
+                    </button>
+                  </div>
+
+                  {activeFloorId === 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={handleToggleAllBuildings}
+                      className="h-8 px-2.5 rounded-xl bg-[var(--background)] hover:bg-[var(--muted)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] transition-all flex items-center gap-1 cursor-pointer"
+                      title={areAllBuildingsCollapsed ? 'Expand all buildings' : 'Collapse all buildings'}
+                    >
+                      {areAllBuildingsCollapsed ? (
+                        <>
+                          <ChevronDown className="w-3.5 h-3.5 text-[var(--primary)]" /> Expand
+                        </>
+                      ) : (
+                        <>
+                          <ChevronRight className="w-3.5 h-3.5 text-[var(--primary)]" /> Collapse
+                        </>
+                      )}
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={handleToggleAllBuildings}
-                    className="h-8 px-2.5 rounded-xl bg-[var(--background)] hover:bg-[var(--muted)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] transition-all flex items-center gap-1 cursor-pointer"
-                    title={areAllBuildingsCollapsed ? 'Expand all buildings' : 'Collapse all buildings'}
+                    onClick={() => setShowCreateBuildingModal(true)}
+                    className="h-8 px-2.5 rounded-xl border border-dashed border-[var(--primary)]/40 hover:border-[var(--primary)] hover:bg-[var(--primary)]/10 text-[var(--primary)] text-xs font-bold shrink-0 flex items-center gap-1 transition-colors cursor-pointer"
                   >
-                    {areAllBuildingsCollapsed ? (
-                      <>
-                        <ChevronDown className="w-3.5 h-3.5 text-[var(--primary)]" /> Expand
-                      </>
-                    ) : (
-                      <>
-                        <ChevronRight className="w-3.5 h-3.5 text-[var(--primary)]" /> Collapse
-                      </>
-                    )}
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Wing</span>
                   </button>
-                )}
 
-                {showAddFloorInput ? (
-                  <form onSubmit={handleCreateFloor} className="flex items-center gap-1">
-                    <Input
-                      placeholder="Floor Name (e.g. Ground Floor)"
-                      value={newFloorName}
-                      onChange={e => setNewFloorName(e.target.value)}
-                      className="h-8 text-xs rounded-xl w-36"
-                      autoFocus
-                    />
-                    <Button type="submit" size="sm" className="h-8 text-xs font-bold rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 px-2.5">
-                      Save
-                    </Button>
+                  {showAddFloorInput ? (
+                    <form onSubmit={handleCreateFloor} className="flex items-center gap-1">
+                      <Input
+                        placeholder="Floor Name (e.g. Ground Floor)"
+                        value={newFloorName}
+                        onChange={e => setNewFloorName(e.target.value)}
+                        className="h-8 text-xs rounded-xl w-36 bg-[var(--background)]"
+                        autoFocus
+                      />
+                      <Button type="submit" size="sm" className="h-8 text-xs font-bold rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 px-2.5">
+                        Save
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 text-xs rounded-xl px-2 cursor-pointer"
+                        onClick={() => setShowAddFloorInput(false)}
+                      >
+                        Cancel
+                      </Button>
+                    </form>
+                  ) : (
                     <Button
-                      type="button"
-                      variant="ghost"
                       size="sm"
-                      className="h-8 text-xs rounded-xl px-2 cursor-pointer"
-                      onClick={() => setShowAddFloorInput(false)}
+                      variant="outline"
+                      onClick={() => setShowAddFloorInput(true)}
+                      className="h-8 text-xs font-bold rounded-xl border-[var(--border)] gap-1 text-[var(--foreground)] cursor-pointer"
+                      title="Add Floor Level"
                     >
-                      Cancel
+                      <Plus className="w-3.5 h-3.5 text-[var(--primary)]" /> Add Floor
                     </Button>
-                  </form>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setShowAddFloorInput(true)}
-                    className="h-8 text-xs font-bold rounded-xl border-[var(--border)] gap-1 text-[var(--foreground)] cursor-pointer"
-                    title="Add Floor Level"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[var(--primary)]" /> Add Floor
-                  </Button>
-                )}
+                  )}
+                </div>
               </div>
             </div>
 

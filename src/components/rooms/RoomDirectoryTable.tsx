@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Pencil, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Building2, Layers, Pencil, Search, Sparkles, Trash2 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
@@ -51,73 +51,103 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
   }, [backendRooms, directorySearch, directoryBuildingFilter, directoryFloorFilter, directoryStatusFilter]);
 
   return (
-    <div className="pt-3 space-y-4">
-      {/* SEARCH & FILTERS BAR */}
-      <div className="p-3 bg-[var(--card)] border border-[var(--border)] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-2 flex-1 flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input
-              value={directorySearch}
-              onChange={e => setDirectorySearch(e.target.value)}
-              placeholder="Search room #, category, building, amenities..."
-              className="pl-9 h-9 text-xs rounded-xl"
-            />
+    <div className="mt-3 space-y-3">
+      {/* SEARCH & FILTERS BAR (matches PMS OperationsFilterBar) */}
+      <div className="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 flex-wrap flex-1">
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Input
+                value={directorySearch}
+                onChange={e => setDirectorySearch(e.target.value)}
+                placeholder="Search Room, Category..."
+                className="h-8 pl-8 text-xs rounded-xl bg-[var(--background)]"
+              />
+            </div>
+
+            {/* Building Filter */}
+            <div className="w-44">
+              <Select
+                value={String(directoryBuildingFilter)}
+                onValueChange={val => setDirectoryBuildingFilter(val === 'ALL' ? 'ALL' : Number(val))}
+              >
+                <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                  <Building2 className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                  <SelectValue placeholder="All Buildings" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Buildings ({buildings.length})</SelectItem>
+                  {buildings.map(b => (
+                    <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Floor Filter */}
+            <div className="w-40">
+              <Select
+                value={directoryFloorFilter}
+                onValueChange={val => setDirectoryFloorFilter(val)}
+              >
+                <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                  <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                  <SelectValue placeholder="All Floors" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Floors ({backendFloors.length})</SelectItem>
+                  {backendFloors.map(f => (
+                    <SelectItem key={f.id} value={String(f.id)}>L{f.floorNumber} — {f.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Status Filter beside All Floors */}
+            <div className="w-44">
+              <Select
+                value={directoryStatusFilter}
+                onValueChange={val => setDirectoryStatusFilter(val)}
+              >
+                <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Statuses ({backendRooms.length})</SelectItem>
+                  <SelectItem value="AVAILABLE">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500" />
+                      <span>Available ({backendRooms.filter(r => r.status === 'AVAILABLE').length})</span>
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="OCCUPIED">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full shrink-0 bg-sky-500" />
+                      <span>Occupied ({backendRooms.filter(r => r.status === 'OCCUPIED').length})</span>
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="CLEANING">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full shrink-0 bg-amber-500" />
+                      <span>Cleaning ({backendRooms.filter(r => r.status === 'CLEANING').length})</span>
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="MAINTENANCE">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full shrink-0 bg-rose-500" />
+                      <span>Maintenance ({backendRooms.filter(r => r.status === 'MAINTENANCE').length})</span>
+                    </span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
-          {/* Building Filter */}
-          <Select
-            value={String(directoryBuildingFilter)}
-            onValueChange={val => setDirectoryBuildingFilter(val === 'ALL' ? 'ALL' : Number(val))}
-          >
-            <SelectTrigger className="h-9 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-xs font-bold text-[var(--foreground)] w-auto min-w-[150px]">
-              <SelectValue placeholder="All Buildings" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Buildings ({buildings.length})</SelectItem>
-              {buildings.map(b => (
-                <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* Floor Filter */}
-          <Select
-            value={directoryFloorFilter}
-            onValueChange={val => setDirectoryFloorFilter(val)}
-          >
-            <SelectTrigger className="h-9 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-xs font-bold text-[var(--foreground)] w-auto min-w-[140px]">
-              <SelectValue placeholder="All Floors" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Floors ({backendFloors.length})</SelectItem>
-              {backendFloors.map(f => (
-                <SelectItem key={f.id} value={String(f.id)}>Floor {f.floorNumber} — {f.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* Status Filter */}
-          <Select
-            value={directoryStatusFilter}
-            onValueChange={val => setDirectoryStatusFilter(val)}
-          >
-            <SelectTrigger className="h-9 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-xs font-bold text-[var(--foreground)] w-auto min-w-[130px]">
-              <SelectValue placeholder="All Statuses" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Statuses</SelectItem>
-              <SelectItem value="AVAILABLE">🟢 Available</SelectItem>
-              <SelectItem value="OCCUPIED">🔵 Occupied</SelectItem>
-              <SelectItem value="CLEANING">🟡 Cleaning</SelectItem>
-              <SelectItem value="MAINTENANCE">🔴 Maintenance</SelectItem>
-            </SelectContent>
-          </Select>
+          <span className="text-[11px] font-semibold text-[var(--muted-foreground)] whitespace-nowrap">
+            Showing <strong className="text-[var(--foreground)]">{filteredDirectoryRooms.length}</strong> of {backendRooms.length}
+          </span>
         </div>
-
-        <span className="text-xs font-bold text-[var(--muted-foreground)] whitespace-nowrap">
-          Showing <span className="text-[var(--foreground)]">{filteredDirectoryRooms.length}</span> of {backendRooms.length} rooms
-        </span>
       </div>
 
       {/* TABLE CONTAINER */}

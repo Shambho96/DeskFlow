@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import useSWR from 'swr';
+import useSWR, { mutate as globalMutate } from 'swr';
 import { graphqlRequest } from '../lib/graphql';
 import { useUser } from './useUser';
 import type { LoyaltyTier, LoyaltyTierInput } from '../types/crm';
@@ -65,6 +65,9 @@ export function useLoyaltySettings() {
       await mutate(
         { loyaltyTiers: res.saveLoyaltyTiers },
         { revalidate: false }
+      );
+      await globalMutate(key =>
+        Array.isArray(key) && ['crm_guests', 'crm_guest_stats'].includes(String(key[0]))
       );
       return res.saveLoyaltyTiers;
     } catch (err: any) {

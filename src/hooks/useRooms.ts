@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import useSWR from 'swr';
+import useSWR, { mutate as globalMutate } from 'swr';
 import { useUser } from './useUser';
 import { graphqlRequest } from '../lib/graphql';
 import type {
@@ -148,75 +148,92 @@ export function useRooms(enabled: boolean = true) {
 
   // ─── Actions ─────────────────────────────────────────────────────────────
 
+  async function refreshRoomsAndConnectedModules() {
+    await mutate();
+    void globalMutate(key =>
+      Array.isArray(key) &&
+      [
+        'operationsBoard',
+        'operationsKanban',
+        'operationsTapeChart',
+        'housekeepingBoard',
+        'categoryAvailability',
+        'availableRooms',
+        'dashboard-analytics',
+        'report-execution',
+      ].includes(String(key[0]))
+    );
+  }
+
   async function createBuilding(input: CreateBuildingInput) {
     const res = await graphqlRequest<{ createBuilding: BackendBuilding }>(CREATE_BUILDING_MUTATION, { input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.createBuilding;
   }
 
   async function updateBuilding(id: number, input: UpdateBuildingInput) {
     const res = await graphqlRequest<{ updateBuilding: BackendBuilding }>(UPDATE_BUILDING_MUTATION, { id, input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.updateBuilding;
   }
 
   async function deleteBuilding(id: number) {
     const res = await graphqlRequest<{ deleteBuilding: { status: string; message: string } }>(DELETE_BUILDING_MUTATION, { id });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.deleteBuilding;
   }
 
   async function reorderBuildings(input: ReorderBuildingsInput) {
     const res = await graphqlRequest<{ reorderBuildings: BackendBuilding[] }>(REORDER_BUILDINGS_MUTATION, { input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.reorderBuildings;
   }
 
   async function createFloor(input: CreateFloorInput) {
     const res = await graphqlRequest<{ createFloor: BackendFloor }>(CREATE_FLOOR_MUTATION, { input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.createFloor;
   }
 
   async function updateFloor(id: number, input: UpdateFloorInput) {
     const res = await graphqlRequest<{ updateFloor: BackendFloor }>(UPDATE_FLOOR_MUTATION, { id, input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.updateFloor;
   }
 
   async function deleteFloor(id: number) {
     const res = await graphqlRequest<{ deleteFloor: { status: string; message: string } }>(DELETE_FLOOR_MUTATION, { id });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.deleteFloor;
   }
 
   async function reorderFloors(input: ReorderFloorsInput) {
     const res = await graphqlRequest<{ reorderFloors: BackendFloor[] }>(REORDER_FLOORS_MUTATION, { input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.reorderFloors;
   }
 
   async function createRoomCategory(input: CreateRoomCategoryInput) {
     const res = await graphqlRequest<{ createRoomCategory: BackendRoomCategory }>(CREATE_ROOM_CATEGORY_MUTATION, { input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.createRoomCategory;
   }
 
   async function updateRoomCategory(id: number, input: UpdateRoomCategoryInput) {
     const res = await graphqlRequest<{ updateRoomCategory: BackendRoomCategory }>(UPDATE_ROOM_CATEGORY_MUTATION, { id, input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.updateRoomCategory;
   }
 
   async function deleteRoomCategory(id: number) {
     const res = await graphqlRequest<{ deleteRoomCategory: { status: string; message: string } }>(DELETE_ROOM_CATEGORY_MUTATION, { id });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.deleteRoomCategory;
   }
 
   async function createRoom(input: CreateRoomInput) {
     const res = await graphqlRequest<{ createRoom: BackendRoom }>(CREATE_ROOM_MUTATION, { input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.createRoom;
   }
 
@@ -225,25 +242,25 @@ export function useRooms(enabled: boolean = true) {
       CREATE_BULK_ROOMS_MUTATION,
       { input }
     );
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.createBulkRooms;
   }
 
   async function updateRoom(id: number, input: UpdateRoomInput) {
     const res = await graphqlRequest<{ updateRoom: BackendRoom }>(UPDATE_ROOM_MUTATION, { id, input });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.updateRoom;
   }
 
   async function updateRoomStatus(roomId: number, status: LiveRoomStatus) {
     const res = await graphqlRequest<{ updateRoomStatus: BackendRoom }>(UPDATE_ROOM_STATUS_MUTATION, { roomId, status });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.updateRoomStatus;
   }
 
   async function deleteRoom(id: number) {
     const res = await graphqlRequest<{ deleteRoom: { status: string; message: string } }>(DELETE_ROOM_MUTATION, { id });
-    await mutate();
+    await refreshRoomsAndConnectedModules();
     return res.deleteRoom;
   }
 

@@ -1,3 +1,60 @@
+const GUEST_CORE_FIELDS = `
+  id
+  firstName
+  lastName
+  fullName
+  phone
+  email
+  idType
+  idNumber
+  vipStatus
+  nationality
+  dateOfBirth
+  city
+  state
+  purposeOfVisit
+  specialRequests
+  isBlacklisted
+  blacklistReason
+`;
+
+const RESERVATION_FULL_FIELDS = `
+  id
+  reservationCode
+  roomId
+  roomNumber
+  categoryId
+  categoryName
+  checkInDate
+  checkOutDate
+  actualCheckInTime
+  actualCheckOutTime
+  eta
+  status
+  bookingSource
+  purposeOfVisit
+  adultsCount
+  childrenCount
+  specialRequests
+  reservationNotes
+  ratePerNight
+  totalRoomCharges
+  taxAmount
+  grandTotal
+  paidAmount
+  balanceDue
+  isOverstay
+  cancellationReason
+  cancelledAt
+  cancellationFee
+  refundAmount
+  refundStatus
+  cancellationPolicyApplied
+  guest {
+    ${GUEST_CORE_FIELDS}
+  }
+`;
+
 export const GET_OPERATIONS_BOARD = `
   query GetOperationsBoard($dateStr: String!, $buildingId: Int, $floorId: Int) {
     operationsBoard(dateStr: $dateStr, buildingId: $buildingId, floorId: $floorId) {
@@ -27,40 +84,9 @@ export const GET_OPERATIONS_BOARD = `
         categoryName
         effectivePrice
         computedStatus
+        roomStatus
         activeReservation {
-          id
-          reservationCode
-          roomId
-          roomNumber
-          categoryId
-          categoryName
-          checkInDate
-          checkOutDate
-          actualCheckInTime
-          actualCheckOutTime
-          eta
-          status
-          bookingSource
-          adultsCount
-          childrenCount
-          ratePerNight
-          totalRoomCharges
-          taxAmount
-          grandTotal
-          paidAmount
-          balanceDue
-          guest {
-            id
-            firstName
-            lastName
-            fullName
-            phone
-            email
-            idType
-            idNumber
-            vipStatus
-            nationality
-          }
+          ${RESERVATION_FULL_FIELDS}
         }
       }
     }
@@ -71,80 +97,16 @@ export const GET_OPERATIONS_KANBAN = `
   query GetOperationsKanban($dateStr: String!) {
     operationsKanban(dateStr: $dateStr) {
       arrivals {
-        id
-        reservationCode
-        roomId
-        roomNumber
-        checkInDate
-        checkOutDate
-        status
-        bookingSource
-        adultsCount
-        childrenCount
-        ratePerNight
-        totalRoomCharges
-        taxAmount
-        grandTotal
-        paidAmount
-        balanceDue
-        guest { id firstName lastName fullName phone email }
+        ${RESERVATION_FULL_FIELDS}
       }
       inHouse {
-        id
-        reservationCode
-        roomId
-        roomNumber
-        checkInDate
-        checkOutDate
-        status
-        bookingSource
-        adultsCount
-        childrenCount
-        ratePerNight
-        totalRoomCharges
-        taxAmount
-        grandTotal
-        paidAmount
-        balanceDue
-        guest { id firstName lastName fullName phone email }
+        ${RESERVATION_FULL_FIELDS}
       }
       departures {
-        id
-        reservationCode
-        roomId
-        roomNumber
-        checkInDate
-        checkOutDate
-        status
-        bookingSource
-        adultsCount
-        childrenCount
-        ratePerNight
-        totalRoomCharges
-        taxAmount
-        grandTotal
-        paidAmount
-        balanceDue
-        guest { id firstName lastName fullName phone email }
+        ${RESERVATION_FULL_FIELDS}
       }
       settled {
-        id
-        reservationCode
-        roomId
-        roomNumber
-        checkInDate
-        checkOutDate
-        status
-        bookingSource
-        adultsCount
-        childrenCount
-        ratePerNight
-        totalRoomCharges
-        taxAmount
-        grandTotal
-        paidAmount
-        balanceDue
-        guest { id firstName lastName fullName phone email }
+        ${RESERVATION_FULL_FIELDS}
       }
     }
   }
@@ -163,12 +125,15 @@ export const GET_OPERATIONS_TAPE_CHART = `
         categoryName
         effectivePrice
         computedStatus
+        roomStatus
       }
       reservations {
         id
         reservationCode
         roomId
         roomNumber
+        categoryId
+        categoryName
         checkInDate
         checkOutDate
         status
@@ -181,15 +146,16 @@ export const GET_OPERATIONS_TAPE_CHART = `
         grandTotal
         paidAmount
         balanceDue
-        guest { id firstName lastName fullName phone }
+        isOverstay
+        guest { id firstName lastName fullName phone isBlacklisted }
       }
     }
   }
 `;
 
 export const GET_HOUSEKEEPING_BOARD = `
-  query GetHousekeepingBoard($floorId: Int) {
-    housekeepingBoard(floorId: $floorId) {
+  query GetHousekeepingBoard($floorId: Int, $statusFilter: String, $dateStr: String) {
+    housekeepingBoard(floorId: $floorId, statusFilter: $statusFilter, dateStr: $dateStr) {
       dirtyCount
       cleanCount
       occupiedCount
@@ -221,6 +187,8 @@ export const GET_GUEST_FOLIO = `
       grandTotal
       paidAmount
       balanceDue
+      refundDue
+      discountAmount
       lineItems {
         id
         chargeCategory
@@ -236,7 +204,6 @@ export const GET_GUEST_FOLIO = `
         id
         amount
         paymentMethod
-        transactionRef
         status
         receiptNumber
         paymentDate
@@ -248,22 +215,72 @@ export const GET_GUEST_FOLIO = `
 export const LOOKUP_GUEST_BY_PHONE_QUERY = `
   query LookupGuestByPhone($phone: String!) {
     lookupGuestByPhone(phone: $phone) {
-      id
-      firstName
-      lastName
-      fullName
-      phone
-      email
-      idType
-      idNumber
-      vipStatus
-      nationality
+      ${GUEST_CORE_FIELDS}
       bookingSource
-      specialRequests
-      dateOfBirth
-      city
-      state
-      purposeOfVisit
+    }
+  }
+`;
+
+export const GET_AVAILABLE_ROOMS = `
+  query GetAvailableRooms(
+    $checkInDate: String!
+    $checkOutDate: String!
+    $categoryId: Int
+    $excludeReservationId: Int
+  ) {
+    availableRooms(
+      checkInDate: $checkInDate
+      checkOutDate: $checkOutDate
+      categoryId: $categoryId
+      excludeReservationId: $excludeReservationId
+    ) {
+      roomId
+      roomNumber
+      categoryId
+      categoryName
+      floorId
+      roomStatus
+      effectivePrice
+      isAvailable
+      isReady
+      reason
+    }
+  }
+`;
+
+export const GET_ROOM_CHANGE_QUOTE = `
+  query GetRoomChangeQuote($reservationId: Int!, $newRoomId: Int!) {
+    roomChangeQuote(reservationId: $reservationId, newRoomId: $newRoomId) {
+      reservationId
+      targetRoomId
+      targetRoomNumber
+      currentCategoryId
+      currentCategoryName
+      targetCategoryId
+      targetCategoryName
+      categoryChanged
+      nights
+      currentRate
+      newRate
+      currentTotal
+      newTotal
+      difference
+      requiresConfirmation
+    }
+  }
+`;
+
+export const GET_RESERVATION_HISTORY = `
+  query GetReservationHistory($reservationId: Int!) {
+    reservationHistory(reservationId: $reservationId) {
+      id
+      action
+      notes
+      oldState
+      newState
+      performedByUserId
+      performedByName
+      createdAt
     }
   }
 `;
@@ -271,48 +288,23 @@ export const LOOKUP_GUEST_BY_PHONE_QUERY = `
 export const CREATE_RESERVATION_MUTATION = `
   mutation CreateReservation($input: CreateReservationInput!) {
     createReservation(input: $input) {
-      id
-      reservationCode
-      roomId
-      roomNumber
-      categoryId
-      categoryName
-      checkInDate
-      checkOutDate
-      status
-      bookingSource
-      purposeOfVisit
-      specialRequests
-      reservationNotes
-      ratePerNight
-      totalRoomCharges
-      taxAmount
-      grandTotal
-      paidAmount
-      balanceDue
-      guest {
-        id
-        firstName
-        lastName
-        fullName
-        phone
-        dateOfBirth
-        city
-        state
-        purposeOfVisit
-      }
+      ${RESERVATION_FULL_FIELDS}
     }
   }
 `;
 
 export const CHECK_IN_MUTATION = `
-  mutation CheckInGuest($reservationId: Int!, $roomId: Int) {
-    checkInGuest(reservationId: $reservationId, roomId: $roomId) {
-      id
-      status
-      actualCheckInTime
-      roomId
-      roomNumber
+  mutation CheckInGuest(
+    $reservationId: Int!
+    $roomId: Int
+    $blacklistOverrideReason: String
+  ) {
+    checkInGuest(
+      reservationId: $reservationId
+      roomId: $roomId
+      blacklistOverrideReason: $blacklistOverrideReason
+    ) {
+      ${RESERVATION_FULL_FIELDS}
     }
   }
 `;
@@ -320,10 +312,15 @@ export const CHECK_IN_MUTATION = `
 export const CHECK_OUT_MUTATION = `
   mutation CheckOutGuest($reservationId: Int!) {
     checkOutGuest(reservationId: $reservationId) {
-      id
-      status
-      actualCheckOutTime
-      roomNumber
+      ${RESERVATION_FULL_FIELDS}
+    }
+  }
+`;
+
+export const REVERT_CHECK_OUT_MUTATION = `
+  mutation RevertCheckOut($reservationId: Int!, $reason: String) {
+    revertCheckOut(reservationId: $reservationId, reason: $reason) {
+      ${RESERVATION_FULL_FIELDS}
     }
   }
 `;
@@ -334,7 +331,6 @@ export const SETTLE_FOLIO_PAYMENT_MUTATION = `
       id
       amount
       paymentMethod
-      transactionRef
       status
       receiptNumber
       paymentDate
@@ -347,18 +343,54 @@ export const UPDATE_HOUSEKEEPING_TASK_MUTATION = `
     updateHousekeepingTask(taskId: $taskId, status: $status, notes: $notes) {
       id
       status
+      notes
       completedAt
     }
   }
 `;
 
-export const REASSIGN_ROOM_MUTATION = `
-  mutation ReassignRoom($reservationId: Int!, $newRoomId: Int!) {
-    reassignRoom(reservationId: $reservationId, newRoomId: $newRoomId) {
+export const MARK_ROOM_FOR_CLEANING_MUTATION = `
+  mutation MarkRoomForCleaning($roomId: Int!, $reason: String) {
+    markRoomForCleaning(roomId: $roomId, reason: $reason) {
       id
       roomId
       roomNumber
+      taskType
+      priority
       status
+      notes
+    }
+  }
+`;
+
+export const REASSIGN_ROOM_MUTATION = `
+  mutation ReassignRoom(
+    $reservationId: Int!
+    $newRoomId: Int!
+    $confirmPriceChange: Boolean
+  ) {
+    reassignRoom(
+      reservationId: $reservationId
+      newRoomId: $newRoomId
+      confirmPriceChange: $confirmPriceChange
+    ) {
+      ${RESERVATION_FULL_FIELDS}
+    }
+  }
+`;
+
+export const CANCEL_RESERVATION_MUTATION = `
+  mutation CancelReservation($input: CancelReservationInput!) {
+    cancelReservation(input: $input) {
+      ${RESERVATION_FULL_FIELDS}
+    }
+  }
+`;
+
+export const MARK_NO_SHOW_MUTATION = `
+  mutation MarkNoShow($input: MarkNoShowInput!) {
+    markNoShow(input: $input) {
+      ${RESERVATION_FULL_FIELDS}
     }
   }
 `;
@@ -378,46 +410,7 @@ export const GET_OPERATIONS_RESERVATIONS = `
       unassignedOnly: $unassignedOnly
       limit: $limit
     ) {
-      id
-      reservationCode
-      roomId
-      roomNumber
-      categoryId
-      categoryName
-      checkInDate
-      checkOutDate
-      actualCheckInTime
-      actualCheckOutTime
-      eta
-      status
-      bookingSource
-      purposeOfVisit
-      adultsCount
-      childrenCount
-      specialRequests
-      reservationNotes
-      ratePerNight
-      totalRoomCharges
-      taxAmount
-      grandTotal
-      paidAmount
-      balanceDue
-      guest {
-        id
-        firstName
-        lastName
-        fullName
-        phone
-        email
-        idType
-        idNumber
-        dateOfBirth
-        city
-        state
-        purposeOfVisit
-        vipStatus
-        specialRequests
-      }
+      ${RESERVATION_FULL_FIELDS}
     }
   }
 `;
@@ -461,46 +454,7 @@ export const GET_OPERATIONS_RESERVATIONS_PAGE = `
       arrivingTodayCount
       checkedInCount
       items {
-        id
-        reservationCode
-        roomId
-        roomNumber
-        categoryId
-        categoryName
-        checkInDate
-        checkOutDate
-        actualCheckInTime
-        actualCheckOutTime
-        eta
-        status
-        bookingSource
-        purposeOfVisit
-        adultsCount
-        childrenCount
-        specialRequests
-        reservationNotes
-        ratePerNight
-        totalRoomCharges
-        taxAmount
-        grandTotal
-        paidAmount
-        balanceDue
-        guest {
-          id
-          firstName
-          lastName
-          fullName
-          phone
-          email
-          idType
-          idNumber
-          dateOfBirth
-          city
-          state
-          purposeOfVisit
-          vipStatus
-          specialRequests
-        }
+        ${RESERVATION_FULL_FIELDS}
       }
     }
   }
@@ -527,44 +481,7 @@ export const UPDATE_RESERVATION_TAGS_NOTES_MUTATION = `
 export const UPDATE_RESERVATION_MUTATION = `
   mutation UpdateReservation($input: UpdateReservationInput!) {
     updateReservation(input: $input) {
-      id
-      reservationCode
-      roomId
-      roomNumber
-      categoryId
-      categoryName
-      checkInDate
-      checkOutDate
-      eta
-      status
-      bookingSource
-      purposeOfVisit
-      adultsCount
-      childrenCount
-      specialRequests
-      reservationNotes
-      ratePerNight
-      totalRoomCharges
-      taxAmount
-      grandTotal
-      paidAmount
-      balanceDue
-      guest {
-        id
-        firstName
-        lastName
-        fullName
-        phone
-        email
-        idType
-        idNumber
-        dateOfBirth
-        city
-        state
-        purposeOfVisit
-        vipStatus
-        specialRequests
-      }
+      ${RESERVATION_FULL_FIELDS}
     }
   }
 `;
