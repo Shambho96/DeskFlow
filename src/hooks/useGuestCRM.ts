@@ -174,15 +174,31 @@ export function useGuestCRM() {
   const [tierCode, setTierCode] = useState<string>('ALL');
   const [idVerifiedFilter, setIdVerifiedFilter] = useState<boolean | null>(null);
   const [page, setPage] = useState(1);
-  const [limit] = useState(50);
+  const [limit] = useState(10);
   const [selectedGuestId, setSelectedGuestId] = useState<number | null>(null);
   const [prevOutletId, setPrevOutletId] = useState<number | null>(outletId);
 
-  // Automatically reset selected guest when active outlet changes
+  // Automatically reset selected guest and page when active outlet changes
   if (outletId !== prevOutletId) {
     setPrevOutletId(outletId);
     setSelectedGuestId(null);
+    setPage(1);
   }
+
+  const handleSetSearch = (nextSearch: string) => {
+    setSearch(nextSearch);
+    setPage(1);
+  };
+
+  const handleSetTierCode = (nextTier: string) => {
+    setTierCode(nextTier);
+    setPage(1);
+  };
+
+  const handleSetIdVerifiedFilter = (nextVal: boolean | null) => {
+    setIdVerifiedFilter(nextVal);
+    setPage(1);
+  };
 
   // SWR for Guests list - strictly keyed to outletId
   const guestsKey = useMemo(() => {
@@ -325,12 +341,13 @@ export function useGuestCRM() {
     totalPages,
     page,
     setPage,
+    limit,
     search,
-    setSearch,
+    setSearch: handleSetSearch,
     tierCode,
-    setTierCode,
+    setTierCode: handleSetTierCode,
     idVerifiedFilter,
-    setIdVerifiedFilter,
+    setIdVerifiedFilter: handleSetIdVerifiedFilter,
     selectedGuest,
     selectedGuestId,
     setSelectedGuestId,

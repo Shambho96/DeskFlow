@@ -6,7 +6,11 @@ import {
   Calendar,
   Sparkles,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Search,
+  X,
+  Layers,
+  Filter
 } from 'lucide-react';
 import { useOperations, useOperationsReservationsPage } from '../hooks/useOperations';
 import { useRooms } from '../hooks/useRooms';
@@ -21,7 +25,10 @@ const diffSignedDays = (fromIso: string, toIso: string): number => {
 };
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/Tabs';
 import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../components/ui/Select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/Dialog';
+import { cn } from '../lib/utils';
 import {
   OperationsHeader,
   RoomReservationBoard,
@@ -56,10 +63,7 @@ export const OperationsPage: React.FC = () => {
     const currentSpan = Math.max(0, tapeDaysCount - 1);
     setTapeFromDate(nextDate);
     setTapeToDate(addDaysToIsoDate(nextDate, currentSpan));
-    if (activeMainTab === 'reservations') {
-      if (showAllReservationDates) setShowAllReservationDates(false);
-      setResPage(1);
-    }
+    setResPage(1);
   };
 
   const handleTapeRangeChange = (nextFrom: string, nextTo: string) => {
@@ -77,6 +81,8 @@ export const OperationsPage: React.FC = () => {
 
   const [activeMainTab, setActiveMainTab] = useState<'tapechart' | 'rooms' | 'reservations' | 'kanban' | 'housekeeping'>('tapechart');
   const [housekeepingStatusFilter, setHousekeepingStatusFilter] = useState<HousekeepingStatusFilter>('ALL');
+  const [hkSearchQuery, setHkSearchQuery] = useState('');
+  const [kanbanSearchQuery, setKanbanSearchQuery] = useState('');
   const [pendingActionConfirm, setPendingActionConfirm] = useState<{
     type: 'CHECK_IN' | 'CHECK_OUT' | 'REVERT_CHECK_OUT' | 'MARK_CLEANING';
     reservationId?: number;
@@ -87,7 +93,6 @@ export const OperationsPage: React.FC = () => {
     balanceDue?: number;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const [showAllReservationDates, setShowAllReservationDates] = useState(false);
   const [resPage, setResPage] = useState(1);
   const [resPageSize, setResPageSize] = useState(10);
   const [resStatusFilter, setResStatusFilter] = useState<ReservationStatusFilter>('ALL');
@@ -199,13 +204,15 @@ export const OperationsPage: React.FC = () => {
     isLoading: isReservationsLoading,
   } = useOperationsReservationsPage({
     enabled: activeMainTab === 'reservations',
-    dateStr: showAllReservationDates ? undefined : selectedDate,
+    dateStr: selectedDate,
     statusFilter: resStatusFilter,
     bookingSource: resSourceFilter,
     search: debouncedResSearch,
     page: resPage,
     pageSize: resPageSize,
   });
+
+  const isSelectedDateToday = selectedDate === getTodayIsoDate();
 
   const pendingAllotmentCount = activeMainTab === 'reservations'
     ? resStats.unassigned
@@ -528,7 +535,7 @@ export const OperationsPage: React.FC = () => {
           </TabsList>
         </div>
 
-        {/* Date Filter directly under all PMS Tabs (From -> To range on Tape Chart, single Date filter on all other tabs) */}
+        {/* Single Unified Filter + Date Tape directly under all 5 PMS Tabs */}
         <div className="mt-3">
           <OperationsDateFilterBar
             mode={activeMainTab === 'tapechart' ? 'range' : 'single'}
@@ -548,65 +555,238 @@ export const OperationsPage: React.FC = () => {
             fromDate={tapeFromDate}
             toDate={tapeToDate}
             onRangeChange={handleTapeRangeChange}
+            leftSlot={
+              activeMainTab === 'rooms' ? (
+                <OperationsFilterBar
+                  inline
+                  buildings={buildings}
+                  floors={visibleFloorsForBuilding}
+                  selectedBuildingId={selectedBuildingId}
+                  onBuildingChange={handleBuildingFilterChange}
+                  selectedFloorId={selectedFloorId}
+                  onFloorChange={setSelectedFloorId}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  cardSize={cardSize}
+                  onCardSizeChange={setCardSize}
+                  statusFilter={boardStatusFilter}
+                  onStatusFilterChange={setBoardStatusFilter}
+                  summary={board?.summary}
+                  vacantReadyCount={
+                    (board?.rooms || []).filter(
+                      rm =>
+                        rm.computedStatus === 'AVAILABLE' &&
+                        (!isSelectedDateToday || rm.roomStatus !== 'CLEANING')
+                    ).length
+                  }
+                  cleaningCount={
+                    isSelectedDateToday
+                      ? (board?.rooms || []).filter(
+                          rm =>
+                            rm.roomStatus === 'CLEANING' &&
+                            rm.computedStatus !== 'OCCUPIED' &&
+                            rm.computedStatus !== 'OOO'
+                        ).length
+                      : 0
+                  }
+                  visibleCount={
+                    (board?.rooms || []).filter(rm => {
+                      const isRoomCleaning =
+                        isSelectedDateToday &&
+                        rm.roomStatus === 'CLEANING' &&
+                        rm.computedStatus !== 'OCCUPIED' &&
+                        rm.computedStatus !== 'OOO';
+                      if (boardStatusFilter === 'CLEANING') {
+                        if (!isRoomCleaning) return false;
+                      } else if (boardStatusFilter === 'AVAILABLE') {
+                        if (rm.computedStatus !== 'AVAILABLE' || isRoomCleaning) return false;
+                      } else if (boardStatusFilter !== 'ALL' && rm.computedStatus !== boardStatusFilter) {
+                        return false;
+                      }
+                      if (searchQuery.trim()) {
+                        const q = searchQuery.toLowerCase().trim();
+                        return (
+                          (rm.roomNumber || '').toLowerCase().includes(q) ||
+                          (rm.activeReservation?.guest?.fullName || '').toLowerCase().includes(q) ||
+                          (rm.categoryName || '').toLowerCase().includes(q)
+                        );
+                      }
+                      return true;
+                    }).length
+                  }
+                  totalCount={(board?.rooms || []).length}
+                />
+              ) : activeMainTab === 'reservations' ? (
+                <>
+                  <div className="relative w-full sm:w-48">
+                    <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={resSearch}
+                      onChange={e => setResSearch(e.target.value)}
+                      placeholder="Search guest, code, room..."
+                      aria-label="Search reservations"
+                      className="h-8 w-full bg-[var(--background)] border border-[var(--border)] rounded-xl pl-8 pr-7 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
+                    {resSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setResSearch('')}
+                        aria-label="Clear reservation search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <select
+                    value={resSourceFilter}
+                    onChange={e => {
+                      setResSourceFilter(e.target.value);
+                      setResPage(1);
+                    }}
+                    aria-label="Filter by booking source"
+                    className="h-8 bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] cursor-pointer"
+                  >
+                    <option value="ALL">All Sources</option>
+                    <option value="WALKIN">Walk-in</option>
+                    <option value="WEBSITE">Website</option>
+                    <option value="DIRECT">Direct</option>
+                    <option value="WHATSAPP">WhatsApp</option>
+                    <option value="OTHER">Other / OTA</option>
+                  </select>
+
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {(
+                      [
+                        { id: 'ALL', label: `All (${resStats.total})` },
+                        { id: 'UNASSIGNED', label: `Unassigned (${resStats.unassigned})` },
+                        { id: 'OVERSTAY', label: `Overstay (${resStats.overstay})`, isOverstayBtn: true },
+                        { id: 'RESERVED', label: 'Reserved' },
+                        { id: 'CHECKED_IN', label: 'Checked In' },
+                        { id: 'CHECKED_OUT', label: 'Checked Out' },
+                        { id: 'CANCELLED', label: 'Cancelled' },
+                        { id: 'NO_SHOW', label: 'No-Show' },
+                      ] as Array<{ id: ReservationStatusFilter; label: string; isOverstayBtn?: boolean }>
+                    ).map(pill => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => {
+                          setResStatusFilter(pill.id);
+                          setResPage(1);
+                        }}
+                        className={cn(
+                          'h-8 px-2.5 rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-all',
+                          resStatusFilter === pill.id
+                            ? pill.isOverstayBtn
+                              ? 'bg-rose-600 text-white shadow-2xs'
+                              : 'bg-[var(--foreground)] text-[var(--background)] shadow-2xs'
+                            : pill.isOverstayBtn && resStats.overstay > 0
+                              ? 'bg-rose-500/10 border border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20'
+                              : 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                        )}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : activeMainTab === 'kanban' ? (
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={kanbanSearchQuery}
+                    onChange={e => setKanbanSearchQuery(e.target.value)}
+                    placeholder="Search guest, phone, room #, code..."
+                    aria-label="Search kanban guests"
+                    className="w-full h-8 pl-8 pr-7 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition-colors"
+                  />
+                  {kanbanSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setKanbanSearchQuery('')}
+                      aria-label="Clear kanban search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ) : activeMainTab === 'housekeeping' ? (
+                <>
+                  <div className="relative w-full sm:w-52">
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] pointer-events-none" />
+                    <Input
+                      placeholder="Search room, task, notes..."
+                      value={hkSearchQuery}
+                      onChange={e => setHkSearchQuery(e.target.value)}
+                      className="h-8 pl-8 pr-7 text-xs rounded-xl bg-[var(--background)]"
+                    />
+                    {hkSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setHkSearchQuery('')}
+                        aria-label="Clear housekeeping search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="w-36">
+                    <Select value={selectedFloorId} onValueChange={setSelectedFloorId}>
+                      <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                        <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                        <SelectValue placeholder="All Floors" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All Floors</SelectItem>
+                        {floors.map(f => (
+                          <SelectItem key={f.id} value={String(f.id)}>
+                            Floor {f.name || f.floorNumber}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="w-40">
+                    <Select
+                      value={housekeepingStatusFilter}
+                      onValueChange={val => setHousekeepingStatusFilter(val as HousekeepingStatusFilter)}
+                    >
+                      <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                        <Filter className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                        <SelectValue placeholder="All Statuses" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All Statuses</SelectItem>
+                        <SelectItem value="PENDING">Pending</SelectItem>
+                        <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                        <SelectItem value="COMPLETED">Cleaned</SelectItem>
+                        <SelectItem value="INSPECTED">Inspected &amp; Ready</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
+              ) : undefined
+            }
           />
         </div>
 
-        {/* Tab 1: Room Reservation Board (Unified Filter & Status Card + Floor Rooms) */}
+        {/* Tab 1: Room Reservation Board (Floor Rooms — filters merged into unified top tape) */}
         <TabsContent value="rooms" className="mt-3 space-y-3">
-          <OperationsFilterBar
-            buildings={buildings}
-            floors={visibleFloorsForBuilding}
-            selectedBuildingId={selectedBuildingId}
-            onBuildingChange={handleBuildingFilterChange}
-            selectedFloorId={selectedFloorId}
-            onFloorChange={setSelectedFloorId}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            cardSize={cardSize}
-            onCardSizeChange={setCardSize}
-            statusFilter={boardStatusFilter}
-            onStatusFilterChange={setBoardStatusFilter}
-            summary={board?.summary}
-            vacantReadyCount={
-              (board?.rooms || []).filter(
-                rm => rm.computedStatus === 'AVAILABLE' && rm.roomStatus !== 'CLEANING'
-              ).length
-            }
-            cleaningCount={
-              (board?.rooms || []).filter(
-                rm => rm.roomStatus === 'CLEANING' && rm.computedStatus !== 'OCCUPIED' && rm.computedStatus !== 'OOO'
-              ).length
-            }
-            visibleCount={
-              (board?.rooms || []).filter(rm => {
-                if (boardStatusFilter === 'CLEANING') {
-                  if (rm.roomStatus !== 'CLEANING' || rm.computedStatus === 'OCCUPIED' || rm.computedStatus === 'OOO') {
-                    return false;
-                  }
-                } else if (boardStatusFilter === 'AVAILABLE') {
-                  if (rm.computedStatus !== 'AVAILABLE' || rm.roomStatus === 'CLEANING') return false;
-                } else if (boardStatusFilter !== 'ALL' && rm.computedStatus !== boardStatusFilter) {
-                  return false;
-                }
-                if (searchQuery.trim()) {
-                  const q = searchQuery.toLowerCase().trim();
-                  return (
-                    rm.roomNumber.toLowerCase().includes(q) ||
-                    Boolean(rm.activeReservation?.guest?.fullName.toLowerCase().includes(q)) ||
-                    rm.categoryName.toLowerCase().includes(q)
-                  );
-                }
-                return true;
-              }).length
-            }
-            totalCount={(board?.rooms || []).length}
-          />
           <RoomReservationBoard
             rooms={board?.rooms || []}
             floors={floors}
             cardSize={cardSize}
             searchQuery={searchQuery}
             statusFilter={boardStatusFilter}
+            isToday={isSelectedDateToday}
             onQuickBook={handleQuickBook}
             onCheckIn={id => requestCheckInConfirm(id)}
             onCheckOut={id => requestCheckOutConfirm(id)}
@@ -620,6 +800,7 @@ export const OperationsPage: React.FC = () => {
         <TabsContent value="kanban" className="mt-3">
           <FrontDeskKanban
             kanban={kanban}
+            searchQuery={kanbanSearchQuery}
             onCheckIn={handleListCheckIn}
             onCheckOut={handleListCheckOut}
             onRevertCheckOut={requestRevertCheckOutConfirm}
@@ -650,13 +831,15 @@ export const OperationsPage: React.FC = () => {
             onFloorChange={setSelectedFloorId}
             selectedStatus={housekeepingStatusFilter}
             onStatusChange={setHousekeepingStatusFilter}
+            searchQuery={hkSearchQuery}
+            hideFilterBar
             onUpdateTask={handleUpdateTask}
             isLoading={isHousekeepingLoading}
           />
         </TabsContent>
 
         {/* Tab 5: Reservations List & Allotment */}
-        <TabsContent value="reservations" className="mt-4">
+        <TabsContent value="reservations" className="mt-3">
           <ReservationListTab
             reservations={allReservations}
             totalCount={resTotalCount}
@@ -676,6 +859,7 @@ export const OperationsPage: React.FC = () => {
             }}
             search={resSearch}
             onSearchChange={setResSearch}
+            hideFilterBar
             onPageChange={setResPage}
             onPageSizeChange={(size) => {
               setResPageSize(size);
@@ -684,11 +868,6 @@ export const OperationsPage: React.FC = () => {
             isLoading={isReservationsLoading}
             error={reservationsError}
             selectedDate={selectedDate}
-            showAllDates={showAllReservationDates}
-            onToggleShowAllDates={(showAll) => {
-              setShowAllReservationDates(showAll);
-              setResPage(1);
-            }}
             onAssignRoom={(res) => handleOpenAssignModal(res, 'ASSIGN')}
             onEditReservation={openEditReservation}
             onCheckIn={handleListCheckIn}

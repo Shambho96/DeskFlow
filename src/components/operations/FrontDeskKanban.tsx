@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   LogIn,
   LogOut,
@@ -8,7 +8,10 @@ import {
   Key,
   CheckCircle2,
   Sparkles,
-  RotateCcw
+  RotateCcw,
+  ChevronDown,
+  Search,
+  X
 } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
 import { Button } from '../ui/Button';
@@ -18,6 +21,7 @@ import type { OperationsKanbanPayload, ReservationRecord } from '../../types/ope
 
 interface FrontDeskKanbanProps {
   kanban?: OperationsKanbanPayload;
+  searchQuery?: string;
   onCheckIn: (reservation: ReservationRecord) => void;
   onCheckOut: (reservation: ReservationRecord) => void;
   onRevertCheckOut: (reservation: ReservationRecord) => void;
@@ -25,8 +29,11 @@ interface FrontDeskKanbanProps {
   isLoading?: boolean;
 }
 
+const KANBAN_COL_STEP = 5;
+
 export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
   kanban,
+  searchQuery: externalSearchQuery,
   onCheckIn,
   onCheckOut,
   onRevertCheckOut,
@@ -35,11 +42,54 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
 }) => {
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
+  const [localSearchQuery, setLocalSearchQuery] = useState('');
+  const isSearchControlled = externalSearchQuery !== undefined;
+  const searchQuery = isSearchControlled ? externalSearchQuery : localSearchQuery;
+  const [colLimits, setColLimits] = useState<Record<string, number>>({
+    arrivals: KANBAN_COL_STEP,
+    inHouse: KANBAN_COL_STEP,
+    departures: KANBAN_COL_STEP,
+    settled: KANBAN_COL_STEP,
+  });
 
-  const arrivals = kanban?.arrivals || [];
-  const inHouse = kanban?.inHouse || [];
-  const departures = kanban?.departures || [];
-  const settled = kanban?.settled || [];
+  const arrivals = useMemo(() => kanban?.arrivals || [], [kanban?.arrivals]);
+  const inHouse = useMemo(() => kanban?.inHouse || [], [kanban?.inHouse]);
+  const departures = useMemo(() => kanban?.departures || [], [kanban?.departures]);
+  const settled = useMemo(() => kanban?.settled || [], [kanban?.settled]);
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+
+  const matchesSearch = (res: ReservationRecord) => {
+    if (!trimmedQuery) return true;
+    return (
+      (res.guest?.fullName || '').toLowerCase().includes(trimmedQuery) ||
+      (res.guest?.phone || '').toLowerCase().includes(trimmedQuery) ||
+      (res.roomNumber || '').toLowerCase().includes(trimmedQuery) ||
+      (res.reservationCode || '').toLowerCase().includes(trimmedQuery) ||
+      (res.categoryName || '').toLowerCase().includes(trimmedQuery)
+    );
+  };
+
+  const filteredArrivals = useMemo(
+    () => (trimmedQuery ? arrivals.filter(matchesSearch) : arrivals),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [arrivals, trimmedQuery]
+  );
+  const filteredInHouse = useMemo(
+    () => (trimmedQuery ? inHouse.filter(matchesSearch) : inHouse),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [inHouse, trimmedQuery]
+  );
+  const filteredDepartures = useMemo(
+    () => (trimmedQuery ? departures.filter(matchesSearch) : departures),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [departures, trimmedQuery]
+  );
+  const filteredSettled = useMemo(
+    () => (trimmedQuery ? settled.filter(matchesSearch) : settled),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settled, trimmedQuery]
+  );
 
   if (isLoading && arrivals.length === 0 && inHouse.length === 0 && departures.length === 0 && settled.length === 0) {
     return <KanbanBoardSkeleton />;
@@ -210,7 +260,7 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
       key: 'arrivals',
       title: 'Arrivals Expected',
       icon: LogIn,
-      items: arrivals,
+      items: filteredArrivals,
       headerClass: 'border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]',
       badgeClass: 'bg-[var(--primary)] text-[var(--primary-foreground)]',
       dropTarget: false
@@ -219,7 +269,7 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
       key: 'inHouse',
       title: 'In-House Guests',
       icon: Key,
-      items: inHouse,
+      items: filteredInHouse,
       headerClass: 'border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]',
       badgeClass: 'bg-[var(--secondary)] text-[var(--secondary-foreground)]',
       dropTarget: true
@@ -228,7 +278,7 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
       key: 'departures',
       title: 'Departures Today',
       icon: LogOut,
-      items: departures,
+      items: filteredDepartures,
       headerClass: 'border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]',
       badgeClass: 'bg-[var(--primary)] text-[var(--primary-foreground)]',
       dropTarget: true
@@ -237,7 +287,7 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
       key: 'settled',
       title: 'Settled / Checked-Out',
       icon: CheckCircle2,
-      items: settled,
+      items: filteredSettled,
       headerClass: 'border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]',
       badgeClass: 'bg-[var(--muted)] text-[var(--foreground)]',
       dropTarget: true
@@ -246,11 +296,35 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <p className="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" />
+          <Sparkles className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
           Drag guests between columns (or use buttons) to Check-In, Check-Out, or Move Checked-Out back to In-House (all ask for confirmation).
         </p>
+
+        {!isSearchControlled && (
+          <div className="relative w-full sm:w-72 shrink-0">
+            <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={localSearchQuery}
+              onChange={e => setLocalSearchQuery(e.target.value)}
+              placeholder="Search guest, phone, room #, code..."
+              aria-label="Search kanban guests"
+              className="w-full h-9 pl-8 pr-8 rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition-colors"
+            />
+            {localSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setLocalSearchQuery('')}
+                aria-label="Clear kanban search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -280,15 +354,36 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
                 </span>
               </div>
 
-              {/* Column Cards */}
+              {/* Column Cards (5 per column with Load More) */}
               <div className="flex-1 space-y-2.5 overflow-y-auto">
                 {col.items.length === 0 ? (
                   <div className="h-32 flex flex-col items-center justify-center border border-dashed border-[var(--border)] rounded-xl text-center p-3 text-[var(--muted-foreground)]">
                     <p className="text-xs font-semibold">No guests</p>
-                    <p className="text-[10px] mt-0.5">Nothing scheduled for today</p>
+                    <p className="text-[10px] mt-0.5">
+                      {trimmedQuery ? 'No matching guests for this search' : 'Nothing scheduled for this date'}
+                    </p>
                   </div>
                 ) : (
-                  col.items.map(res => renderCard(res, col.key as any))
+                  <>
+                    {col.items.slice(0, colLimits[col.key] ?? KANBAN_COL_STEP).map(res => renderCard(res, col.key as any))}
+                    {col.items.length > (colLimits[col.key] ?? KANBAN_COL_STEP) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setColLimits(prev => ({
+                            ...prev,
+                            [col.key]: (prev[col.key] ?? KANBAN_COL_STEP) + KANBAN_COL_STEP,
+                          }))
+                        }
+                        className="w-full h-8 text-xs font-bold rounded-xl gap-1.5 bg-[var(--card)] cursor-pointer"
+                      >
+                        <ChevronDown className="w-3.5 h-3.5" />
+                        Load More ({col.items.length - (colLimits[col.key] ?? KANBAN_COL_STEP)} more)
+                      </Button>
+                    )}
+                  </>
                 )}
               </div>
             </div>

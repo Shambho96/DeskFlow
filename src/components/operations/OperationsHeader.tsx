@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { DatePicker } from '../ui/DatePicker';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/Select';
 import { cn } from '../../lib/utils';
 import { addDaysToIsoDate, getTodayIsoDate, parseLocalIsoDate } from '../../lib/bookingValidation';
@@ -78,6 +79,7 @@ interface OperationsDateFilterBarProps {
   fromDate?: string;
   toDate?: string;
   onRangeChange?: (fromDate: string, toDate: string) => void;
+  leftSlot?: React.ReactNode;
 }
 
 const formatDisplayDate = (iso: string): string => {
@@ -94,6 +96,7 @@ export const OperationsDateFilterBar: React.FC<OperationsDateFilterBarProps> = (
   fromDate = selectedDate,
   toDate = addDaysToIsoDate(selectedDate, 6),
   onRangeChange,
+  leftSlot,
 }) => {
   const todayStr = getTodayIsoDate();
   const yesterdayStr = addDaysToIsoDate(todayStr, -1);
@@ -118,43 +121,47 @@ export const OperationsDateFilterBar: React.FC<OperationsDateFilterBarProps> = (
     };
 
     return (
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
-        <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <Calendar className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-          <span className="font-bold text-[var(--foreground)]">{contextLabel}</span>
-          <span>·</span>
-          <span className="font-medium">
-            {formatDisplayDate(fromDate)} — {formatDisplayDate(toDate)}
-          </span>
-          <span className="px-1.5 py-0.5 rounded-md bg-[var(--primary)]/10 text-[var(--primary)] font-mono text-[10px] font-bold">
-            {spanDays} {spanDays === 1 ? 'day' : 'days'}
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
+        {leftSlot ? (
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">{leftSlot}</div>
+        ) : (
+          <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+            <Calendar className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+            <span className="font-bold text-[var(--foreground)]">{contextLabel}</span>
+            <span>·</span>
+            <span className="font-medium">
+              {formatDisplayDate(fromDate)} — {formatDisplayDate(toDate)}
+            </span>
+            <span className="px-1.5 py-0.5 rounded-md bg-[var(--primary)]/10 text-[var(--primary)] font-mono text-[10px] font-bold">
+              {spanDays} {spanDays === 1 ? 'day' : 'days'}
+            </span>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs">
+          <div className="inline-flex flex-wrap items-center gap-1.5 min-h-8 px-2.5 py-0.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">From</span>
-            <input
-              type="date"
+            <DatePicker
+              variant="inline"
+              align="start"
               value={fromDate}
-              onChange={e => {
-                if (e.target.value) onRangeChange(e.target.value, toDate);
+              onChange={val => {
+                if (val) onRangeChange(val, toDate);
               }}
-              className="h-6 bg-transparent border-none text-xs font-bold text-[var(--foreground)] focus:outline-none cursor-pointer"
-              aria-label="Tape chart from date"
+              ariaLabel="Tape chart from date"
             />
             <span className="text-[var(--muted-foreground)] font-bold">—</span>
             <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">To</span>
-            <input
-              type="date"
+            <DatePicker
+              variant="inline"
+              align="end"
               value={toDate}
               min={fromDate}
               max={addDaysToIsoDate(fromDate, 59)}
-              onChange={e => {
-                if (e.target.value) onRangeChange(fromDate, e.target.value);
+              onChange={val => {
+                if (val) onRangeChange(fromDate, val);
               }}
-              className="h-6 bg-transparent border-none text-xs font-bold text-[var(--foreground)] focus:outline-none cursor-pointer"
-              aria-label="Tape chart to date"
+              ariaLabel="Tape chart to date"
             />
           </div>
 
@@ -190,15 +197,19 @@ export const OperationsDateFilterBar: React.FC<OperationsDateFilterBarProps> = (
   }
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
-      <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-        <Calendar className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-        <span className="font-bold text-[var(--foreground)]">{contextLabel}</span>
-        <span>·</span>
-        <span className="font-medium">{formatDisplayDate(selectedDate)}</span>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
+      {leftSlot ? (
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">{leftSlot}</div>
+      ) : (
+        <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+          <Calendar className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+          <span className="font-bold text-[var(--foreground)]">{contextLabel}</span>
+          <span>·</span>
+          <span className="font-medium">{formatDisplayDate(selectedDate)}</span>
+        </div>
+      )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
         <div className="inline-flex items-center h-8 bg-[var(--background)] px-1 rounded-xl border border-[var(--border)]">
           <Button
             variant="ghost"
@@ -209,14 +220,15 @@ export const OperationsDateFilterBar: React.FC<OperationsDateFilterBarProps> = (
           >
             <ChevronLeft className="w-3.5 h-3.5" />
           </Button>
-          <input
-            type="date"
+          <DatePicker
+            variant="inline"
+            align="center"
             value={selectedDate}
-            onChange={e => {
-              if (e.target.value) onDateChange(e.target.value);
+            onChange={val => {
+              if (val) onDateChange(val);
             }}
-            className="h-6 bg-transparent border-none text-xs font-bold text-[var(--foreground)] px-1.5 focus:outline-none cursor-pointer"
-            aria-label="Operations date filter"
+            ariaLabel="Operations date filter"
+            className="px-2"
           />
           <Button
             variant="ghost"
@@ -276,6 +288,7 @@ interface OperationsFilterBarProps {
   cleaningCount?: number;
   visibleCount: number;
   totalCount: number;
+  inline?: boolean;
 }
 
 export const OperationsFilterBar: React.FC<OperationsFilterBarProps> = ({
@@ -296,6 +309,7 @@ export const OperationsFilterBar: React.FC<OperationsFilterBarProps> = ({
   cleaningCount = 0,
   visibleCount,
   totalCount,
+  inline = false,
 }) => {
   const statusPills: Array<{
     id: BoardRoomStatusFilter;
@@ -347,121 +361,124 @@ export const OperationsFilterBar: React.FC<OperationsFilterBarProps> = ({
     },
   ];
 
+  const filterControls = (
+    <>
+      <div className="relative w-full sm:w-44">
+        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
+        <Input
+          placeholder="Search Room, Guest..."
+          value={searchQuery}
+          onChange={e => onSearchChange(e.target.value)}
+          className="h-8 pl-8 text-xs rounded-xl bg-[var(--background)]"
+        />
+      </div>
+
+      <div className="w-36">
+        <Select value={selectedBuildingId} onValueChange={onBuildingChange}>
+          <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+            <Building2 className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+            <SelectValue placeholder="All Buildings" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Buildings</SelectItem>
+            {buildings.map(b => (
+              <SelectItem key={b.id} value={String(b.id)}>
+                {b.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="w-32">
+        <Select value={selectedFloorId} onValueChange={onFloorChange}>
+          <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+            <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+            <SelectValue placeholder="All Floors" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Floors</SelectItem>
+            {floors.map(f => (
+              <SelectItem key={f.id} value={String(f.id)}>
+                {f.name || `Floor ${f.floorNumber}`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Status Filter Dropdown beside All Floors */}
+      <div className="w-44">
+        <Select
+          value={statusFilter}
+          onValueChange={val => onStatusFilterChange(val as BoardRoomStatusFilter)}
+        >
+          <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+            <SelectValue placeholder="All Statuses" />
+          </SelectTrigger>
+          <SelectContent>
+            {statusPills.map(pill => (
+              <SelectItem key={pill.id} value={pill.id}>
+                <span className="inline-flex items-center gap-1.5">
+                  {pill.dotClass && (
+                    <span className={cn('w-2 h-2 rounded-full shrink-0', pill.dotClass)} />
+                  )}
+                  <span>
+                    {pill.label} ({pill.count})
+                  </span>
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <span className="text-[11px] font-semibold text-[var(--muted-foreground)] whitespace-nowrap">
+        <strong className="text-[var(--foreground)]">{visibleCount}</strong>/{totalCount}
+      </span>
+
+      {summary && (
+        <span className="px-2 py-1 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 text-[11px] font-extrabold font-mono whitespace-nowrap">
+          {summary.occupancyPercentage.toFixed(0)}% Occ.
+        </span>
+      )}
+
+      <div className="inline-flex items-center p-0.5 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-[11px] font-bold h-8">
+        <button
+          type="button"
+          onClick={() => onCardSizeChange('compact')}
+          className={cn(
+            'px-2.5 h-full rounded-lg transition-all cursor-pointer',
+            cardSize === 'compact'
+              ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
+              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+          )}
+        >
+          Compact
+        </button>
+        <button
+          type="button"
+          onClick={() => onCardSizeChange('mini')}
+          className={cn(
+            'px-2.5 h-full rounded-lg transition-all cursor-pointer',
+            cardSize === 'mini'
+              ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
+              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+          )}
+        >
+          Mini
+        </button>
+      </div>
+    </>
+  );
+
+  if (inline) {
+    return filterControls;
+  }
+
   return (
     <div className="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
-      {/* Single Compact Filter Row: Search + Buildings + Floors + Status Dropdown (Left) · Count + Occupancy + Card View (Right) */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 flex-wrap flex-1">
-          <div className="relative w-full sm:w-48">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
-            <Input
-              placeholder="Search Room, Guest..."
-              value={searchQuery}
-              onChange={e => onSearchChange(e.target.value)}
-              className="h-8 pl-8 text-xs rounded-xl bg-[var(--background)]"
-            />
-          </div>
-
-          <div className="w-40">
-            <Select value={selectedBuildingId} onValueChange={onBuildingChange}>
-              <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
-                <Building2 className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
-                <SelectValue placeholder="All Buildings" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Buildings</SelectItem>
-                {buildings.map(b => (
-                  <SelectItem key={b.id} value={String(b.id)}>
-                    {b.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-36">
-            <Select value={selectedFloorId} onValueChange={onFloorChange}>
-              <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
-                <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
-                <SelectValue placeholder="All Floors" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Floors</SelectItem>
-                {floors.map(f => (
-                  <SelectItem key={f.id} value={String(f.id)}>
-                    {f.name || `Floor ${f.floorNumber}`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Status Filter Dropdown beside All Floors */}
-          <div className="w-48">
-            <Select
-              value={statusFilter}
-              onValueChange={val => onStatusFilterChange(val as BoardRoomStatusFilter)}
-            >
-              <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
-                <SelectValue placeholder="All Statuses" />
-              </SelectTrigger>
-              <SelectContent>
-                {statusPills.map(pill => (
-                  <SelectItem key={pill.id} value={pill.id}>
-                    <span className="inline-flex items-center gap-1.5">
-                      {pill.dotClass && (
-                        <span className={cn('w-2 h-2 rounded-full shrink-0', pill.dotClass)} />
-                      )}
-                      <span>
-                        {pill.label} ({pill.count})
-                      </span>
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between xl:justify-end gap-2.5 shrink-0 flex-wrap">
-          <span className="text-[11px] font-semibold text-[var(--muted-foreground)] whitespace-nowrap">
-            Showing <strong className="text-[var(--foreground)]">{visibleCount}</strong> of {totalCount}
-          </span>
-
-          {summary && (
-            <span className="px-2.5 py-1 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 text-[11px] font-extrabold font-mono whitespace-nowrap">
-              {summary.occupancyPercentage.toFixed(0)}% Occ.
-            </span>
-          )}
-
-          <div className="inline-flex items-center p-0.5 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-[11px] font-bold h-8">
-            <button
-              type="button"
-              onClick={() => onCardSizeChange('compact')}
-              className={cn(
-                'px-2.5 h-full rounded-lg transition-all cursor-pointer',
-                cardSize === 'compact'
-                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
-                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-              )}
-            >
-              Compact
-            </button>
-            <button
-              type="button"
-              onClick={() => onCardSizeChange('mini')}
-              className={cn(
-                'px-2.5 h-full rounded-lg transition-all cursor-pointer',
-                cardSize === 'mini'
-                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
-                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-              )}
-            >
-              Mini
-            </button>
-          </div>
-        </div>
-      </div>
+      <div className="flex flex-wrap items-center gap-2">{filterControls}</div>
     </div>
   );
 };

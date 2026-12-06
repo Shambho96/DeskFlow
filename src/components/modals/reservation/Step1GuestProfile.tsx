@@ -12,7 +12,9 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
+import { getTodayIsoDate } from '../../../lib/bookingValidation';
 import { Input } from '../../ui/Input';
+import { DatePicker } from '../../ui/DatePicker';
 import { Button } from '../../ui/Button';
 import { PhoneNumberInput } from '../../ui/PhoneNumberInput';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../../ui/Select';
@@ -345,11 +347,16 @@ export const Step1GuestProfile: React.FC<Step1GuestProfileProps> = ({
             <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
               Date of Birth (DOB)
             </label>
-            <Input
-              type="date"
+            <DatePicker
+              variant="input"
+              align="start"
+              clearable
               value={dateOfBirth}
-              onChange={e => setDateOfBirth(e.target.value)}
-              className="h-8 text-xs bg-[var(--background)] border-[var(--border)]"
+              max={getTodayIsoDate()}
+              placeholder="Select DOB"
+              onChange={setDateOfBirth}
+              ariaLabel="Date of Birth"
+              className="h-8 px-2.5 text-xs bg-[var(--background)] border-[var(--border)]"
             />
           </div>
 

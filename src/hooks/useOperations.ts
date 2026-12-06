@@ -592,6 +592,7 @@ export const useOperationsReservationsPage = ({
       unassigned: payload?.unassignedCount ?? 0,
       arrivingToday: payload?.arrivingTodayCount ?? 0,
       checkedIn: payload?.checkedInCount ?? 0,
+      overstay: payload?.overstayCount ?? 0,
     },
     error,
     isLoading,

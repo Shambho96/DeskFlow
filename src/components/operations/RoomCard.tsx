@@ -17,6 +17,7 @@ import type { OperationsBoardRoom, ReservationRecord } from '../../types/operati
 interface RoomCardProps {
   room: OperationsBoardRoom;
   cardSize?: 'compact' | 'mini';
+  isToday?: boolean;
   onQuickBook: (roomNumber: string) => void;
   onCheckIn: (reservationId: number) => void;
   onCheckOut: (reservationId: number) => void;
@@ -27,6 +28,7 @@ interface RoomCardProps {
 export const RoomCard: React.FC<RoomCardProps> = ({
   room,
   cardSize = 'compact',
+  isToday = true,
   onQuickBook,
   onCheckIn,
   onCheckOut,
@@ -36,7 +38,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
   const isOOO = room.computedStatus === 'OOO' || room.roomStatus === 'MAINTENANCE';
   const isOccupied = !isOOO && room.computedStatus === 'OCCUPIED';
   const isReserved = !isOOO && !isOccupied && room.computedStatus === 'RESERVED';
-  const isCleaning = !isOOO && !isOccupied && room.roomStatus === 'CLEANING';
+  const isCleaning = isToday && !isOOO && !isOccupied && room.roomStatus === 'CLEANING';
   const isAvailable = !isOOO && !isOccupied && !isReserved && !isCleaning;
   const res = room.activeReservation;
 

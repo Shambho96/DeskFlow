@@ -453,6 +453,7 @@ export const GET_OPERATIONS_RESERVATIONS_PAGE = `
       unassignedCount
       arrivingTodayCount
       checkedInCount
+      overstayCount
       items {
         ${RESERVATION_FULL_FIELDS}
       }

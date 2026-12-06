@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Building2, Layers, Pencil, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Building2, ChevronLeft, ChevronRight, Layers, Pencil, Search, Sparkles, Trash2 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
@@ -16,6 +16,8 @@ interface RoomDirectoryTableProps {
   onDeleteRoom: (id: number, roomNumber: string) => void;
 }
 
+const DIRECTORY_PAGE_SIZE = 10;
+
 export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
   backendRooms,
   buildings,
@@ -28,14 +30,24 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
   const [directoryBuildingFilter, setDirectoryBuildingFilter] = useState<'ALL' | number>('ALL');
   const [directoryFloorFilter, setDirectoryFloorFilter] = useState('ALL');
   const [directoryStatusFilter, setDirectoryStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+
+  const filterKey = `${directorySearch}|${directoryBuildingFilter}|${directoryFloorFilter}|${directoryStatusFilter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
+    setPage(1);
+  }
 
   const filteredDirectoryRooms = useMemo(() => {
+    const q = directorySearch.toLowerCase().trim();
     return backendRooms.filter(rm => {
       const matchesSearch =
-        rm.roomNumber.toLowerCase().includes(directorySearch.toLowerCase()) ||
-        rm.categoryName.toLowerCase().includes(directorySearch.toLowerCase()) ||
-        (rm.customName && rm.customName.toLowerCase().includes(directorySearch.toLowerCase())) ||
-        rm.floorName.toLowerCase().includes(directorySearch.toLowerCase());
+        !q ||
+        (rm.roomNumber || '').toLowerCase().includes(q) ||
+        (rm.categoryName || '').toLowerCase().includes(q) ||
+        Boolean(rm.customName && rm.customName.toLowerCase().includes(q)) ||
+        (rm.floorName || '').toLowerCase().includes(q);
 
       const matchesBuilding =
         directoryBuildingFilter === 'ALL' || rm.buildingId === directoryBuildingFilter;
@@ -49,6 +61,32 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
       return matchesSearch && matchesBuilding && matchesFloor && matchesStatus;
     });
   }, [backendRooms, directorySearch, directoryBuildingFilter, directoryFloorFilter, directoryStatusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredDirectoryRooms.length / DIRECTORY_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedDirectoryRooms = useMemo(() => {
+    const start = (safePage - 1) * DIRECTORY_PAGE_SIZE;
+    return filteredDirectoryRooms.slice(start, start + DIRECTORY_PAGE_SIZE);
+  }, [filteredDirectoryRooms, safePage]);
+
+  const pageNumbers = useMemo(() => {
+    const list: Array<number | 'ellipsis'> = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) list.push(i);
+      return list;
+    }
+    list.push(1);
+    if (safePage > 3) list.push('ellipsis');
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let i = start; i <= end; i++) list.push(i);
+    if (safePage < totalPages - 2) list.push('ellipsis');
+    list.push(totalPages);
+    return list;
+  }, [safePage, totalPages]);
+
+  const startIdx = filteredDirectoryRooms.length === 0 ? 0 : (safePage - 1) * DIRECTORY_PAGE_SIZE + 1;
+  const endIdx = Math.min(filteredDirectoryRooms.length, safePage * DIRECTORY_PAGE_SIZE);
 
   return (
     <div className="mt-3 space-y-3">
@@ -173,7 +211,7 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
                   </td>
                 </tr>
               ) : (
-                filteredDirectoryRooms.map(rm => {
+                paginatedDirectoryRooms.map(rm => {
                   let statusBadge = 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20';
                   if (rm.status === 'OCCUPIED') statusBadge = 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]';
                   else if (rm.status === 'CLEANING') statusBadge = 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]';
@@ -272,6 +310,59 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Bar (10 rooms per page) */}
+        {filteredDirectoryRooms.length > DIRECTORY_PAGE_SIZE && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-[var(--border)] bg-[var(--muted)]/20">
+            <span className="text-xs text-[var(--muted-foreground)] font-medium">
+              Showing <strong className="text-[var(--foreground)]">{startIdx}–{endIdx}</strong> of{' '}
+              <strong className="text-[var(--foreground)]">{filteredDirectoryRooms.length}</strong> rooms
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safePage <= 1}
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+                className="h-7 px-2 text-xs font-semibold rounded-lg gap-1 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" /> Prev
+              </Button>
+              {pageNumbers.map((num, idx) =>
+                num === 'ellipsis' ? (
+                  <span key={`e-${idx}`} className="px-1.5 text-xs text-[var(--muted-foreground)]">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setPage(num)}
+                    className={cn(
+                      'h-7 min-w-[28px] px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer',
+                      safePage === num
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs'
+                        : 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                    )}
+                  >
+                    {num}
+                  </button>
+                )
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                className="h-7 px-2 text-xs font-semibold rounded-lg gap-1 cursor-pointer"
+              >
+                Next <ChevronRight className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

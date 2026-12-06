@@ -22,6 +22,7 @@ import {
   type GroupBy,
   type CustomReportCard,
 } from '../../types/reporting';
+import { DatePicker } from '../ui/DatePicker';
 
 interface ReportCardModalProps {
   isOpen: boolean;
@@ -776,24 +777,30 @@ export const ReportCardModal: React.FC<ReportCardModalProps> = ({
                       <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">
                         From (Start Date)
                       </label>
-                      <input
-                        type="date"
+                      <DatePicker
+                        variant="input"
+                        align="start"
                         value={dateFrom}
-                        onChange={e => setDateFrom(e.target.value)}
-                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] transition-colors"
-                        required
+                        max={dateTo || undefined}
+                        onChange={setDateFrom}
+                        placeholder="Select start date"
+                        ariaLabel="Report start date"
+                        className="h-9 rounded-xl px-3 text-xs border-[var(--border)]"
                       />
                     </div>
                     <div className="space-y-1">
                       <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">
                         To (End Date)
                       </label>
-                      <input
-                        type="date"
+                      <DatePicker
+                        variant="input"
+                        align="start"
                         value={dateTo}
-                        onChange={e => setDateTo(e.target.value)}
-                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] transition-colors"
-                        required
+                        min={dateFrom || undefined}
+                        onChange={setDateTo}
+                        placeholder="Select end date"
+                        ariaLabel="Report end date"
+                        className="h-9 rounded-xl px-3 text-xs border-[var(--border)]"
                       />
                     </div>
                   </div>

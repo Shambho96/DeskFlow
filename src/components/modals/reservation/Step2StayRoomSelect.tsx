@@ -1,6 +1,8 @@
 import React from 'react';
 import { cn, formatCurrency } from '../../../lib/utils';
+import { addDaysToIsoDate } from '../../../lib/bookingValidation';
 import { Input } from '../../ui/Input';
+import { DatePicker } from '../../ui/DatePicker';
 import type { AvailableRoom, CategoryAvailability } from '../../../types/operations';
 
 export interface RoomCategoryOption {
@@ -82,21 +84,26 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
           <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
             Check-in Date {isCheckInLocked && <span className="text-[10px]">(Locked after check-in)</span>}
           </label>
-          <Input
-            type="date"
+          <DatePicker
+            variant="input"
+            align="start"
             value={checkIn}
             disabled={isCheckInLocked}
-            onChange={e => onCheckInChange(e.target.value)}
+            onChange={onCheckInChange}
+            ariaLabel="Check-in Date"
           />
         </div>
         <div>
           <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
             Check-out Date ({nights} Night{nights > 1 ? 's' : ''})
           </label>
-          <Input
-            type="date"
+          <DatePicker
+            variant="input"
+            align="start"
             value={checkOut}
-            onChange={e => onCheckOutChange(e.target.value)}
+            min={checkIn ? addDaysToIsoDate(checkIn, 1) : undefined}
+            onChange={onCheckOutChange}
+            ariaLabel="Check-out Date"
           />
         </div>
       </div>

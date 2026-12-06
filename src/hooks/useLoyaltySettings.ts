@@ -38,6 +38,8 @@ const SAVE_LOYALTY_TIERS = `
   }
 `;
 
+const EMPTY_TIERS: LoyaltyTier[] = [];
+
 export function useLoyaltySettings() {
   const { user } = useUser();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
@@ -53,7 +55,7 @@ export function useLoyaltySettings() {
     }
   );
 
-  const tiers: LoyaltyTier[] = data?.loyaltyTiers || [];
+  const tiers: LoyaltyTier[] = data?.loyaltyTiers ?? EMPTY_TIERS;
 
   const saveTiers = async (updatedTiers: LoyaltyTierInput[]): Promise<LoyaltyTier[]> => {
     setIsSaving(true);

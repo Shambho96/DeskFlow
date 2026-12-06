@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, ChevronDown } from 'lucide-react';
+import { Button } from '../ui/Button';
 import { TapeChartSkeleton } from '../skeletons';
 import { cn } from '../../lib/utils';
 import { getTodayIsoDate, parseLocalIsoDate } from '../../lib/bookingValidation';
@@ -25,6 +26,8 @@ interface BarPlacement {
   colorClass: string;
 }
 
+const TAPE_ROOMS_STEP = 10;
+
 export const TapeChart: React.FC<TapeChartProps> = ({
   tapeChart,
   fromDate,
@@ -34,6 +37,7 @@ export const TapeChart: React.FC<TapeChartProps> = ({
   onOpenFolio,
   isLoading
 }) => {
+  const [visibleRoomCount, setVisibleRoomCount] = useState(TAPE_ROOMS_STEP);
   const rooms = useMemo(() => tapeChart?.rooms || [], [tapeChart?.rooms]);
   const reservations = tapeChart?.reservations || [];
 
@@ -132,6 +136,25 @@ export const TapeChart: React.FC<TapeChartProps> = ({
       return 1;
     }
   };
+
+  // Group visible rooms (first visibleRoomCount in floor/room order) by Floor
+  const visibleRoomsByFloor = useMemo(() => {
+    const sliced: Array<[number | string, OperationsBoardRoom[]]> = [];
+    let remaining = visibleRoomCount;
+    for (const [floorKey, floorRooms] of roomsByFloor) {
+      if (remaining <= 0) break;
+      const take = floorRooms.slice(0, remaining);
+      if (take.length > 0) {
+        sliced.push([floorKey, take]);
+        remaining -= take.length;
+      }
+    }
+    return sliced;
+  }, [roomsByFloor, visibleRoomCount]);
+
+  const totalRoomsCount = rooms.length;
+  const shownRoomsCount = Math.min(visibleRoomCount, totalRoomsCount);
+  const remainingRoomsCount = Math.max(0, totalRoomsCount - shownRoomsCount);
 
   const gridTrackStyle = useMemo(
     () => ({ gridTemplateColumns: `200px repeat(${totalDays}, minmax(112px, 1fr))` }),
@@ -311,7 +334,7 @@ export const TapeChart: React.FC<TapeChartProps> = ({
             </div>
           ) : (
             <div>
-              {roomsByFloor.map(([floorId, floorRooms]) => (
+              {visibleRoomsByFloor.map(([floorId, floorRooms]) => (
                 <div key={`floor-${floorId}`}>
                   {/* Floor Header Bar */}
                   <div className="border-b border-[var(--border)] bg-[var(--muted)]/50">
@@ -434,6 +457,51 @@ export const TapeChart: React.FC<TapeChartProps> = ({
           )}
         </div>
       </div>
+
+      {/* Load More Rooms Footer (after 10 rooms) */}
+      {totalRoomsCount > TAPE_ROOMS_STEP && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
+          <span className="text-xs text-[var(--muted-foreground)] font-medium">
+            Showing <strong className="text-[var(--foreground)]">{shownRoomsCount}</strong> of{' '}
+            <strong className="text-[var(--foreground)]">{totalRoomsCount}</strong> rooms
+          </span>
+          {remainingRoomsCount > 0 ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setVisibleRoomCount(prev => prev + TAPE_ROOMS_STEP)}
+                className="h-8 px-3.5 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+                Load More (+{Math.min(TAPE_ROOMS_STEP, remainingRoomsCount)})
+              </Button>
+              {remainingRoomsCount > TAPE_ROOMS_STEP && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setVisibleRoomCount(totalRoomsCount)}
+                  className="h-8 px-2.5 text-xs font-semibold rounded-xl text-[var(--primary)] cursor-pointer"
+                >
+                  Show All ({totalRoomsCount})
+                </Button>
+              )}
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setVisibleRoomCount(TAPE_ROOMS_STEP)}
+              className="h-8 px-2.5 text-xs font-semibold rounded-xl text-[var(--muted-foreground)] cursor-pointer"
+            >
+              Show First {TAPE_ROOMS_STEP}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

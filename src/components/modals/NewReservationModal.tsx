@@ -126,8 +126,10 @@ export const NewReservationModal: React.FC = () => {
   // Keep selectedCategoryId valid once categories finish loading (render-time sync, zero cascading effect)
   if (
     activeCategories.length > 0 &&
+    activeCategories[0]?.id != null &&
     !editingReservation &&
-    !activeCategories.some(c => c.id === selectedCategoryId)
+    !activeCategories.some(c => c.id === selectedCategoryId) &&
+    selectedCategoryId !== activeCategories[0].id
   ) {
     setSelectedCategoryId(activeCategories[0].id);
   }
@@ -247,9 +249,13 @@ export const NewReservationModal: React.FC = () => {
   }, []);
 
   // If prefilled with a roomNumber, sync category to that room's actual category once loaded (render-time sync)
-  if (isNewReservationOpen && !editingReservation && selectedRoomNumber) {
+  if (isNewReservationOpen && !editingReservation && !assignAtCheckIn && selectedRoomNumber) {
     const matched = availableRooms.find(r => r.roomNumber === selectedRoomNumber);
-    if (matched?.categoryId && matched.categoryId !== selectedCategoryId) {
+    if (
+      matched?.categoryId &&
+      matched.categoryId !== selectedCategoryId &&
+      activeCategories.some(c => c.id === matched.categoryId)
+    ) {
       setSelectedCategoryId(matched.categoryId);
     }
   }
@@ -766,7 +772,10 @@ export const NewReservationModal: React.FC = () => {
                 setSelectedCategoryId(id);
                 setConfirmPriceChange(false);
                 // If currently selected room doesn't belong to new category, clear room pick
-                if (matchedAvailRoom && matchedAvailRoom.categoryId !== id) {
+                const currentRoom = selectedRoomNumber
+                  ? availableRooms.find(r => r.roomNumber === selectedRoomNumber)
+                  : undefined;
+                if (currentRoom && currentRoom.categoryId !== id) {
                   setSelectedRoomNumber('');
                 }
               }}

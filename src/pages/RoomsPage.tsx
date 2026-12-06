@@ -79,6 +79,7 @@ export const RoomsPage: React.FC = () => {
 
   const [activeBuildingId, setActiveBuildingId] = useState<'ALL' | number>('ALL');
   const [activeFloorId, setActiveFloorId] = useState<string>('ALL');
+  const [visualViewMode, setVisualViewMode] = useState<'elevation' | 'canvas'>('elevation');
   const [selectedDrawerRoom, setSelectedDrawerRoom] = useState<BackendRoom | null>(null);
   const [newItemPopoverOpen, setNewItemPopoverOpen] = useState(false);
   const [quickStatusFilter, setQuickStatusFilter] = useState<'ALL' | LiveRoomStatus>('ALL');
@@ -193,24 +194,32 @@ export const RoomsPage: React.FC = () => {
     });
   };
 
-  const [prevCanvasDeps, setPrevCanvasDeps] = useState({
-    activeFloorId,
-    backendFloors,
-    savedCanvasPositions,
-  });
+  const canvasTargetRooms = useMemo(() => {
+    const sourceRooms =
+      activeFloorId === 'ALL'
+        ? displayedFloors.flatMap(f => f.rooms || [])
+        : (backendFloors.find(f => String(f.id) === String(activeFloorId))?.rooms || []);
+    return quickStatusFilter === 'ALL'
+      ? sourceRooms
+      : sourceRooms.filter(r => r.status === quickStatusFilter);
+  }, [activeFloorId, displayedFloors, backendFloors, quickStatusFilter]);
 
-  if (
-    prevCanvasDeps.activeFloorId !== activeFloorId ||
-    prevCanvasDeps.backendFloors !== backendFloors ||
-    prevCanvasDeps.savedCanvasPositions !== savedCanvasPositions
-  ) {
-    setPrevCanvasDeps({ activeFloorId, backendFloors, savedCanvasPositions });
-    const currentFloor =
-      activeFloorId && activeFloorId !== 'ALL'
-        ? backendFloors.find(f => String(f.id) === String(activeFloorId))
-        : undefined;
+  const canvasSyncKey = useMemo(
+    () =>
+      `${activeFloorId}|${activeBuildingId}|${quickStatusFilter}|${canvasTargetRooms
+        .map(r => `${r.id}:${r.status}:${r.basePrice}:${r.roomNumber}:${r.floorId}`)
+        .join(',')}`,
+    [activeFloorId, activeBuildingId, quickStatusFilter, canvasTargetRooms]
+  );
 
-    if (!currentFloor || !currentFloor.rooms) {
+  const [prevCanvasKey, setPrevCanvasKey] = useState<string>('');
+  const [prevSavedCanvasPositions, setPrevSavedCanvasPositions] = useState(savedCanvasPositions);
+
+  if (canvasSyncKey !== prevCanvasKey || savedCanvasPositions !== prevSavedCanvasPositions) {
+    setPrevCanvasKey(canvasSyncKey);
+    setPrevSavedCanvasPositions(savedCanvasPositions);
+
+    if (canvasTargetRooms.length === 0) {
       setCanvasItems([]);
     } else {
       const cols = 5;
@@ -220,18 +229,19 @@ export const RoomsPage: React.FC = () => {
       const gapY = 24;
       const startX = 32;
       const startY = 72;
+      const isAllFloors = activeFloorId === 'ALL';
 
-      const items: CanvasItem[] = currentFloor.rooms.map((rm, idx) => {
+      const items: CanvasItem[] = canvasTargetRooms.map((rm, idx) => {
         const col = idx % cols;
         const row = Math.floor(idx / cols);
-        const id = `room-${rm.id}`;
-        const savedPos = savedCanvasPositions[id];
+        const posKey = isAllFloors ? `all-room-${rm.id}` : `room-${rm.id}`;
+        const savedPos = savedCanvasPositions[posKey];
         const x = savedPos ? savedPos.x : startX + col * (cardW + gapX);
         const y = savedPos ? savedPos.y : startY + row * (cardH + gapY);
 
         return {
-          id,
-          floorId: String(currentFloor.id),
+          id: posKey,
+          floorId: String(rm.floorId),
           roomId: String(rm.id),
           label: `Room ${rm.roomNumber}`,
           shapeType: 'SQUARE',
@@ -239,7 +249,7 @@ export const RoomsPage: React.FC = () => {
           x,
           y,
           typeId: rm.categoryId ? String(rm.categoryId) : undefined,
-          categoryName: rm.categoryName,
+          categoryName: rm.customName || rm.categoryName,
           basePrice: rm.basePrice,
           status: rm.status,
           isOccupied: rm.status === 'OCCUPIED'
@@ -464,7 +474,6 @@ export const RoomsPage: React.FC = () => {
   };
 
   const activeFloor = backendFloors.find(f => String(f.id) === String(activeFloorId));
-  const activeFloorRooms = activeFloor?.rooms || [];
 
   const activeBuildingRooms = useMemo(() => {
     if (activeBuildingId === 'ALL') return backendRooms;
@@ -787,10 +796,10 @@ export const RoomsPage: React.FC = () => {
                   <div className="inline-flex items-center p-0.5 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-[11px] font-bold h-8">
                     <button
                       type="button"
-                      onClick={() => setActiveFloorId('ALL')}
+                      onClick={() => setVisualViewMode('elevation')}
                       className={cn(
                         'px-2.5 h-full rounded-lg transition-all flex items-center gap-1 cursor-pointer',
-                        activeFloorId === 'ALL'
+                        visualViewMode === 'elevation'
                           ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
                           : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       )}
@@ -800,14 +809,10 @@ export const RoomsPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (activeFloorId === 'ALL' && displayedFloors.length > 0) {
-                          setActiveFloorId(String(displayedFloors[0].id));
-                        }
-                      }}
+                      onClick={() => setVisualViewMode('canvas')}
                       className={cn(
                         'px-2.5 h-full rounded-lg transition-all flex items-center gap-1 cursor-pointer',
-                        activeFloorId !== 'ALL'
+                        visualViewMode === 'canvas'
                           ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
                           : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       )}
@@ -817,7 +822,7 @@ export const RoomsPage: React.FC = () => {
                     </button>
                   </div>
 
-                  {activeFloorId === 'ALL' && (
+                  {visualViewMode === 'elevation' && (
                     <button
                       type="button"
                       onClick={handleToggleAllBuildings}
@@ -883,10 +888,11 @@ export const RoomsPage: React.FC = () => {
             </div>
 
             {/* View A: Elevation or View B: 2D Canvas */}
-            {activeFloorId === 'ALL' ? (
+            {visualViewMode === 'elevation' ? (
               <CampusElevationView
                 campusBuildings={campusBuildings}
                 activeBuildingId={activeBuildingId}
+                activeFloorId={activeFloorId}
                 collapsedBuildingIds={collapsedBuildingIds}
                 toggleBuildingCollapse={toggleBuildingCollapse}
                 quickStatusFilter={quickStatusFilter}
@@ -920,7 +926,7 @@ export const RoomsPage: React.FC = () => {
               <RoomCanvasPlan
                 canvasItems={canvasItems}
                 activeFloor={activeFloor}
-                activeFloorRooms={activeFloorRooms}
+                activeFloorRooms={canvasTargetRooms}
                 backendRooms={backendRooms}
                 backendFloors={backendFloors}
                 selectedItemId={selectedItemId}
@@ -933,7 +939,7 @@ export const RoomsPage: React.FC = () => {
                 onEditRoom={setEditingRoom}
                 onDeleteRoom={(roomId, label) => handleDeleteRoom(roomId, label)}
                 onAddRoomHere={() => {
-                  setTargetCreateRoomFloorId(activeFloor ? activeFloor.id : undefined);
+                  setTargetCreateRoomFloorId(activeFloor ? activeFloor.id : displayedFloors[0]?.id);
                   setShowCreateRoomModal(true);
                 }}
                 onAddFirstFloor={() => setShowAddFloorInput(true)}

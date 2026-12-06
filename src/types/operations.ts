@@ -306,6 +306,7 @@ export interface ReservationsPagePayload {
   unassignedCount: number;
   arrivingTodayCount: number;
   checkedInCount: number;
+  overstayCount: number;
 }
 
 export interface UpdateReservationInput {
