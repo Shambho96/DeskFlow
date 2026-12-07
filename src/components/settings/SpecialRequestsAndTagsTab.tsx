@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { Tag, Plus, X, Check, Loader2, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Tag, Plus, X, Check, Loader2, Trash2, AlertTriangle } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/Dialog';
 import { useHotelPreferences } from '../../hooks/useHotelPreferences';
 
 export const SpecialRequestsAndTagsTab: React.FC = () => {
@@ -18,6 +19,15 @@ export const SpecialRequestsAndTagsTab: React.FC = () => {
   const [newGuestTagInput, setNewGuestTagInput] = useState('');
   const [newReservationTagInput, setNewReservationTagInput] = useState('');
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
 
   // Derive tag lists directly from database state
   const guestTagList = (guestTags || []).map(t => t.name.toUpperCase());
@@ -36,7 +46,8 @@ export const SpecialRequestsAndTagsTab: React.FC = () => {
       }));
       await saveTags(items);
       setSaveStatus('saved');
-      setTimeout(() => setSaveStatus('idle'), 2500);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => setSaveStatus('idle'), 2500);
     } catch {
       setSaveStatus('error');
     }
@@ -58,7 +69,8 @@ export const SpecialRequestsAndTagsTab: React.FC = () => {
       }));
       await saveRequests(items);
       setSaveStatus('saved');
-      setTimeout(() => setSaveStatus('idle'), 2500);
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => setSaveStatus('idle'), 2500);
     } catch {
       setSaveStatus('error');
     }
@@ -102,13 +114,17 @@ export const SpecialRequestsAndTagsTab: React.FC = () => {
     await persistReservationTags(updated);
   };
 
-  // Clear All Tags
-  const handleClearAll = async () => {
-    if (window.confirm('Clear all configured tags from the database? You will start completely empty and can add tags manually.')) {
+  // Clear All Tags (with confirmation modal)
+  const handleConfirmClearAll = async () => {
+    setClearingAll(true);
+    try {
       await Promise.all([
         persistGuestTags([]),
         persistReservationTags([]),
       ]);
+      setConfirmClearOpen(false);
+    } finally {
+      setClearingAll(false);
     }
   };
 
@@ -151,9 +167,9 @@ export const SpecialRequestsAndTagsTab: React.FC = () => {
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleClearAll}
+              onClick={() => setConfirmClearOpen(true)}
               disabled={isSaving || isLoading}
-              className="text-xs flex items-center gap-1.5 h-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 border-rose-200 dark:border-rose-900/40"
+              className="text-xs flex items-center gap-1.5 h-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 border-rose-200 dark:border-rose-900/40 cursor-pointer"
               title="Clear all tags"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -313,6 +329,54 @@ export const SpecialRequestsAndTagsTab: React.FC = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Confirmation Dialog for Clear All Tags */}
+      <Dialog
+        open={confirmClearOpen}
+        onOpenChange={open => {
+          if (!open && !clearingAll) setConfirmClearOpen(false);
+        }}
+      >
+        <DialogContent
+          className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl"
+          onPointerDownOutside={e => e.preventDefault()}
+          onInteractOutside={e => e.preventDefault()}
+          onEscapeKeyDown={e => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-[var(--foreground)]">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>Clear All Configured Tags?</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--muted-foreground)] pt-1.5">
+              This will permanently remove all <strong className="text-[var(--foreground)]">{totalTags}</strong>{' '}
+              configured Guest Tags ({guestTagList.length}) and Reservation Tags ({reservationTagList.length}) for
+              this property. You can add tags again manually anytime.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={clearingAll}
+              onClick={() => setConfirmClearOpen(false)}
+              className="h-8 px-3 text-xs font-semibold rounded-xl cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={clearingAll}
+              onClick={handleConfirmClearAll}
+              className="h-8 px-3.5 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+            >
+              {clearingAll ? 'Clearing...' : 'Confirm Clear All'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -14,6 +14,7 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { useUser } from '../../hooks/useUser';
 
 interface OTAChannel {
   id: string;
@@ -65,6 +66,11 @@ const INITIAL_CHANNELS: OTAChannel[] = [
 ];
 
 export const ChannelIntegrationsTab: React.FC = () => {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : 1;
+  const isKolhapur = outletId === 2;
+  const storageKey = `deskfloow_settings_integrations_v1_outlet_${outletId}`;
+
   const [channels, setChannels] = useState<OTAChannel[]>(INITIAL_CHANNELS);
   const [isSyncingAll, setIsSyncingAll] = useState(false);
   const [syncSuccessMsg, setSyncSuccessMsg] = useState<string | null>(null);
@@ -74,15 +80,46 @@ export const ChannelIntegrationsTab: React.FC = () => {
   const keycardPort = 'COM3 (USB Serial)';
 
   const printerModel = 'Epson TM-T88VI Thermal 80mm';
-  const printerIP = '192.168.1.150:9100';
+  const printerIP = isKolhapur ? '192.168.2.150:9100' : '192.168.1.150:9100';
 
-  // API states
-  const [apiKey] = useState('');
+  // API key (derived from active outlet so switching outlets updates immediately)
+  const apiKey = isKolhapur
+    ? 'df_demo_klp_taj2_8f4c91a0e3b7'
+    : 'df_demo_mum_taj1_4a2d78c1f9e0';
   const [isApiKeyVisible, setIsApiKeyVisible] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
-  const [webhookUrl, setWebhookUrl] = useState('https://api.grandazure.com/webhooks/pms');
+  const defaultWebhook = isKolhapur
+    ? 'https://api.tajkolhapur.deskfloow.demo/webhooks/pms'
+    : 'https://api.tajmumbai.deskfloow.demo/webhooks/pms';
+  const [webhookUrl, setWebhookUrl] = useState(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? (JSON.parse(saved).webhookUrl || defaultWebhook) : defaultWebhook;
+    } catch {
+      return defaultWebhook;
+    }
+  });
   const [isWebhookSaved, setIsWebhookSaved] = useState(false);
   const timersRef = React.useRef<number[]>([]);
+
+  const [prevStorageKey, setPrevStorageKey] = useState(storageKey);
+  if (storageKey !== prevStorageKey) {
+    setPrevStorageKey(storageKey);
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setWebhookUrl(parsed.webhookUrl || defaultWebhook);
+        setChannels(Array.isArray(parsed.channels) ? parsed.channels : INITIAL_CHANNELS);
+      } else {
+        setWebhookUrl(defaultWebhook);
+        setChannels(INITIAL_CHANNELS);
+      }
+    } catch {
+      setWebhookUrl(defaultWebhook);
+      setChannels(INITIAL_CHANNELS);
+    }
+  }
 
   React.useEffect(() => {
     return () => {

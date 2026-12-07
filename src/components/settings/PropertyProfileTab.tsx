@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Building2, Save, CheckCircle2, Clock, MapPin, Receipt, Phone, Mail, Globe } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -6,30 +6,150 @@ import { Input } from '../ui/Input';
 import { useUser } from '../../hooks/useUser';
 import { useOutlets } from '../../hooks/useOutlets';
 
+interface PropertyProfileConfig {
+  hotelName: string;
+  legalEntity: string;
+  gstin: string;
+  pan: string;
+  invoicePrefix: string;
+  startingNumber: string;
+  email: string;
+  phone: string;
+  website: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+  checkInTime: string;
+  checkOutTime: string;
+}
+
+function getDefaultPropertyProfile(outlet?: { id: number; name: string; city?: string; phone?: string | null }): PropertyProfileConfig {
+  const isKolhapur = outlet?.id === 2 || (outlet?.city || '').toLowerCase().includes('kolhapur');
+  if (isKolhapur) {
+    return {
+      hotelName: outlet?.name || 'Taj - Kolhapur',
+      legalEntity: 'Taj Hospitality Kolhapur Pvt Ltd',
+      gstin: '27DEMO4160K1Z5',
+      pan: 'DEMOT4160K',
+      invoicePrefix: 'INV-KLP-2026-',
+      startingNumber: '1001',
+      email: 'frontdesk.kolhapur@tajhotel.demo',
+      phone: outlet?.phone || '+91 231 265 0100',
+      website: 'https://tajkolhapur.deskfloow.demo',
+      address: 'Plot 14, Rankala Lake Road, Shahupuri',
+      city: outlet?.city || 'Kolhapur',
+      state: 'Maharashtra',
+      pincode: '416001',
+      checkInTime: '14:00',
+      checkOutTime: '11:00',
+    };
+  }
+  return {
+    hotelName: outlet?.name || 'Taj- Mumbai',
+    legalEntity: 'Taj Hospitality India Pvt Ltd',
+    gstin: '27DEMO4000M1Z8',
+    pan: 'DEMOT4000M',
+    invoicePrefix: 'INV-MUM-2026-',
+    startingNumber: '1001',
+    email: 'frontdesk.mumbai@tajhotel.demo',
+    phone: outlet?.phone || '+91 85304 71572',
+    website: 'https://tajmumbai.deskfloow.demo',
+    address: 'Apollo Bunder, Colaba Seaface',
+    city: outlet?.city || 'Mumbai',
+    state: 'Maharashtra',
+    pincode: '400001',
+    checkInTime: '14:00',
+    checkOutTime: '11:00',
+  };
+}
+
 export const PropertyProfileTab: React.FC = () => {
   const { user } = useUser();
   const { outlets } = useOutlets(Boolean(user));
-  const activeOutlet = outlets.find(o => o.id === Number(user?.active_outlet_id));
+  const activeOutlet = useMemo(
+    () => outlets.find(o => o.id === Number(user?.active_outlet_id)),
+    [outlets, user?.active_outlet_id]
+  );
+  const outletId = activeOutlet?.id || Number(user?.active_outlet_id) || 1;
+  const storageKey = `deskfloow_settings_property_v1_outlet_${outletId}`;
 
-  const [hotelName, setHotelName] = useState(activeOutlet?.name || 'Grand Azure Hotel & Suites');
-  const [legalEntity, setLegalEntity] = useState('Azure Hospitality Pvt Ltd');
-  const [gstin, setGstin] = useState('29AAAAA0000A1Z5');
-  const [pan, setPan] = useState('AAAAA0000A');
-  const [invoicePrefix, setInvoicePrefix] = useState('INV-2026-');
-  const [startingNumber, setStartingNumber] = useState('1001');
-  const [email, setEmail] = useState('frontdesk@grandazure.com');
-  const [phone, setPhone] = useState('+91 98765 43210');
-  const [website, setWebsite] = useState('https://grandazure.example.com');
-  const [address, setAddress] = useState('124 Beachfront Boulevard, Central District');
-  const [city, setCity] = useState('Bengaluru');
-  const [state, setState] = useState('Karnataka');
-  const [pincode, setPincode] = useState('560001');
-  const [checkInTime, setCheckInTime] = useState('14:00');
-  const [checkOutTime, setCheckOutTime] = useState('11:00');
+  const loadConfig = (): PropertyProfileConfig => {
+    const defaults = getDefaultPropertyProfile(activeOutlet);
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
+    } catch {
+      return defaults;
+    }
+  };
+
+  const [config, setConfig] = useState<PropertyProfileConfig>(() => loadConfig());
+  const {
+    hotelName,
+    legalEntity,
+    gstin,
+    pan,
+    invoicePrefix,
+    startingNumber,
+    email,
+    phone,
+    website,
+    address,
+    city,
+    state,
+    pincode,
+    checkInTime,
+    checkOutTime,
+  } = config;
+  const setHotelName = (v: string) => setConfig(prev => ({ ...prev, hotelName: v }));
+  const setLegalEntity = (v: string) => setConfig(prev => ({ ...prev, legalEntity: v }));
+  const setGstin = (v: string) => setConfig(prev => ({ ...prev, gstin: v }));
+  const setPan = (v: string) => setConfig(prev => ({ ...prev, pan: v }));
+  const setInvoicePrefix = (v: string) => setConfig(prev => ({ ...prev, invoicePrefix: v }));
+  const setStartingNumber = (v: string) => setConfig(prev => ({ ...prev, startingNumber: v }));
+  const setEmail = (v: string) => setConfig(prev => ({ ...prev, email: v }));
+  const setPhone = (v: string) => setConfig(prev => ({ ...prev, phone: v }));
+  const setWebsite = (v: string) => setConfig(prev => ({ ...prev, website: v }));
+  const setAddress = (v: string) => setConfig(prev => ({ ...prev, address: v }));
+  const setCity = (v: string) => setConfig(prev => ({ ...prev, city: v }));
+  const setState = (v: string) => setConfig(prev => ({ ...prev, state: v }));
+  const setPincode = (v: string) => setConfig(prev => ({ ...prev, pincode: v }));
+  const setCheckInTime = (v: string) => setConfig(prev => ({ ...prev, checkInTime: v }));
+  const setCheckOutTime = (v: string) => setConfig(prev => ({ ...prev, checkOutTime: v }));
   const [isSaved, setIsSaved] = useState(false);
+
+  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}`;
+  const [prevOutletSyncKey, setPrevOutletSyncKey] = useState(outletSyncKey);
+  if (outletSyncKey !== prevOutletSyncKey) {
+    setPrevOutletSyncKey(outletSyncKey);
+    setConfig(loadConfig());
+  }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const payload: PropertyProfileConfig = {
+      hotelName,
+      legalEntity,
+      gstin,
+      pan,
+      invoicePrefix,
+      startingNumber,
+      email,
+      phone,
+      website,
+      address,
+      city,
+      state,
+      pincode,
+      checkInTime,
+      checkOutTime,
+    };
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(payload));
+    } catch {
+      // ignore quota errors
+    }
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };

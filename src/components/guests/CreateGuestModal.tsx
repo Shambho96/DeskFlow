@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { CountryCode } from 'libphonenumber-js';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
@@ -78,10 +78,12 @@ export const CreateGuestModal: React.FC<CreateGuestModalProps> = ({
             <Sparkles className="w-4 h-4 text-[var(--primary)]" /> Add New Guest CRM Profile
           </CardTitle>
           <button
+            type="button"
             onClick={onClose}
-            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-bold cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] shadow-2xs hover:bg-[var(--muted)] hover:border-[var(--foreground)]/30 transition-colors cursor-pointer shrink-0"
+            title="Close"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </CardHeader>
         <CardContent className="p-5 space-y-3 text-xs">

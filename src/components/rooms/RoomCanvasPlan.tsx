@@ -57,6 +57,11 @@ export const RoomCanvasPlan: React.FC<RoomCanvasPlanProps> = ({
   onAddRoomHere,
   onAddFirstFloor,
 }) => {
+  const maxRight = canvasItems.reduce((acc, it) => Math.max(acc, it.x + 152), 0);
+  const maxBottom = canvasItems.reduce((acc, it) => Math.max(acc, it.y + 106), 0);
+  const canvasMinWidth = Math.max(1100, maxRight + 120);
+  const canvasMinHeight = Math.max(750, maxBottom + 140);
+
   return (
     <div className="relative w-full h-[640px] rounded-3xl bg-[var(--card)] border border-[var(--border)] overflow-hidden shadow-md flex flex-col">
       {/* Bottom Left: Blueprint Status Legend & Tip */}
@@ -98,7 +103,9 @@ export const RoomCanvasPlan: React.FC<RoomCanvasPlanProps> = ({
           <div className="w-14 h-14 rounded-2xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center mb-3">
             <BedDouble className="w-7 h-7" />
           </div>
-          <h3 className="text-base font-bold text-[var(--foreground)]">No Rooms on {activeFloor?.name}</h3>
+          <h3 className="text-base font-bold text-[var(--foreground)]">
+            No Rooms on {activeFloor ? activeFloor.name : 'All Floors'}
+          </h3>
           <p className="text-xs text-[var(--muted-foreground)] max-w-sm mt-1 mb-4">
             Add rooms individually to this level or use the Bulk Generator to quickly place multiple rooms.
           </p>
@@ -121,7 +128,10 @@ export const RoomCanvasPlan: React.FC<RoomCanvasPlanProps> = ({
             backgroundSize: '24px 24px'
           }}
         >
-          <div className="min-w-[1400px] min-h-[750px] relative pt-16 pb-12">
+          <div
+            className="relative pt-16 pb-12"
+            style={{ minWidth: `${canvasMinWidth}px`, minHeight: `${canvasMinHeight}px` }}
+          >
             {canvasItems.map(item => {
               const isSelected = selectedItemId === item.id;
               const isDragging = draggingItemId === item.id;

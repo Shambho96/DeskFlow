@@ -19,6 +19,21 @@ export type PaymentMethod =
   | 'UPI_QR'
   | 'BANK_TRANSFER';
 
+/** Single source of truth for manually recorded payment methods (matches backend PaymentMethodEnum). */
+export const PAYMENT_METHOD_OPTIONS: Array<{ value: PaymentMethod; label: string }> = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'UPI_QR', label: 'UPI' },
+  { value: 'CREDIT_CARD', label: 'Credit Card' },
+  { value: 'DEBIT_CARD', label: 'Debit Card' },
+  { value: 'BANK_TRANSFER', label: 'Bank Transfer' },
+];
+
+export const paymentMethodLabel = (m?: string) =>
+  PAYMENT_METHOD_OPTIONS.find(o => o.value === m)?.label || m || '';
+
+export const TERMINAL_STATUSES: ReservationStatus[] = ['CHECKED_OUT', 'CANCELLED', 'NO_SHOW'];
+export const isTerminalStatus = (s?: string) => TERMINAL_STATUSES.includes(s as ReservationStatus);
+
 export interface GuestRecord {
   id: number;
   firstName: string;
@@ -36,6 +51,8 @@ export interface GuestRecord {
   city?: string;
   state?: string;
   purposeOfVisit?: string;
+  isBlacklisted?: boolean;
+  blacklistReason?: string;
 }
 
 export interface ReservationRecord {
@@ -64,6 +81,13 @@ export interface ReservationRecord {
   paidAmount: number;
   balanceDue: number;
   guest: GuestRecord;
+  isOverstay?: boolean;
+  cancellationReason?: string;
+  cancelledAt?: string;
+  cancellationFee?: number;
+  refundAmount?: number;
+  refundStatus?: string;
+  cancellationPolicyApplied?: string;
 }
 
 export interface OperationsBoardRoom {
@@ -74,6 +98,7 @@ export interface OperationsBoardRoom {
   categoryName: string;
   effectivePrice: number;
   computedStatus: 'AVAILABLE' | 'RESERVED' | 'OCCUPIED' | 'OOO';
+  roomStatus?: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE';
   activeReservation?: ReservationRecord;
 }
 
@@ -167,6 +192,7 @@ export interface GuestFolioRecord {
   grandTotal: number;
   paidAmount: number;
   balanceDue: number;
+  refundDue: number;
   lineItems: FolioLineItemRecord[];
   payments: FolioPaymentRecord[];
 }
@@ -197,14 +223,68 @@ export interface CreateReservationInput {
   dateOfBirth?: string;
   city?: string;
   state?: string;
+  instantCheckIn?: boolean;
+  blacklistOverrideReason?: string;
 }
 
 export interface SettlePaymentInput {
   folioId: number;
   amount: number;
   paymentMethod: PaymentMethod;
-  transactionRef?: string;
   idempotencyKey?: string;
+}
+
+export interface CancelReservationInput {
+  reservationId: number;
+  reason: string;
+  retainedAmount?: number;
+}
+
+export interface MarkNoShowInput {
+  reservationId: number;
+  reason?: string;
+  retainedAmount?: number;
+}
+
+export interface AvailableRoom {
+  roomId: number;
+  roomNumber: string;
+  categoryId?: number | null;
+  categoryName: string;
+  floorId: number;
+  roomStatus: string;
+  effectivePrice: number;
+  isAvailable: boolean;
+  isReady: boolean;
+  reason: string;
+}
+
+export interface RoomChangeQuote {
+  reservationId: number;
+  targetRoomId: number;
+  targetRoomNumber: string;
+  currentCategoryId: number;
+  currentCategoryName: string;
+  targetCategoryId: number;
+  targetCategoryName: string;
+  categoryChanged: boolean;
+  nights: number;
+  currentRate: number;
+  newRate: number;
+  currentTotal: number;
+  newTotal: number;
+  difference: number;
+  requiresConfirmation: boolean;
+}
+
+export interface ReservationAuditEntry {
+  id: number;
+  action: string;
+  notes?: string;
+  oldState?: Record<string, unknown> | null;
+  newState?: Record<string, unknown> | null;
+  performedByName?: string;
+  createdAt: string;
 }
 
 export interface CategoryAvailability {
@@ -226,6 +306,7 @@ export interface ReservationsPagePayload {
   unassignedCount: number;
   arrivingTodayCount: number;
   checkedInCount: number;
+  overstayCount: number;
 }
 
 export interface UpdateReservationInput {
@@ -252,4 +333,6 @@ export interface UpdateReservationInput {
   ratePerNight?: number;
   specialRequests?: string[];
   reservationNotes?: string;
+  confirmPriceChange?: boolean;
+  blacklistOverrideReason?: string;
 }

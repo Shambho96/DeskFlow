@@ -1,4 +1,5 @@
 import {
+  ChevronLeft,
   ChevronRight,
   Grid,
   List,
@@ -6,7 +7,7 @@ import {
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { PhoneNumberDisplay } from '../components/ui/PhoneNumberDisplay';
@@ -27,6 +28,10 @@ export const GuestsPage: React.FC = () => {
   const {
     guests,
     totalCount,
+    totalPages,
+    page,
+    setPage,
+    limit,
     search,
     setSearch,
     tierCode,
@@ -40,6 +45,94 @@ export const GuestsPage: React.FC = () => {
 
   const [viewMode, setViewMode] = useState<'split' | 'grid' | 'list'>('split');
   const [showAddGuestModal, setShowAddGuestModal] = useState(false);
+
+  const safePage = Math.min(page, Math.max(1, totalPages));
+  const startRecord = totalCount === 0 ? 0 : (safePage - 1) * limit + 1;
+  const endRecord = Math.min(totalCount, safePage * limit);
+
+  const pageNumbers = useMemo(() => {
+    const list: Array<number | 'ellipsis'> = [];
+    if (totalPages <= 5) {
+      for (let i = 1; i <= totalPages; i++) list.push(i);
+      return list;
+    }
+    list.push(1);
+    if (safePage > 3) list.push('ellipsis');
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let i = start; i <= end; i++) list.push(i);
+    if (safePage < totalPages - 2) list.push('ellipsis');
+    list.push(totalPages);
+    return list;
+  }, [safePage, totalPages]);
+
+  const renderPagination = (compact = false) => {
+    if (totalCount <= limit) return null;
+    return (
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2 flex-wrap',
+          compact
+            ? 'pt-3 mt-1 border-t border-[var(--border)]'
+            : 'px-4 py-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs'
+        )}
+      >
+        <span className="text-[11px] font-medium text-[var(--muted-foreground)]">
+          Showing <strong className="text-[var(--foreground)]">{startRecord}–{endRecord}</strong> of{' '}
+          <strong className="text-[var(--foreground)]">{totalCount}</strong>
+        </span>
+
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={safePage <= 1 || isLoading}
+            onClick={() => setPage(Math.max(1, safePage - 1))}
+            className="h-7 px-2 text-[11px] font-semibold rounded-lg gap-0.5 cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            {!compact && <span>Prev</span>}
+          </Button>
+
+          {pageNumbers.map((num, idx) =>
+            num === 'ellipsis' ? (
+              <span key={`e-${idx}`} className="px-1 text-[11px] text-[var(--muted-foreground)]">
+                …
+              </span>
+            ) : (
+              <button
+                key={num}
+                type="button"
+                onClick={() => setPage(num)}
+                disabled={isLoading}
+                className={cn(
+                  'h-7 min-w-[28px] px-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer',
+                  safePage === num
+                    ? 'bg-[var(--primary)] text-white shadow-2xs'
+                    : 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                )}
+              >
+                {num}
+              </button>
+            )
+          )}
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={safePage >= totalPages || isLoading}
+            onClick={() => setPage(Math.min(totalPages, safePage + 1))}
+            className="h-7 px-2 text-[11px] font-semibold rounded-lg gap-0.5 cursor-pointer"
+          >
+            {!compact && <span>Next</span>}
+            <ChevronRight className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-4 sm:space-y-5 text-left select-none pb-8">
@@ -222,6 +315,8 @@ export const GuestsPage: React.FC = () => {
                 })
               )}
             </div>
+
+            {renderPagination(true)}
           </div>
 
           {/* RIGHT COLUMN: GUEST DETAIL VIEW DASHBOARD */}
@@ -240,30 +335,36 @@ export const GuestsPage: React.FC = () => {
       {/* 2. GRID VIEW MODE                                         */}
       {/* ========================================================= */}
       {viewMode === 'grid' && (
-        <GuestGridView
-          guests={guests}
-          isLoading={isLoading}
-          onSelectGuest={id => {
-            setSelectedGuestId(id);
-            setViewMode('split');
-          }}
-          onNewBooking={openNewReservation}
-        />
+        <div className="space-y-4">
+          <GuestGridView
+            guests={guests}
+            isLoading={isLoading}
+            onSelectGuest={id => {
+              setSelectedGuestId(id);
+              setViewMode('split');
+            }}
+            onNewBooking={openNewReservation}
+          />
+          {renderPagination(false)}
+        </div>
       )}
 
       {/* ========================================================= */}
       {/* 3. TABLE LIST VIEW MODE                                   */}
       {/* ========================================================= */}
       {viewMode === 'list' && (
-        <GuestTableView
-          guests={guests}
-          isLoading={isLoading}
-          onSelectGuest={id => {
-            setSelectedGuestId(id);
-            setViewMode('split');
-          }}
-          onNewBooking={openNewReservation}
-        />
+        <div className="space-y-4">
+          <GuestTableView
+            guests={guests}
+            isLoading={isLoading}
+            onSelectGuest={id => {
+              setSelectedGuestId(id);
+              setViewMode('split');
+            }}
+            onNewBooking={openNewReservation}
+          />
+          {renderPagination(false)}
+        </div>
       )}
 
       {/* NEW GUEST PROFILE MODAL */}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BedDouble, Building2, CheckCircle2, Layers, RefreshCw, Sparkles } from 'lucide-react';
+import { BedDouble } from 'lucide-react';
 import type { BackendBuilding, BackendFloor } from '../../types/hotel';
 
 interface RoomKpiCardsProps {
@@ -26,92 +26,76 @@ export const RoomKpiCards: React.FC<RoomKpiCardsProps> = ({
   totalFloors,
 }) => {
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-      {/* Card 1: Total Inventory */}
-      <div className="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs transition-all hover:border-[var(--primary)]/40 hover:shadow-sm flex flex-col justify-between">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Card 1: Total Rooms */}
+      <div className="px-4 py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs transition-all hover:border-[var(--primary)]/40">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] flex items-center gap-1.5">
-            <BedDouble className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-            <span>Total Inventory</span>
+          <span className="text-[11px] font-bold text-[var(--muted-foreground)]">
+            Total Rooms
           </span>
-          <div className="w-6 h-6 rounded-lg bg-[var(--primary)]/10 flex items-center justify-center text-[var(--primary)] shrink-0">
-            <Layers className="w-3 h-3" />
-          </div>
+          <BedDouble className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-1.5">
+        <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
           <span className="text-2xl font-black text-[var(--foreground)] font-mono tracking-tight">
             {totalRoomsCount}
           </span>
-          <span className="text-xs font-medium text-[var(--muted-foreground)]">rooms</span>
-        </div>
-        <div className="text-[10px] text-[var(--muted-foreground)] mt-1 truncate">
-          {buildings.length} Wings • {totalFloors ?? backendFloors.length} Floors
+          <span className="text-[11px] font-medium text-[var(--muted-foreground)] truncate">
+            {buildings.length} Wing{buildings.length !== 1 ? 's' : ''} · {totalFloors ?? backendFloors.length} Floor{(totalFloors ?? backendFloors.length) !== 1 ? 's' : ''}
+          </span>
         </div>
       </div>
 
-      {/* Card 2: Available (Ready) */}
-      <div className="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs transition-all hover:border-[var(--primary)]/40 hover:shadow-sm flex flex-col justify-between">
+      {/* Card 2: Available */}
+      <div className="px-4 py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs transition-all hover:border-emerald-500/40">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-            <span>Available (Ready)</span>
+          <span className="text-[11px] font-bold text-[var(--muted-foreground)]">
+            Available
           </span>
-          <div className="w-6 h-6 rounded-lg bg-[var(--primary)]/10 flex items-center justify-center text-[var(--primary)] shrink-0">
-            <CheckCircle2 className="w-3 h-3" />
-          </div>
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-1.5">
-          <span className="text-2xl font-black text-[var(--foreground)] font-mono tracking-tight">
+        <div className="mt-1.5 flex items-baseline gap-2">
+          <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono tracking-tight">
             {availableRoomsCount}
           </span>
-          <span className="text-xs font-medium text-[var(--muted-foreground)]">vacant</span>
-        </div>
-        <div className="text-[10px] text-[var(--muted-foreground)] mt-1 truncate">
-          Ready for instant check-in
+          <span className="text-[11px] font-medium text-[var(--muted-foreground)] truncate">
+            Ready for check-in
+          </span>
         </div>
       </div>
 
-      {/* Card 3: In-House Occupied */}
-      <div className="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs transition-all hover:border-[var(--primary)]/40 hover:shadow-sm flex flex-col justify-between">
+      {/* Card 3: Occupied */}
+      <div className="px-4 py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs transition-all hover:border-sky-500/40">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] flex items-center gap-1.5">
-            <Building2 className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-            <span>In-House Occupied</span>
+          <span className="text-[11px] font-bold text-[var(--muted-foreground)]">
+            Occupied
           </span>
-          <div className="w-6 h-6 rounded-lg bg-[var(--primary)]/10 flex items-center justify-center text-[var(--primary)] shrink-0">
-            <Building2 className="w-3 h-3" />
-          </div>
+          <span className="w-2.5 h-2.5 rounded-full bg-sky-500 ring-4 ring-sky-500/15 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-1.5">
-          <span className="text-2xl font-black text-[var(--foreground)] font-mono tracking-tight">
+        <div className="mt-1.5 flex items-baseline gap-2">
+          <span className="text-2xl font-black text-sky-600 dark:text-sky-400 font-mono tracking-tight">
             {occupiedRoomsCount}
           </span>
-          <span className="text-xs font-medium text-[var(--muted-foreground)]">active</span>
-        </div>
-        <div className="text-[10px] text-[var(--muted-foreground)] mt-1 truncate">
-          Currently checked-in guests
+          <span className="text-[11px] font-medium text-[var(--muted-foreground)] truncate">
+            In-house guests
+          </span>
         </div>
       </div>
 
-      {/* Card 4: Needs Attention */}
-      <div className="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs transition-all hover:border-[var(--primary)]/40 hover:shadow-sm flex flex-col justify-between">
+      {/* Card 4: Attention */}
+      <div className="px-4 py-3 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs transition-all hover:border-amber-500/40">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] flex items-center gap-1.5">
-            <RefreshCw className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-            <span>Needs Attention</span>
+          <span className="text-[11px] font-bold text-[var(--muted-foreground)]">
+            Attention
           </span>
-          <div className="w-6 h-6 rounded-lg bg-[var(--primary)]/10 flex items-center justify-center text-[var(--primary)] shrink-0">
-            <Sparkles className="w-3 h-3" />
-          </div>
+          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 ring-4 ring-amber-500/15 shrink-0" />
         </div>
-        <div className="mt-2 flex items-baseline gap-1.5">
-          <span className="text-2xl font-black text-[var(--foreground)] font-mono tracking-tight">
+        <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
+          <span className="text-2xl font-black text-rose-600 dark:text-rose-400 font-mono tracking-tight">
             {attentionRoomsCount}
           </span>
-          <span className="text-xs font-medium text-[var(--muted-foreground)]">units</span>
-        </div>
-        <div className="text-[10px] text-[var(--muted-foreground)] mt-1 truncate">
-          {cleaningRoomsCount} Cleaning • {maintenanceRoomsCount} Maintenance
+          <span className="text-[11px] font-medium text-[var(--muted-foreground)] truncate">
+            {cleaningRoomsCount} Cleaning · {maintenanceRoomsCount} Maintenance
+          </span>
         </div>
       </div>
     </div>

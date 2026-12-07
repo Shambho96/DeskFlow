@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Building2,
   ChevronDown,
@@ -22,6 +22,7 @@ import type {
 interface CampusElevationViewProps {
   campusBuildings: CampusBuilding[];
   activeBuildingId: 'ALL' | number;
+  activeFloorId?: string;
   collapsedBuildingIds: Record<number, boolean>;
   toggleBuildingCollapse: (bId: number) => void;
   quickStatusFilter: 'ALL' | LiveRoomStatus;
@@ -46,9 +47,12 @@ interface CampusElevationViewProps {
   onCycleRoomStatus: (rm: BackendRoom) => void;
 }
 
+const ELEVATION_STEP = 5;
+
 export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
   campusBuildings,
   activeBuildingId,
+  activeFloorId = 'ALL',
   collapsedBuildingIds,
   toggleBuildingCollapse,
   quickStatusFilter,
@@ -72,6 +76,16 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
   onDeleteRoom,
   onCycleRoomStatus,
 }) => {
+  const [floorRoomLimits, setFloorRoomLimits] = useState<Record<number, number>>({});
+  const [buildingFloorLimits, setBuildingFloorLimits] = useState<Record<number, number>>({});
+
+  const filterKey = `${activeBuildingId}|${activeFloorId}|${quickStatusFilter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
+    setFloorRoomLimits({});
+    setBuildingFloorLimits({});
+  }
   return (
     <div className="space-y-6">
       {campusBuildings
@@ -85,9 +99,9 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
           const bCleaning = buildingRooms.filter((r: BackendRoom) => r.status === 'CLEANING').length;
           const bMaintenance = buildingRooms.filter((r: BackendRoom) => r.status === 'MAINTENANCE').length;
 
-          const buildingFloorsElevation = [...(cb.floors || [])].sort(
-            (a, b) => b.floorNumber - a.floorNumber
-          );
+          const buildingFloorsElevation = [...(cb.floors || [])]
+            .filter(f => activeFloorId === 'ALL' || String(f.id) === String(activeFloorId))
+            .sort((a, b) => b.floorNumber - a.floorNumber);
 
           return (
             <div
@@ -227,208 +241,340 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
                       <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">Click "Add Floor Level" above to create Floor 1.</p>
                     </div>
                   ) : (
-                    buildingFloorsElevation.map(floor => {
-                      const isFloorDragTarget = dragOverFloorDropTarget === floor.id;
-                      const isRoomDropTarget = dragOverFloorId === floor.id;
-                      const isBeingDragged = draggingFloorId === floor.id;
+                    <>
+                      {buildingFloorsElevation
+                        .slice(0, buildingFloorLimits[cb.building.id] ?? ELEVATION_STEP)
+                        .map(floor => {
+                          const isFloorDragTarget = dragOverFloorDropTarget === floor.id;
+                          const isRoomDropTarget = dragOverFloorId === floor.id;
+                          const isBeingDragged = draggingFloorId === floor.id;
 
-                      const floorRooms = (floor.rooms || []).filter(
-                        (r: BackendRoom) => quickStatusFilter === 'ALL' || r.status === quickStatusFilter
-                      );
+                          const floorRooms = (floor.rooms || []).filter(
+                            (r: BackendRoom) => quickStatusFilter === 'ALL' || r.status === quickStatusFilter
+                          );
+                          const roomLimit = floorRoomLimits[floor.id] ?? ELEVATION_STEP;
+                          const visibleFloorRooms = floorRooms.slice(0, roomLimit);
+                          const remainingFloorRooms = Math.max(0, floorRooms.length - roomLimit);
 
-                      return (
-                        <div
-                          key={floor.id}
-                          onDragOver={e => {
-                            e.preventDefault();
-                            if (draggingFloorId && draggingFloorId !== floor.id) {
-                              setDragOverFloorDropTarget(floor.id);
-                            } else if (draggingRoomId) {
-                              setDragOverFloorId(floor.id);
-                            }
-                          }}
-                          onDragLeave={() => {
-                            if (dragOverFloorDropTarget === floor.id) setDragOverFloorDropTarget(null);
-                            if (dragOverFloorId === floor.id) setDragOverFloorId(null);
-                          }}
-                          onDrop={e => {
-                            e.preventDefault();
-                            if (draggingFloorId) {
-                              onFloorDrop(floor, cb.floors || []);
-                            } else if (draggingRoomId) {
-                              onRoomDropOnFloor(floor.id);
-                            }
-                          }}
-                          className={cn(
-                            'p-4 rounded-2xl border-2 transition-all relative',
-                            isFloorDragTarget
-                              ? 'border-[var(--primary)] bg-[var(--primary)]/10 shadow-lg scale-[1.01]'
-                              : isRoomDropTarget
-                              ? 'border-[var(--primary)] bg-[var(--primary)]/15 shadow-lg'
-                              : 'border-[var(--border)] bg-[var(--card)]/80 hover:border-[var(--border)] shadow-xs',
-                            isBeingDragged && 'opacity-40 border-dashed'
-                          )}
-                        >
-                          {/* Floor Header Bar */}
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--border)]">
-                            <div className="flex items-center gap-2.5">
-                              <div
-                                draggable
-                                onDragStart={e => {
-                                  setDraggingFloorId(floor.id);
-                                  e.dataTransfer.setData('text/plain', `floor:${floor.id}`);
-                                }}
-                                onDragEnd={() => {
-                                  setDraggingFloorId(null);
-                                  setDragOverFloorDropTarget(null);
-                                }}
-                                className="p-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 cursor-grab active:cursor-grabbing transition-colors"
-                                title="Drag floor up/down to re-order elevation levels"
-                              >
-                                <GripVertical className="w-4 h-4" />
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                <span className="px-2 py-0.5 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] font-mono text-xs font-black">
-                                  L{floor.floorNumber}
-                                </span>
-                                <span className="text-sm font-extrabold text-[var(--foreground)]">
-                                  {floor.name}
-                                </span>
-                                <span className="text-xs text-[var(--muted-foreground)] font-mono">
-                                  ({floor.rooms?.length || 0} rooms)
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 self-end sm:self-auto">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => onAddRoomToFloor(floor.id)}
-                                className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--primary)] hover:bg-[var(--primary)]/10 gap-1 cursor-pointer"
-                              >
-                                <Plus className="w-3.5 h-3.5" /> Add Room
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => onEditFloor(floor)}
-                                className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] gap-1 cursor-pointer"
-                              >
-                                <Pencil className="w-3.5 h-3.5" /> Edit
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => onDeleteFloor(floor.id, floor.name)}
-                                className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--destructive)] hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </Button>
-                            </div>
-                          </div>
-
-                          {/* Floor Rooms Grid */}
-                          {floorRooms.length === 0 ? (
-                            <div className="py-6 text-center text-xs text-[var(--muted-foreground)] italic border border-dashed border-[var(--border)] rounded-xl">
-                              No rooms match active filter on this floor level.
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
-                              {floorRooms.map((rm: BackendRoom) => {
-                                let statusBg = 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20 hover:bg-[var(--primary)]/15';
-                                let statusDot = 'bg-[var(--primary)]';
-                                if (rm.status === 'OCCUPIED') {
-                                  statusBg = 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:bg-[var(--muted)]';
-                                  statusDot = 'bg-[var(--foreground)]';
-                                } else if (rm.status === 'CLEANING') {
-                                  statusBg = 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-[var(--muted)]/80';
-                                  statusDot = 'bg-[var(--muted-foreground)]';
-                                } else if (rm.status === 'MAINTENANCE') {
-                                  statusBg = 'bg-[var(--destructive)]/10 text-[var(--destructive)] border-[var(--destructive)]/20 hover:bg-[var(--destructive)]/15';
-                                  statusDot = 'bg-[var(--destructive)]';
+                          return (
+                            <div
+                              key={floor.id}
+                              onDragOver={e => {
+                                e.preventDefault();
+                                if (draggingFloorId && draggingFloorId !== floor.id) {
+                                  setDragOverFloorDropTarget(floor.id);
+                                } else if (draggingRoomId) {
+                                  setDragOverFloorId(floor.id);
                                 }
-
-                                const isThisRoomDragging = draggingRoomId === rm.id;
-
-                                return (
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverFloorDropTarget === floor.id) setDragOverFloorDropTarget(null);
+                                if (dragOverFloorId === floor.id) setDragOverFloorId(null);
+                              }}
+                              onDrop={e => {
+                                e.preventDefault();
+                                if (draggingFloorId) {
+                                  onFloorDrop(floor, cb.floors || []);
+                                } else if (draggingRoomId) {
+                                  onRoomDropOnFloor(floor.id);
+                                }
+                              }}
+                              className={cn(
+                                'p-4 rounded-2xl border-2 transition-all relative',
+                                isFloorDragTarget
+                                  ? 'border-[var(--primary)] bg-[var(--primary)]/10 shadow-lg scale-[1.01]'
+                                  : isRoomDropTarget
+                                  ? 'border-[var(--primary)] bg-[var(--primary)]/15 shadow-lg'
+                                  : 'border-[var(--border)] bg-[var(--card)]/80 hover:border-[var(--border)] shadow-xs',
+                                isBeingDragged && 'opacity-40 border-dashed'
+                              )}
+                            >
+                              {/* Floor Header Bar */}
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--border)]">
+                                <div className="flex items-center gap-2.5">
                                   <div
-                                    key={rm.id}
                                     draggable
                                     onDragStart={e => {
-                                      setDraggingRoomId(rm.id);
-                                      e.dataTransfer.setData('text/plain', `room:${rm.id}`);
+                                      setDraggingFloorId(floor.id);
+                                      e.dataTransfer.setData('text/plain', `floor:${floor.id}`);
                                     }}
-                                    onDragEnd={() => setDraggingRoomId(null)}
-                                    onClick={() => onSelectDrawerRoom(rm)}
-                                    className={cn(
-                                      'group p-3 rounded-2xl border-2 bg-[var(--card)] hover:border-[var(--primary)]/60 transition-all cursor-pointer flex flex-col justify-between shadow-xs min-h-[96px]',
-                                      isThisRoomDragging && 'opacity-40 scale-95 border-dashed border-[var(--primary)]'
-                                    )}
+                                    onDragEnd={() => {
+                                      setDraggingFloorId(null);
+                                      setDragOverFloorDropTarget(null);
+                                    }}
+                                    className="p-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/10 cursor-grab active:cursor-grabbing transition-colors"
+                                    title="Drag floor up/down to re-order elevation levels"
                                   >
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-mono text-sm font-black text-[var(--foreground)]">
-                                        #{rm.roomNumber}
-                                      </span>
-                                      <div className="flex items-center">
-                                        <span className="font-mono font-bold text-[10px] text-[var(--primary)] group-hover:hidden transition-all">
-                                          {formatCurrency(rm.basePrice).replace('.00', '')}
-                                        </span>
-                                        <div className="hidden group-hover:flex items-center gap-0.5">
+                                    <GripVertical className="w-4 h-4" />
+                                  </div>
+
+                                  <div className="flex items-center gap-2">
+                                    <span className="px-2 py-0.5 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] font-mono text-xs font-black">
+                                      L{floor.floorNumber}
+                                    </span>
+                                    <span className="text-sm font-extrabold text-[var(--foreground)]">
+                                      {floor.name}
+                                    </span>
+                                    <span className="text-xs text-[var(--muted-foreground)] font-mono">
+                                      ({floor.rooms?.length || 0} rooms)
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => onAddRoomToFloor(floor.id)}
+                                    className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--primary)] hover:bg-[var(--primary)]/10 gap-1 cursor-pointer"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" /> Add Room
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => onEditFloor(floor)}
+                                    className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] gap-1 cursor-pointer"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" /> Edit
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => onDeleteFloor(floor.id, floor.name)}
+                                    className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--destructive)] hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </Button>
+                                </div>
+                              </div>
+
+                              {/* Floor Rooms Grid */}
+                              {floorRooms.length === 0 ? (
+                                <div className="py-6 text-center text-xs text-[var(--muted-foreground)] italic border border-dashed border-[var(--border)] rounded-xl">
+                                  No rooms match active filter on this floor level.
+                                </div>
+                              ) : (
+                                <div className="space-y-3">
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                                    {visibleFloorRooms.map((rm: BackendRoom) => {
+                                      let statusBg = 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20 hover:bg-[var(--primary)]/15';
+                                      let statusDot = 'bg-[var(--primary)]';
+                                      if (rm.status === 'OCCUPIED') {
+                                        statusBg = 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:bg-[var(--muted)]';
+                                        statusDot = 'bg-[var(--foreground)]';
+                                      } else if (rm.status === 'CLEANING') {
+                                        statusBg = 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-[var(--muted)]/80';
+                                        statusDot = 'bg-[var(--muted-foreground)]';
+                                      } else if (rm.status === 'MAINTENANCE') {
+                                        statusBg = 'bg-[var(--destructive)]/10 text-[var(--destructive)] border-[var(--destructive)]/20 hover:bg-[var(--destructive)]/15';
+                                        statusDot = 'bg-[var(--destructive)]';
+                                      }
+
+                                      const isThisRoomDragging = draggingRoomId === rm.id;
+
+                                      return (
+                                        <div
+                                          key={rm.id}
+                                          draggable
+                                          onDragStart={e => {
+                                            setDraggingRoomId(rm.id);
+                                            e.dataTransfer.setData('text/plain', `room:${rm.id}`);
+                                          }}
+                                          onDragEnd={() => setDraggingRoomId(null)}
+                                          onClick={() => onSelectDrawerRoom(rm)}
+                                          className={cn(
+                                            'group p-3 rounded-2xl border-2 bg-[var(--card)] hover:border-[var(--primary)]/60 transition-all cursor-pointer flex flex-col justify-between shadow-xs min-h-[96px]',
+                                            isThisRoomDragging && 'opacity-40 scale-95 border-dashed border-[var(--primary)]'
+                                          )}
+                                        >
+                                          <div className="flex items-center justify-between">
+                                            <span className="font-mono text-sm font-black text-[var(--foreground)]">
+                                              #{rm.roomNumber}
+                                            </span>
+                                            <div className="flex items-center">
+                                              <span className="font-mono font-bold text-[10px] text-[var(--primary)] group-hover:hidden transition-all">
+                                                {formatCurrency(rm.basePrice).replace('.00', '')}
+                                              </span>
+                                              <div className="hidden group-hover:flex items-center gap-0.5">
+                                                <button
+                                                  type="button"
+                                                  onClick={e => {
+                                                    e.stopPropagation();
+                                                    onEditRoom(rm);
+                                                  }}
+                                                  className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer"
+                                                  title="Edit Room"
+                                                >
+                                                  <Pencil className="w-3 h-3" />
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={e => {
+                                                    e.stopPropagation();
+                                                    onDeleteRoom(rm.id, rm.roomNumber);
+                                                  }}
+                                                  className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--destructive)] cursor-pointer"
+                                                  title="Delete Room"
+                                                >
+                                                  <Trash2 className="w-3 h-3" />
+                                                </button>
+                                              </div>
+                                            </div>
+                                          </div>
+
+                                          <div className="my-1 truncate text-[10px] font-medium text-[var(--muted-foreground)]">
+                                            {rm.customName || rm.categoryName}
+                                          </div>
+
                                           <button
                                             type="button"
                                             onClick={e => {
                                               e.stopPropagation();
-                                              onEditRoom(rm);
+                                              onCycleRoomStatus(rm);
                                             }}
-                                            className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer"
-                                            title="Edit Room"
+                                            className={cn(
+                                              'w-full py-1 px-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 border transition-all cursor-pointer shadow-2xs',
+                                              statusBg
+                                            )}
+                                            title="Click to cycle status"
                                           >
-                                            <Pencil className="w-3 h-3" />
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={e => {
-                                              e.stopPropagation();
-                                              onDeleteRoom(rm.id, rm.roomNumber);
-                                            }}
-                                            className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--destructive)] cursor-pointer"
-                                            title="Delete Room"
-                                          >
-                                            <Trash2 className="w-3 h-3" />
+                                            <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', statusDot)} />
+                                            <span className="truncate">{rm.status}</span>
                                           </button>
                                         </div>
+                                      );
+                                    })}
+                                  </div>
+
+                                  {floorRooms.length > ELEVATION_STEP && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]/60">
+                                      <span className="text-[11px] text-[var(--muted-foreground)] font-medium">
+                                        Showing <strong className="text-[var(--foreground)]">{visibleFloorRooms.length}</strong> of{' '}
+                                        <strong className="text-[var(--foreground)]">{floorRooms.length}</strong> rooms
+                                      </span>
+                                      <div className="flex items-center gap-1.5">
+                                        {remainingFloorRooms > 0 ? (
+                                          <>
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="outline"
+                                              onClick={() =>
+                                                setFloorRoomLimits(prev => ({
+                                                  ...prev,
+                                                  [floor.id]: (prev[floor.id] ?? ELEVATION_STEP) + ELEVATION_STEP,
+                                                }))
+                                              }
+                                              className="h-7 px-2.5 text-[11px] font-bold rounded-xl gap-1 cursor-pointer"
+                                            >
+                                              <ChevronDown className="w-3 h-3" />
+                                              Load More (+{Math.min(ELEVATION_STEP, remainingFloorRooms)})
+                                            </Button>
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="ghost"
+                                              onClick={() =>
+                                                setFloorRoomLimits(prev => ({
+                                                  ...prev,
+                                                  [floor.id]: floorRooms.length,
+                                                }))
+                                              }
+                                              className="h-7 px-2 text-[11px] font-semibold rounded-xl cursor-pointer"
+                                            >
+                                              Show All ({floorRooms.length})
+                                            </Button>
+                                          </>
+                                        ) : (
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="ghost"
+                                            onClick={() =>
+                                              setFloorRoomLimits(prev => ({
+                                                ...prev,
+                                                [floor.id]: ELEVATION_STEP,
+                                              }))
+                                            }
+                                            className="h-7 px-2 text-[11px] font-semibold rounded-xl cursor-pointer"
+                                          >
+                                            Show First {ELEVATION_STEP}
+                                          </Button>
+                                        )}
                                       </div>
                                     </div>
-
-                                    <div className="my-1 truncate text-[10px] font-medium text-[var(--muted-foreground)]">
-                                      {rm.customName || rm.categoryName}
-                                    </div>
-
-                                    <button
-                                      type="button"
-                                      onClick={e => {
-                                        e.stopPropagation();
-                                        onCycleRoomStatus(rm);
-                                      }}
-                                      className={cn(
-                                        'w-full py-1 px-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 border transition-all cursor-pointer shadow-2xs',
-                                        statusBg
-                                      )}
-                                      title="Click to cycle status"
-                                    >
-                                      <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', statusDot)} />
-                                      <span className="truncate">{rm.status}</span>
-                                    </button>
-                                  </div>
-                                );
-                              })}
+                                  )}
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      );
-                    })
+                          );
+                        })}
+
+                      {buildingFloorsElevation.length > ELEVATION_STEP && (() => {
+                        const floorLimit = buildingFloorLimits[cb.building.id] ?? ELEVATION_STEP;
+                        const shownFloors = Math.min(floorLimit, buildingFloorsElevation.length);
+                        const remFloors = Math.max(0, buildingFloorsElevation.length - floorLimit);
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl border border-[var(--border)] bg-[var(--muted)]/30">
+                            <span className="text-xs text-[var(--muted-foreground)] font-medium">
+                              Showing <strong className="text-[var(--foreground)]">{shownFloors}</strong> of{' '}
+                              <strong className="text-[var(--foreground)]">{buildingFloorsElevation.length}</strong> floors
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {remFloors > 0 ? (
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                      setBuildingFloorLimits(prev => ({
+                                        ...prev,
+                                        [cb.building.id]: (prev[cb.building.id] ?? ELEVATION_STEP) + ELEVATION_STEP,
+                                      }))
+                                    }
+                                    className="h-8 px-3 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+                                  >
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                    Load More Floors (+{Math.min(ELEVATION_STEP, remFloors)})
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() =>
+                                      setBuildingFloorLimits(prev => ({
+                                        ...prev,
+                                        [cb.building.id]: buildingFloorsElevation.length,
+                                      }))
+                                    }
+                                    className="h-8 px-2.5 text-xs font-semibold rounded-xl cursor-pointer"
+                                  >
+                                    Show All ({buildingFloorsElevation.length})
+                                  </Button>
+                                </>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    setBuildingFloorLimits(prev => ({
+                                      ...prev,
+                                      [cb.building.id]: ELEVATION_STEP,
+                                    }))
+                                  }
+                                  className="h-8 px-2.5 text-xs font-semibold rounded-xl cursor-pointer"
+                                >
+                                  Show First {ELEVATION_STEP}
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </>
                   )}
                 </div>
               )}

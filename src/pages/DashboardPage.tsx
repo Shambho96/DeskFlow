@@ -4,11 +4,9 @@ import {
   Building,
   CalendarCheck,
   CalendarX,
-  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
-  Copy,
   DollarSign,
   ExternalLink,
   Globe,
@@ -53,7 +51,6 @@ export const DashboardPage: React.FC = () => {
   const [chartType, setChartType] = useState<'combo' | 'bar' | 'area'>('combo');
   const [isTaggedDialogOpen, setIsTaggedDialogOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
 
   // Initialize selected date to today (YYYY-MM-DD local)
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -720,59 +717,21 @@ export const DashboardPage: React.FC = () => {
           </DialogHeader>
 
           <div className="space-y-4 pt-2">
-            <div>
-              <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1.5">
-                Public Booking Link URL
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={`${window.location.origin}/book/${analytics?.outletId || Number(user?.active_outlet_id) || 1}`}
-                  className="flex-1 h-10 px-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-mono font-semibold text-[var(--foreground)] outline-none"
-                />
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    navigator.clipboard.writeText(`${window.location.origin}/book/${analytics?.outletId || Number(user?.active_outlet_id) || 1}`);
-                    setLinkCopied(true);
-                    setTimeout(() => setLinkCopied(false), 2000);
-                  }}
-                  className="h-10 px-3 bg-[var(--primary)] text-white font-bold text-xs gap-1.5 shrink-0 rounded-xl cursor-pointer"
-                >
-                  {linkCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{linkCopied ? 'Copied' : 'Copy'}</span>
-                </Button>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
-              <div className="flex items-center gap-2 text-[var(--foreground)] font-semibold">
-                <Sparkles className="w-4 h-4 text-[var(--primary)] shrink-0" />
-                <span>Instant Auto-Registration</span>
-              </div>
-              <p className="text-[11px] text-[var(--muted-foreground)] leading-relaxed">
-                Guests provide check-in dates, contact info, and room category preferences. Bookings auto-assign available rooms and instantly sync with your Front Desk engine.
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 space-y-1.5 text-xs text-amber-800 dark:text-amber-300">
+              <div className="font-bold">Public Self-Booking Temporarily Disabled</div>
+              <p className="text-[11px] leading-relaxed opacity-90">
+                Direct guest self-booking is currently disabled so guests are never shown mock inventory or unpersisted confirmations. Please create direct bookings through the Front Desk Operations screen until the public booking API is enabled.
               </p>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center justify-end pt-2">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setIsShareModalOpen(false)}
-                className="text-xs font-semibold rounded-xl"
+                className="text-xs font-semibold rounded-xl cursor-pointer"
               >
                 Close
-              </Button>
-
-              <Button
-                size="sm"
-                onClick={() => window.open(`/book/${analytics?.outletId || Number(user?.active_outlet_id) || 1}`, '_blank', 'noopener,noreferrer')}
-                className="text-xs font-semibold bg-[var(--primary)] text-white gap-1.5 rounded-xl cursor-pointer"
-              >
-                <span>Open Public Page</span>
-                <ExternalLink className="w-3.5 h-3.5" />
               </Button>
             </div>
           </div>

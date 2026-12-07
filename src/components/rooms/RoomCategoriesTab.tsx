@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { formatCurrency } from '../../lib/utils';
@@ -12,12 +12,17 @@ interface RoomCategoriesTabProps {
   onDeleteCategory: (catId: number, catName: string) => void;
 }
 
+const CATEGORIES_STEP = 5;
+
 export const RoomCategoriesTab: React.FC<RoomCategoriesTabProps> = ({
   categories,
   onAddCategory,
   onEditCategory,
   onDeleteCategory,
 }) => {
+  const [visibleCount, setVisibleCount] = useState(CATEGORIES_STEP);
+  const visibleCategories = categories.slice(0, visibleCount);
+  const remainingCount = Math.max(0, categories.length - visibleCount);
   return (
     <div className="pt-3 space-y-4">
       <div className="flex items-center justify-between">
@@ -37,7 +42,7 @@ export const RoomCategoriesTab: React.FC<RoomCategoriesTabProps> = ({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {categories.map(cat => (
+        {visibleCategories.map(cat => (
           <Card key={cat.id} className="rounded-2xl border-[var(--border)] overflow-hidden shadow-xs flex flex-col justify-between">
             <div>
               <CardHeader className="p-4 border-b border-[var(--border)] flex flex-row items-center justify-between">
@@ -110,6 +115,50 @@ export const RoomCategoriesTab: React.FC<RoomCategoriesTabProps> = ({
           </Card>
         ))}
       </div>
+
+      {categories.length > CATEGORIES_STEP && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xs">
+          <span className="text-xs text-[var(--muted-foreground)] font-medium">
+            Showing <strong className="text-[var(--foreground)]">{visibleCategories.length}</strong> of{' '}
+            <strong className="text-[var(--foreground)]">{categories.length}</strong> categories
+          </span>
+          <div className="flex items-center gap-2">
+            {remainingCount > 0 ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setVisibleCount(prev => prev + CATEGORIES_STEP)}
+                  className="h-8 px-3 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+                >
+                  <ChevronDown className="w-3.5 h-3.5" />
+                  Load More (+{Math.min(CATEGORIES_STEP, remainingCount)})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setVisibleCount(categories.length)}
+                  className="h-8 px-2.5 text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Show All ({categories.length})
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setVisibleCount(CATEGORIES_STEP)}
+                className="h-8 px-2.5 text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Show First {CATEGORIES_STEP}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

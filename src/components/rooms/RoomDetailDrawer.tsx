@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import {
   X,
   Pencil,
@@ -30,16 +30,6 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({
   onDelete,
   onUpdateStatus,
 }) => {
-  // ESC key listener to close drawer
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen || !room) return null;
 
   const statusConfig: Record<
@@ -76,9 +66,8 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Dimmed backdrop with soft blur */}
+      {/* Dimmed backdrop with soft blur (does not close on outside click) */}
       <div
-        onClick={onClose}
         className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
       />
 
@@ -110,8 +99,8 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl border border-[var(--border)] hover:bg-[var(--muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
-            title="Close Drawer (Esc)"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] shadow-2xs hover:bg-[var(--muted)] hover:border-[var(--foreground)]/30 transition-colors cursor-pointer shrink-0"
+            title="Close Drawer"
           >
             <X className="w-4 h-4" />
           </button>
