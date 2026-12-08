@@ -30,6 +30,7 @@ interface Step3BillingSettleProps {
   stateRegion: string;
   nightlyRate: number;
   subtotal: number;
+  gstRatePct?: number;
   gstTax: number;
   grandTotal: number;
   specialRequests: string[];
@@ -54,6 +55,7 @@ export const Step3BillingSettle: React.FC<Step3BillingSettleProps> = ({
   stateRegion,
   nightlyRate,
   subtotal,
+  gstRatePct,
   gstTax,
   grandTotal,
   specialRequests,
@@ -103,7 +105,7 @@ export const Step3BillingSettle: React.FC<Step3BillingSettleProps> = ({
         </div>
         <div className="flex justify-between">
           <span className="text-[var(--muted-foreground)]">
-            GST ({nightlyRate >= 7500 ? '18%' : '12%'}):
+            GST ({gstRatePct ?? (nightlyRate > 7500 ? 18 : 5)}%):
           </span>
           <span>{formatCurrency(gstTax)}</span>
         </div>

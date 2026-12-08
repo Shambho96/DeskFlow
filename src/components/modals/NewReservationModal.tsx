@@ -6,6 +6,10 @@ import {
   ChevronRight,
   Key,
   AlertCircle,
+  Check,
+  User,
+  Calendar,
+  BedDouble,
 } from 'lucide-react';
 import { useRooms } from '../../hooks/useRooms';
 import {
@@ -14,6 +18,7 @@ import {
   useAvailableRooms,
 } from '../../hooks/useOperations';
 import { useHotelPreferences } from '../../hooks/useHotelPreferences';
+import { useTaxRules } from '../../hooks/useTaxRules';
 import { useModal } from '../../context/ModalContext';
 import { getPhoneInputParts, normalizePhoneNumber } from '../../lib/phone';
 import {
@@ -23,7 +28,7 @@ import {
   validateAdvanceDeposit,
   validateGuestPhoneError,
 } from '../../lib/bookingValidation';
-import { cn } from '../../lib/utils';
+import { cn, formatCurrency } from '../../lib/utils';
 import { Button } from '../ui/Button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import type { BookingSource, PaymentMethod } from '../../types/operations';
@@ -121,6 +126,7 @@ export const NewReservationModal: React.FC = () => {
     false
   );
   const { activeSpecialRequests, activeGuestTags } = useHotelPreferences();
+  const { taxRules } = useTaxRules(isNewReservationOpen);
   const [customTagInput, setCustomTagInput] = useState('');
 
   // Keep selectedCategoryId valid once categories finish loading (render-time sync, zero cascading effect)
@@ -275,7 +281,12 @@ export const NewReservationModal: React.FC = () => {
     ? editingReservation.ratePerNight
     : (matchedAvailRoom?.effectivePrice ?? selectedCategory?.basePrice ?? 2500);
 
-  const { nights, subtotal, gstTax, grandTotal } = calculateStayFinancials(checkIn, checkOut, nightlyRate);
+  const { nights, subtotal, gstRate, gstTax, grandTotal } = calculateStayFinancials(
+    checkIn,
+    checkOut,
+    nightlyRate,
+    taxRules
+  );
 
   const priceChangeSummary: PriceChangeConfirmationSummary | null =
     editingReservation && categoryChangedInEdit && selectedCategory
@@ -652,65 +663,89 @@ export const NewReservationModal: React.FC = () => {
       }}
     >
       <DialogContent
-        className="max-w-2xl bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] p-0 overflow-hidden shadow-2xl"
+        className="w-[96vw] sm:max-w-5xl xl:max-w-6xl bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] p-0 overflow-hidden shadow-2xl rounded-2xl gap-0"
         onPointerDownOutside={e => e.preventDefault()}
         onInteractOutside={e => e.preventDefault()}
         onEscapeKeyDown={e => e.preventDefault()}
       >
         {/* Stepper Header */}
-        <div className="p-5 bg-[var(--muted)]/60 border-b border-[var(--border)]">
+        <div className="px-6 py-4 bg-[var(--muted)]/40 border-b border-[var(--border)]">
           <DialogHeader className="pr-12">
-            <DialogTitle className="flex items-center justify-between gap-3 text-lg font-bold">
-              <span className="flex items-center gap-2 min-w-0 truncate">
-                <Building2 className="w-5 h-5 text-[var(--primary)] shrink-0" />
+            <DialogTitle className="flex items-center justify-between gap-3 text-base sm:text-lg font-bold tracking-tight">
+              <span className="flex items-center gap-2.5 min-w-0 truncate">
+                <span className="w-8 h-8 rounded-xl bg-[var(--primary)]/12 border border-[var(--primary)]/25 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4 text-[var(--primary)]" />
+                </span>
                 <span className="truncate">
                   {editingReservation
                     ? `Edit Reservation · ${editingReservation.reservationCode}`
                     : 'Create Direct Booking'}
                 </span>
               </span>
-              <span className="px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[11px] font-mono font-semibold text-[var(--muted-foreground)] shrink-0">
+              <span className="px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--background)] text-[11px] font-mono font-semibold text-[var(--muted-foreground)] shrink-0 tabular-nums">
                 Step {step} of 3
               </span>
             </DialogTitle>
           </DialogHeader>
 
-          <div className="grid grid-cols-3 gap-2 mt-4">
+          <div className="grid grid-cols-3 gap-2.5 mt-3.5">
             {[
-              { num: 1, label: 'Guest Profile' },
-              { num: 2, label: 'Stay & Room' },
-              { num: 3, label: 'Billing & Settle' },
-            ].map(s => (
-              <div
-                key={s.num}
-                className={cn(
-                  'flex items-center gap-2 p-2 rounded-xl text-xs font-semibold border transition-all',
-                  step === s.num
-                    ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-xs'
-                    : step > s.num
-                      ? 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/30'
-                      : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
-                )}
-              >
-                <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center text-[10px] font-bold">
-                  {s.num}
-                </span>
-                <span>{s.label}</span>
-              </div>
-            ))}
+              { num: 1 as const, label: 'Guest Profile' },
+              { num: 2 as const, label: 'Stay & Room' },
+              { num: 3 as const, label: 'Billing & Settle' },
+            ].map(s => {
+              const isCurrent = step === s.num;
+              const isCompleted = step > s.num;
+              return (
+                <button
+                  key={s.num}
+                  type="button"
+                  disabled={!isCompleted}
+                  onClick={() => {
+                    if (isCompleted) {
+                      setErrorMessage(null);
+                      setStep(s.num);
+                    }
+                  }}
+                  className={cn(
+                    'flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all text-left',
+                    isCurrent
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
+                      : isCompleted
+                        ? 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/30 hover:bg-[var(--primary)]/15 cursor-pointer'
+                        : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] cursor-default'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 tabular-nums',
+                      isCurrent
+                        ? 'bg-white/20 text-white'
+                        : isCompleted
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'bg-[var(--muted)] text-[var(--muted-foreground)]'
+                    )}
+                  >
+                    {isCompleted ? <Check className="w-3 h-3" /> : s.num}
+                  </span>
+                  <span className="truncate">{s.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* Error notification banner */}
         {errorMessage && (
-          <div className="m-4 mb-0 p-3 rounded-xl bg-[var(--destructive)]/15 border border-[var(--destructive)]/30 text-[var(--destructive)] text-xs font-semibold flex items-center gap-2">
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-[var(--destructive)]/15 border border-[var(--destructive)]/30 text-[var(--destructive)] text-xs font-semibold flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        {/* Step Body */}
-        <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+        {/* Two-Column Body: Active Step Form + Live Booking Summary Rail */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] max-h-[70vh] overflow-hidden">
+          <div className="p-6 space-y-5 overflow-y-auto overscroll-contain">
           {step === 1 && (
             <Step1GuestProfile
               phone={phone}
@@ -810,6 +845,7 @@ export const NewReservationModal: React.FC = () => {
               stateRegion={stateRegion}
               nightlyRate={nightlyRate}
               subtotal={subtotal}
+              gstRatePct={Math.round(gstRate * 100)}
               gstTax={gstTax}
               grandTotal={grandTotal}
               specialRequests={specialRequests}
@@ -822,10 +858,101 @@ export const NewReservationModal: React.FC = () => {
               setConfirmPriceChange={setConfirmPriceChange}
             />
           )}
+          </div>
+
+          {/* Live Booking Summary Rail */}
+          <aside className="hidden lg:flex flex-col justify-between p-5 bg-[var(--muted)]/25 border-l border-[var(--border)] overflow-y-auto overscroll-contain text-left">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                  Booking Summary
+                </span>
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                  {bookingSource}
+                </span>
+              </div>
+
+              {/* Guest block */}
+              <div className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                  <User className="w-3 h-3 text-[var(--primary)] shrink-0" />
+                  <span>Guest</span>
+                </div>
+                <div className="text-xs font-bold text-[var(--foreground)] truncate">
+                  {[firstName, lastName].filter(Boolean).join(' ') || 'Guest name pending'}
+                </div>
+                <div className="text-[11px] font-mono text-[var(--muted-foreground)] truncate">
+                  {phone || 'Phone pending'}
+                </div>
+              </div>
+
+              {/* Stay & Room block */}
+              <div className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                    <Calendar className="w-3 h-3 text-[var(--primary)] shrink-0" />
+                    <span>Stay</span>
+                  </div>
+                  <div className="text-xs font-semibold text-[var(--foreground)] tabular-nums">
+                    {checkIn} → {checkOut}
+                  </div>
+                  <div className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
+                    {nights} Night{nights > 1 ? 's' : ''} · {adults} Adult{adults > 1 ? 's' : ''}
+                    {children > 0 ? `, ${children} Child${children > 1 ? 'ren' : ''}` : ''}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-[var(--border)]/60 space-y-0.5">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">
+                    <BedDouble className="w-3 h-3 text-[var(--primary)] shrink-0" />
+                    <span>Room</span>
+                  </div>
+                  <div className="text-xs font-semibold text-[var(--foreground)] truncate">
+                    {selectedCategory?.name || 'Category'}
+                  </div>
+                  <div className="text-[11px] font-medium text-[var(--primary)]">
+                    {selectedRoomNumber
+                      ? `Room ${selectedRoomNumber}`
+                      : assignAtCheckIn
+                        ? 'Assign at Check-in'
+                        : 'Select room on Step 2'}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Live Pricing */}
+            <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-1.5 text-xs tabular-nums">
+              <div className="flex items-center justify-between text-[var(--muted-foreground)]">
+                <span>
+                  {nights}N × {formatCurrency(nightlyRate)}
+                </span>
+                <span className="font-medium text-[var(--foreground)]">{formatCurrency(subtotal)}</span>
+              </div>
+              <div className="flex items-center justify-between text-[var(--muted-foreground)]">
+                <span>GST ({Math.round(gstRate * 100)}%)</span>
+                <span className="font-medium text-[var(--foreground)]">{formatCurrency(gstTax)}</span>
+              </div>
+              <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between">
+                <span className="font-bold text-[var(--foreground)]">Estimated Total</span>
+                <span className="text-base font-black text-[var(--foreground)]">
+                  {formatCurrency(grandTotal)}
+                </span>
+              </div>
+              {(paidDeposit > 0 || (editingReservation?.paidAmount ?? 0) > 0) && (
+                <div className="flex items-center justify-between text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <span>Paid / Deposit</span>
+                  <span>
+                    {formatCurrency((editingReservation?.paidAmount ?? 0) + paidDeposit)}
+                  </span>
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
 
         {/* Stepper Footer Buttons */}
-        <div className="p-4 bg-[var(--muted)]/60 border-t border-[var(--border)] flex items-center justify-between">
+        <div className="px-6 py-3.5 bg-[var(--muted)]/40 border-t border-[var(--border)] flex items-center justify-between gap-3">
           {step > 1 ? (
             <Button
               variant="outline"

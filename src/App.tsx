@@ -15,6 +15,9 @@ const DashboardPage = lazy(() =>
 const PublicBookingPage = lazy(() =>
   import('./pages/PublicBookingPage').then(m => ({ default: m.PublicBookingPage }))
 );
+const GuestRegistrationPage = lazy(() =>
+  import('./pages/GuestRegistrationPage').then(m => ({ default: m.GuestRegistrationPage }))
+);
 const OperationsPage = lazy(() =>
   import('./pages/OperationsPage').then(m => ({ default: m.OperationsPage }))
 );
@@ -61,6 +64,7 @@ export const App: React.FC = () => {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/book" element={<PublicBookingPage />} />
               <Route path="/book/:hotelId" element={<PublicBookingPage />} />
+              <Route path="/guest-checkin/:token" element={<GuestRegistrationPage />} />
 
               {/* Guest Self-Ordering via In-Room QR or WhatsApp Link */}
               <Route path="/order" element={<GuestSelfOrderPage />} />

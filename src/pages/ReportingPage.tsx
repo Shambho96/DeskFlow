@@ -20,6 +20,7 @@ import {
   AlertCircle,
   Sparkles,
   Clock,
+  Target,
 } from 'lucide-react';
 import { useUser } from '../hooks/useUser';
 import { useOutlets, outletLabel } from '../hooks/useOutlets';
@@ -45,6 +46,11 @@ const ReportAutomationTab = lazy(() =>
     default: m.ReportAutomationTab,
   }))
 );
+const BudgetsTab = lazy(() =>
+  import('../components/reporting/BudgetsTab').then(m => ({
+    default: m.BudgetsTab,
+  }))
+);
 
 export const ReportingPage: React.FC = () => {
   const { user } = useUser();
@@ -54,8 +60,8 @@ export const ReportingPage: React.FC = () => {
   // Fetch Dashboards and their cards (Scoped by activeOutlet.id and user)
   const { dashboards, isLoading, refreshDashboards } = useCustomDashboards(activeOutlet?.id);
 
-  // Active Page Section Tab ('reports' = Custom Dashboards, 'automation' = Scheduled Reports)
-  const [activeTab, setActiveTab] = useState<'reports' | 'automation'>('reports');
+  // Active Page Section Tab ('reports' = Custom Dashboards, 'automation' = Scheduled Reports, 'budgets' = Budgets & Forecasting)
+  const [activeTab, setActiveTab] = useState<'reports' | 'automation' | 'budgets'>('reports');
 
   // Active Dashboard Selection
   const [selectedDashboardId, setSelectedDashboardId] = useState<number | null>(null);
@@ -203,14 +209,20 @@ export const ReportingPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
-              {activeTab === 'automation' ? 'Report Automation' : 'Custom Reports'}
+              {activeTab === 'automation'
+                ? 'Report Automation'
+                : activeTab === 'budgets'
+                  ? 'Budgets & Forecasting'
+                  : 'Custom Reports'}
             </h1>
             <Sparkles className="w-4 h-4 text-amber-400" />
           </div>
           <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
             {activeTab === 'automation'
               ? 'Schedule recurring Excel & CSV reports delivered via Email & WhatsApp'
-              : 'Build custom multi-metric charts, reorder drag-and-drop boards & export data'}{' '}
+              : activeTab === 'budgets'
+                ? 'Plan monthly occupancy, revenue, market segment & covers targets vs live actuals'
+                : 'Build custom multi-metric charts, reorder drag-and-drop boards & export data'}{' '}
             • Property: {activeOutlet ? outletLabel(activeOutlet) : 'Active Property'}
           </p>
         </div>
@@ -242,6 +254,18 @@ export const ReportingPage: React.FC = () => {
               <Clock className="w-3.5 h-3.5" />
               <span>Report Automation</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('budgets')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'budgets'
+                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-2xs'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <Target className="w-3.5 h-3.5" />
+              <span>Budgets</span>
+            </button>
           </div>
 
           {activeTab === 'reports' && (
@@ -265,6 +289,14 @@ export const ReportingPage: React.FC = () => {
           }
         >
           <ReportAutomationTab outletId={activeOutlet?.id} />
+        </Suspense>
+      ) : activeTab === 'budgets' ? (
+        <Suspense
+          fallback={
+            <div className="h-64 rounded-2xl bg-[var(--card)] border border-[var(--border)] animate-pulse" />
+          }
+        >
+          <BudgetsTab />
         </Suspense>
       ) : (
         <>

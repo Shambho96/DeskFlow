@@ -19,7 +19,8 @@ import {
   Sparkles,
   TrendingUp,
   UserCheck,
-  Wrench
+  Wrench,
+  Zap
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Button } from '../components/ui/Button';
@@ -27,6 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { DatePicker } from '../components/ui/DatePicker';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/Dialog';
 import { PhoneNumberDisplay } from '../components/ui/PhoneNumberDisplay';
+import { InstantBookingModal } from '../components/modals/InstantBookingModal';
 import { useModal } from '../context/ModalContext';
 import { useUser } from '../hooks/useUser';
 import { useOutlets, outletLabel } from '../hooks/useOutlets';
@@ -52,6 +54,7 @@ export const DashboardPage: React.FC = () => {
   const [chartType, setChartType] = useState<'combo' | 'bar' | 'area'>('combo');
   const [isTaggedDialogOpen, setIsTaggedDialogOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isInstantBookingOpen, setIsInstantBookingOpen] = useState(false);
 
   // Initialize selected date to today (YYYY-MM-DD local)
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -209,6 +212,15 @@ export const DashboardPage: React.FC = () => {
           >
             <Share2 className="w-4 h-4 text-[var(--primary)]" />
             <span>Share Booking Link</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setIsInstantBookingOpen(true)}
+            className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 font-bold gap-1.5 cursor-pointer shadow-xs"
+          >
+            <Zap className="w-4 h-4" />
+            <span>Instant Booking</span>
           </Button>
           <Button
             size="sm"
@@ -823,6 +835,15 @@ export const DashboardPage: React.FC = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <InstantBookingModal
+        isOpen={isInstantBookingOpen}
+        onClose={() => setIsInstantBookingOpen(false)}
+        defaultDate={selectedDate}
+        onSuccess={() => {
+          refreshAnalytics();
+        }}
+      />
     </div>
   );
 };

@@ -102,7 +102,10 @@ export const useOperations = (
   tapeStartDate?: string,
   tapeDaysCount?: number,
   activeTab: OperationsActiveTab = 'all',
-  housekeepingStatusFilter: string = 'ALL'
+  housekeepingStatusFilter: string = 'ALL',
+  boardStatusFilter?: string,
+  boardSearch?: string,
+  boardLimit?: number
 ) => {
   const { user } = useUser();
 
@@ -126,7 +129,19 @@ export const useOperations = (
   const fetchTape = shouldFetch && (activeTab === 'all' || activeTab === 'tapechart');
   const fetchHousekeeping = shouldFetch && (activeTab === 'all' || activeTab === 'housekeeping');
 
-  const boardKey = fetchBoard ? ['operationsBoard', outletId, dateStr, parsedBuildingId, parsedFloorId] : null;
+  const cleanBoardSearch = boardSearch?.trim() || undefined;
+  const boardKey = fetchBoard
+    ? [
+        'operationsBoard',
+        outletId,
+        dateStr,
+        parsedBuildingId,
+        parsedFloorId,
+        boardStatusFilter || 'ALL',
+        cleanBoardSearch || '',
+        boardLimit ?? 'ALL',
+      ]
+    : null;
   const {
     data: boardData,
     error: boardError,
@@ -138,8 +153,12 @@ export const useOperations = (
         dateStr,
         buildingId: parsedBuildingId,
         floorId: parsedFloorId,
+        statusFilter: boardStatusFilter && boardStatusFilter !== 'ALL' ? boardStatusFilter : undefined,
+        search: cleanBoardSearch,
+        limit: boardLimit,
+        offset: 0,
       }),
-    { revalidateOnFocus: false, dedupingInterval: 10000 }
+    { revalidateOnFocus: false, dedupingInterval: 10000, keepPreviousData: true }
   );
 
   const kanbanKey = fetchKanban ? ['operationsKanban', outletId, dateStr] : null;
@@ -581,6 +600,20 @@ export const useOperationsReservationsPage = ({
 
   const payload = data?.operationsReservationsPage;
 
+  const fetchAllMatchingReservations = useCallback(async (): Promise<ReservationRecord[]> => {
+    const res = await graphqlRequest<{
+      operationsReservationsPage: ReservationsPagePayload;
+    }>(GET_OPERATIONS_RESERVATIONS_PAGE, {
+      dateStr: dateStr || null,
+      statusFilter,
+      bookingSource,
+      search: cleanSearch || null,
+      page: 1,
+      pageSize: Math.max(payload?.totalCount ?? 0, 1000),
+    });
+    return res.operationsReservationsPage?.items ?? [];
+  }, [dateStr, statusFilter, bookingSource, cleanSearch, payload?.totalCount]);
+
   return {
     reservations: payload?.items ?? [],
     totalCount: payload?.totalCount ?? 0,
@@ -597,5 +630,6 @@ export const useOperationsReservationsPage = ({
     error,
     isLoading,
     refreshReservations: mutate,
+    fetchAllMatchingReservations,
   };
 };

@@ -11,6 +11,10 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Check,
+  MessageCircle,
+  ShieldAlert,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
@@ -72,6 +76,7 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
   const [showHistory, setShowHistory] = useState(false);
   const [history, setHistory] = useState<ReservationAuditEntry[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const [prevReservationId, setPrevReservationId] = useState<number | undefined>(reservation?.id);
   if (reservation?.id !== prevReservationId) {
@@ -178,6 +183,11 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
                     OVERSTAY
                   </span>
                 )}
+                {!isTerminal && reservation.isProfileComplete === false && (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                    KYC PENDING
+                  </span>
+                )}
               </div>
               <div className="text-xs font-mono font-normal text-[var(--muted-foreground)] mt-0.5">
                 {reservation.reservationCode} · {reservation.bookingSource}
@@ -202,6 +212,52 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
         </DialogHeader>
 
         <div className="p-5 space-y-5 text-xs max-h-[65vh] overflow-y-auto">
+          {!isTerminal && reservation.registrationToken && (
+            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-bold text-[var(--foreground)]">
+                    {reservation.isProfileComplete ? 'Guest Registration Link' : 'KYC Pending — Share Guest Form'}
+                  </div>
+                  <div className="text-[11px] text-[var(--muted-foreground)] truncate">
+                    Send this link so the guest can fill ID &amp; profile details from their phone.
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const url = `${window.location.origin}/guest-checkin/${reservation.registrationToken}`;
+                    navigator.clipboard?.writeText(url);
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2000);
+                  }}
+                  className="h-7 px-2.5 text-[11px] font-semibold rounded-lg gap-1 cursor-pointer"
+                >
+                  {copiedLink ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedLink ? 'Copied' : 'Copy Link'}</span>
+                </Button>
+                {reservation.guest.phone && (
+                  <a
+                    href={`https://wa.me/${reservation.guest.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                      `Hi ${reservation.guest.firstName}, please complete your check-in profile for ${reservation.reservationCode}: ${window.location.origin}/guest-checkin/${reservation.registrationToken}`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                  >
+                    <MessageCircle className="w-3 h-3" />
+                    <span>WhatsApp</span>
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Guest & Stay Key-Value Grid */}
           <div className="grid grid-cols-2 gap-x-6 gap-y-3">
             <div>

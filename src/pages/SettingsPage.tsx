@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Sparkles,
   Tag,
+  Percent,
 } from 'lucide-react';
 import { LoyaltyTiersTab } from '../components/settings/LoyaltyTiersTab';
 import { TeamManagementTab } from '../components/settings/TeamManagementTab';
@@ -18,12 +19,14 @@ import { RolePermissionsTab } from '../components/settings/RolePermissionsTab';
 import { PreferencesTab } from '../components/settings/PreferencesTab';
 import { ChannelIntegrationsTab } from '../components/settings/ChannelIntegrationsTab';
 import { SpecialRequestsAndTagsTab } from '../components/settings/SpecialRequestsAndTagsTab';
+import { TaxRulesTab } from '../components/settings/TaxRulesTab';
 
 export type SettingsTabId =
   | 'loyalty'
   | 'team'
   | 'roles'
   | 'profile'
+  | 'taxes'
   | 'special_requests'
   | 'preferences'
   | 'integrations';
@@ -70,6 +73,13 @@ const SETTINGS_GROUPS: NavGroup[] = [
         label: 'Property Identity & Tax',
         desc: 'Legal entity, GSTIN & invoice sequence',
         icon: Building2,
+      },
+      {
+        id: 'taxes',
+        label: 'Taxes & GST Rules',
+        desc: 'Room tariff slabs, food & service GST %',
+        icon: Percent,
+        badge: 'Govt GST',
       },
       {
         id: 'special_requests',
@@ -242,6 +252,7 @@ export const SettingsPage: React.FC = () => {
             {activeTab === 'team' && <TeamManagementTab />}
             {activeTab === 'roles' && <RolePermissionsTab />}
             {activeTab === 'profile' && <PropertyProfileTab />}
+            {activeTab === 'taxes' && <TaxRulesTab />}
             {activeTab === 'special_requests' && <SpecialRequestsAndTagsTab />}
             {activeTab === 'preferences' && <PreferencesTab />}
             {activeTab === 'integrations' && <ChannelIntegrationsTab />}

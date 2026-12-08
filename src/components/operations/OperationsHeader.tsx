@@ -80,6 +80,7 @@ interface OperationsDateFilterBarProps {
   toDate?: string;
   onRangeChange?: (fromDate: string, toDate: string) => void;
   leftSlot?: React.ReactNode;
+  bottomSlot?: React.ReactNode;
 }
 
 const formatDisplayDate = (iso: string): string => {
@@ -97,6 +98,7 @@ export const OperationsDateFilterBar: React.FC<OperationsDateFilterBarProps> = (
   toDate = addDaysToIsoDate(selectedDate, 6),
   onRangeChange,
   leftSlot,
+  bottomSlot,
 }) => {
   const todayStr = getTodayIsoDate();
   const yesterdayStr = addDaysToIsoDate(todayStr, -1);
@@ -197,75 +199,83 @@ export const OperationsDateFilterBar: React.FC<OperationsDateFilterBarProps> = (
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
-      {leftSlot ? (
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">{leftSlot}</div>
-      ) : (
-        <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
-          <Calendar className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-          <span className="font-bold text-[var(--foreground)]">{contextLabel}</span>
-          <span>·</span>
-          <span className="font-medium">{formatDisplayDate(selectedDate)}</span>
-        </div>
-      )}
+    <div className="px-3 py-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {leftSlot ? (
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">{leftSlot}</div>
+        ) : (
+          <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+            <Calendar className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+            <span className="font-bold text-[var(--foreground)]">{contextLabel}</span>
+            <span>·</span>
+            <span className="font-medium">{formatDisplayDate(selectedDate)}</span>
+          </div>
+        )}
 
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
-        <div className="inline-flex items-center h-8 bg-[var(--background)] px-1 rounded-xl border border-[var(--border)]">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onDateChange(addDaysToIsoDate(selectedDate, -1))}
-            className="h-6 w-6 p-0 rounded-lg cursor-pointer"
-            title="Previous Day"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </Button>
-          <DatePicker
-            variant="inline"
-            align="center"
-            value={selectedDate}
-            onChange={val => {
-              if (val) onDateChange(val);
-            }}
-            ariaLabel="Operations date filter"
-            className="px-2"
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onDateChange(addDaysToIsoDate(selectedDate, 1))}
-            className="h-6 w-6 p-0 rounded-lg cursor-pointer"
-            title="Next Day"
-          >
-            <ChevronRight className="w-3.5 h-3.5" />
-          </Button>
-        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="inline-flex items-center h-8 bg-[var(--background)] px-1 rounded-xl border border-[var(--border)]">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDateChange(addDaysToIsoDate(selectedDate, -1))}
+              className="h-6 w-6 p-0 rounded-lg cursor-pointer"
+              title="Previous Day"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </Button>
+            <DatePicker
+              variant="inline"
+              align="center"
+              value={selectedDate}
+              onChange={val => {
+                if (val) onDateChange(val);
+              }}
+              ariaLabel="Operations date filter"
+              className="px-2"
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDateChange(addDaysToIsoDate(selectedDate, 1))}
+              className="h-6 w-6 p-0 rounded-lg cursor-pointer"
+              title="Next Day"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
 
-        <div className="inline-flex items-center h-8 p-0.5 rounded-xl bg-[var(--muted)] border border-[var(--border)]">
-          {[
-            { label: 'Yesterday', value: yesterdayStr },
-            { label: 'Today', value: todayStr },
-            { label: 'Tomorrow', value: tomorrowStr },
-          ].map(item => {
-            const isActive = selectedDate === item.value;
-            return (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => onDateChange(item.value)}
-                className={cn(
-                  'px-2.5 h-full text-[11px] font-bold rounded-lg transition-all cursor-pointer',
-                  isActive
-                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs'
-                    : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                )}
-              >
-                {item.label}
-              </button>
-            );
-          })}
+          <div className="inline-flex items-center h-8 p-0.5 rounded-xl bg-[var(--muted)] border border-[var(--border)]">
+            {[
+              { label: 'Yesterday', value: yesterdayStr },
+              { label: 'Today', value: todayStr },
+              { label: 'Tomorrow', value: tomorrowStr },
+            ].map(item => {
+              const isActive = selectedDate === item.value;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onDateChange(item.value)}
+                  className={cn(
+                    'px-2.5 h-full text-[11px] font-bold rounded-lg transition-all cursor-pointer',
+                    isActive
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs'
+                      : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                  )}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
+
+      {bottomSlot && (
+        <div className="pt-2 border-t border-[var(--border)]/60">
+          {bottomSlot}
+        </div>
+      )}
     </div>
   );
 };

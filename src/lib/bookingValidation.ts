@@ -70,15 +70,39 @@ export interface StayFinancialCalculation {
   grandTotal: number;
 }
 
+export interface TaxSlabRule {
+  chargeCategory: string;
+  minAmount?: number | null;
+  maxAmount?: number | null;
+  gstRate: number;
+  isActive?: boolean;
+}
+
+export function resolveRoomGstFraction(nightlyRate: number, taxRules?: TaxSlabRule[]): number {
+  if (taxRules && taxRules.length > 0) {
+    const roomRules = taxRules.filter(
+      r => r.isActive !== false && r.chargeCategory.toUpperCase() === 'ROOM_CHARGE'
+    );
+    for (const r of roomRules) {
+      const minOk = r.minAmount == null || nightlyRate >= r.minAmount;
+      const maxOk = r.maxAmount == null || nightlyRate <= r.maxAmount;
+      if (minOk && maxOk) return r.gstRate / 100;
+    }
+    if (roomRules.length > 0) return roomRules[0].gstRate / 100;
+  }
+  return nightlyRate > 7500 ? 0.18 : 0.05;
+}
+
 export function calculateStayFinancialsExact(
   checkIn: string,
   checkOut: string,
-  nightlyRate: number
+  nightlyRate: number,
+  taxRules?: TaxSlabRule[]
 ): StayFinancialCalculation {
   const nights = diffNights(checkIn, checkOut);
   const rate = roundMoneyHalfUp(Math.max(0, nightlyRate));
   const subtotal = roundMoneyHalfUp(rate * nights);
-  const gstRate = rate >= 7500 ? 0.18 : 0.12;
+  const gstRate = resolveRoomGstFraction(rate, taxRules);
   const gstTax = roundMoneyHalfUp(subtotal * gstRate);
   const grandTotal = roundMoneyHalfUp(subtotal + gstTax);
   return { nights, nightlyRate: rate, subtotal, gstRate, gstTax, grandTotal };
