@@ -20,6 +20,7 @@ import {
   Share2,
   Sparkles,
   TrendingUp,
+  UserCheck,
   Wrench
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -133,6 +134,35 @@ export const DashboardPage: React.FC = () => {
     rooms: [],
   };
   const categoryPerformance = analytics?.categoryPerformance || [];
+  const guestRetention = analytics?.guestRetention || {
+    newGuestsCount: 0,
+    repeatGuestsCount: 0,
+    newGuestsPct: 0,
+    repeatGuestsPct: 0,
+    newGuestsRevenue: 0,
+    repeatGuestsRevenue: 0,
+    totalGuests: 0,
+  };
+
+  const guestRetentionSlices = React.useMemo(() => {
+    if (guestRetention.totalGuests <= 0) return [];
+    return [
+      {
+        name: 'New Guests',
+        count: guestRetention.newGuestsCount,
+        percentage: guestRetention.newGuestsPct,
+        revenue: guestRetention.newGuestsRevenue,
+        color: 'var(--chart-1)',
+      },
+      {
+        name: 'Repeat Guests',
+        count: guestRetention.repeatGuestsCount,
+        percentage: guestRetention.repeatGuestsPct,
+        revenue: guestRetention.repeatGuestsRevenue,
+        color: 'var(--primary)',
+      },
+    ];
+  }, [guestRetention]);
 
   const heatmapData = React.useMemo(() => {
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -557,8 +587,64 @@ export const DashboardPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* DAILY OPERATIONS & COMPLAINT CALENDAR HEATMAP (col-span-12) */}
-        <Card className="col-span-12 hover:border-[var(--primary)]/40 transition-all shadow-xs">
+        {/* NEW VS REPEAT GUESTS DONUT (col-span-12 lg:col-span-4) */}
+        <Card className="col-span-12 lg:col-span-4 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-[var(--primary)]" />
+              New vs. Repeat Guests
+            </CardTitle>
+            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+              Guest retention split &amp; revenue contribution
+            </p>
+          </CardHeader>
+          <CardContent className="p-5 space-y-3">
+            <VisxDonutChart
+              data={guestRetentionSlices}
+              totalCount={guestRetention.totalGuests}
+              centerValue={guestRetention.repeatGuestsPct}
+              centerSuffix="%"
+              centerLabel="Repeat Rate"
+              emptyText="No guest stay data"
+              height={176}
+            />
+
+            <div className="space-y-2 pt-2 border-t border-[var(--border)]">
+              {[
+                {
+                  label: 'New Guests',
+                  count: guestRetention.newGuestsCount,
+                  pct: guestRetention.newGuestsPct,
+                  revenue: guestRetention.newGuestsRevenue,
+                  color: 'var(--chart-1)',
+                },
+                {
+                  label: 'Repeat Guests',
+                  count: guestRetention.repeatGuestsCount,
+                  pct: guestRetention.repeatGuestsPct,
+                  revenue: guestRetention.repeatGuestsRevenue,
+                  color: 'var(--primary)',
+                },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center justify-between text-xs gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="text-[var(--foreground)] font-medium">{item.label}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 font-mono tabular-nums">
+                    <span className="text-[var(--muted-foreground)] text-[11px]">
+                      {item.count} · {formatCurrency(item.revenue)}
+                    </span>
+                    <span className="font-bold text-[var(--foreground)]">{item.pct}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* DAILY OPERATIONS & COMPLAINT CALENDAR HEATMAP (col-span-12 lg:col-span-8) */}
+        <Card className="col-span-12 lg:col-span-8 hover:border-[var(--primary)]/40 transition-all shadow-xs">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[var(--primary)]" />

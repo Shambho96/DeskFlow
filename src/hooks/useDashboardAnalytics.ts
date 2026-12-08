@@ -75,6 +75,15 @@ export const GET_DASHBOARD_ANALYTICS = `
         specialRequests
         folioId
       }
+      guestRetention {
+        newGuestsCount
+        repeatGuestsCount
+        newGuestsPct
+        repeatGuestsPct
+        newGuestsRevenue
+        repeatGuestsRevenue
+        totalGuests
+      }
     }
   }
 `;

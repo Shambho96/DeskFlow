@@ -38,19 +38,19 @@ export const RoomCard: React.FC<RoomCardProps> = ({
 
   const sourceBadge = getBookingSourceBadge(res?.bookingSource);
 
-  // Status Styling Palette (strictly themed)
+  // Semantic Status Styling Palette
   const statusTheme = isAvailable
     ? {
-        border: 'border-[var(--border)] hover:border-[var(--primary)]/60',
+        border: 'border-emerald-500/25 hover:border-emerald-500/60',
         bg: 'bg-[var(--card)]',
-        badgeBg: 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20',
+        badgeBg: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25',
         badgeText: 'AVAILABLE'
       }
     : isReserved
       ? {
-          border: 'border-[var(--border)] hover:border-[var(--primary)]/60',
+          border: 'border-amber-500/30 hover:border-amber-500/60',
           bg: 'bg-[var(--card)]',
-          badgeBg: 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]',
+          badgeBg: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25',
           badgeText: 'RESERVED'
         }
       : isOccupied
@@ -61,9 +61,9 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             badgeText: 'OCCUPIED'
           }
         : {
-            border: 'border-[var(--border)]',
+            border: 'border-rose-500/25',
             bg: 'bg-[var(--muted)]/50',
-            badgeBg: 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]',
+            badgeBg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25',
             badgeText: 'MAINTENANCE'
           };
 

@@ -25,7 +25,7 @@ interface RoomReservationBoardProps {
 
 export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
   rooms,
-  floors,
+  floors: _floors,
   cardSize,
   searchQuery,
   onQuickBook,
@@ -35,14 +35,23 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
   isLoading
 }) => {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'RESERVED' | 'OCCUPIED'>('ALL');
-  const [collapsedFloors, setCollapsedFloors] = useState<Record<string, boolean>>({});
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
-  const toggleFloor = (floorKey: string) => {
-    setCollapsedFloors(prev => ({
+  const toggleCategory = (catKey: string) => {
+    setCollapsedCategories(prev => ({
       ...prev,
-      [floorKey]: !prev[floorKey]
+      [catKey]: !prev[catKey]
     }));
   };
+
+  const statusCounts = useMemo(() => {
+    return {
+      ALL: rooms.length,
+      AVAILABLE: rooms.filter(r => r.computedStatus === 'AVAILABLE').length,
+      RESERVED: rooms.filter(r => r.computedStatus === 'RESERVED').length,
+      OCCUPIED: rooms.filter(r => r.computedStatus === 'OCCUPIED').length,
+    };
+  }, [rooms]);
 
   // Filtered rooms
   const filteredRooms = useMemo(() => {
@@ -51,7 +60,7 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
       if (statusFilter !== 'ALL' && rm.computedStatus !== statusFilter) {
         return false;
       }
-      // 2. Search Query (matches roomNumber or guestName)
+      // 2. Search Query (matches roomNumber, guestName, or categoryName)
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
         const matchesRoom = rm.roomNumber.toLowerCase().includes(query);
@@ -63,41 +72,26 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
     });
   }, [rooms, statusFilter, searchQuery]);
 
-  // Group rooms by Floor
-  const groupedByFloor = useMemo(() => {
-    const groups: Record<string, { floorName: string; rooms: OperationsBoardRoom[] }> = {};
+  // Group rooms by Category (e.g., Deluxe, Standard Single, Suite, Custom Room)
+  const groupedByCategory = useMemo(() => {
+    const groups: Record<string, { categoryName: string; rooms: OperationsBoardRoom[] }> = {};
 
-    // Initialize with existing floors
-    floors.forEach(f => {
-      groups[String(f.id)] = {
-        floorName: f.name || `Floor ${f.floorNumber || f.id}`,
-        rooms: []
-      };
-    });
-
-    // Bucket filtered rooms
     filteredRooms.forEach(rm => {
-      const key = String(rm.floorId || 'default');
+      const catName = (rm.categoryName || 'Uncategorized').trim();
+      const key = catName.toLowerCase();
       if (!groups[key]) {
         groups[key] = {
-          floorName: `Floor ${key}`,
+          categoryName: catName,
           rooms: []
         };
       }
       groups[key].rooms.push(rm);
     });
 
-    // Filter out floors with 0 rooms if there is a search or status filter active
-    if (searchQuery.trim() || statusFilter !== 'ALL') {
-      const activeGroups: Record<string, { floorName: string; rooms: OperationsBoardRoom[] }> = {};
-      Object.entries(groups).forEach(([key, val]) => {
-        if (val.rooms.length > 0) activeGroups[key] = val;
-      });
-      return activeGroups;
-    }
-
-    return groups;
-  }, [floors, filteredRooms, searchQuery, statusFilter]);
+    return Object.entries(groups).sort(([, a], [, b]) =>
+      a.categoryName.localeCompare(b.categoryName)
+    );
+  }, [filteredRooms]);
 
   if (isLoading && rooms.length === 0) {
     return <RoomBoardSkeleton />;
@@ -132,79 +126,79 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
               )}
             >
-              {tab === 'ALL' && 'All Statuses'}
-              {tab === 'AVAILABLE' && 'Vacant / Ready'}
-              {tab === 'RESERVED' && 'Arrivals Expected'}
-              {tab === 'OCCUPIED' && 'In-House'}
+              {tab === 'ALL' && `All (${statusCounts.ALL})`}
+              {tab === 'AVAILABLE' && `Available (${statusCounts.AVAILABLE})`}
+              {tab === 'RESERVED' && `Reserved (${statusCounts.RESERVED})`}
+              {tab === 'OCCUPIED' && `Occupied (${statusCounts.OCCUPIED})`}
             </button>
           ))}
         </div>
 
         <p className="text-xs font-semibold text-[var(--muted-foreground)]">
-          Showing {filteredRooms.length} of {rooms.length} Rooms
+          Showing {filteredRooms.length} of {rooms.length} Rooms across {groupedByCategory.length} Categories
         </p>
       </div>
 
-      {/* Floor Sections */}
-      <div className="space-y-4">
-        {Object.entries(groupedByFloor).map(([floorKey, group]) => {
-          const isCollapsed = !!collapsedFloors[floorKey];
-          const floorRooms = group.rooms;
-          const availCount = floorRooms.filter(r => r.computedStatus === 'AVAILABLE').length;
-          const occupiedCount = floorRooms.filter(r => r.computedStatus === 'OCCUPIED').length;
-          const reservedCount = floorRooms.filter(r => r.computedStatus === 'RESERVED').length;
+      {/* Category Sections */}
+      {groupedByCategory.length === 0 ? (
+        <div className="p-8 rounded-2xl border border-dashed border-[var(--border)] bg-[var(--card)] text-center text-xs text-[var(--muted-foreground)]">
+          No rooms match the current filter criteria.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {groupedByCategory.map(([catKey, group]) => {
+            const isCollapsed = !!collapsedCategories[catKey];
+            const catRooms = group.rooms;
+            const availCount = catRooms.filter(r => r.computedStatus === 'AVAILABLE').length;
+            const occupiedCount = catRooms.filter(r => r.computedStatus === 'OCCUPIED').length;
+            const reservedCount = catRooms.filter(r => r.computedStatus === 'RESERVED').length;
 
-          return (
-            <div
-              key={floorKey}
-              className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs"
-            >
-              {/* Floor Header Bar */}
+            return (
               <div
-                onClick={() => toggleFloor(floorKey)}
-                className="flex items-center justify-between p-3.5 bg-[var(--muted)]/50 hover:bg-[var(--muted)] cursor-pointer transition-colors select-none"
+                key={catKey}
+                className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs"
               >
-                <div className="flex items-center gap-2.5">
-                  <span className="p-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--primary)]">
-                    <Layers className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
-                      {group.floorName}
-                      <span className="text-[10px] font-normal text-[var(--muted-foreground)]">
-                        ({floorRooms.length} rooms)
+                {/* Category Header Bar */}
+                <div
+                  onClick={() => toggleCategory(catKey)}
+                  className="flex items-center justify-between px-4 py-3 bg-[var(--muted)]/40 hover:bg-[var(--muted)]/70 cursor-pointer transition-colors select-none"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="p-1.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--primary)]">
+                      <Layers className="w-4 h-4" />
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-[var(--foreground)]">
+                        {group.categoryName}
+                      </h3>
+                      <span className="text-[11px] font-medium text-[var(--muted-foreground)]">
+                        ({catRooms.length} room{catRooms.length !== 1 ? 's' : ''})
                       </span>
-                    </h3>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <div className="hidden sm:flex items-center gap-2 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                        {availCount} Available
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/25">
+                        {reservedCount} Reserved
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/25">
+                        {occupiedCount} Occupied
+                      </span>
+                    </div>
+
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
+                      {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </Button>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="hidden sm:flex items-center gap-2 text-[10px] font-bold">
-                    <span className="px-2 py-0.5 rounded-md bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30">
-                      {availCount} Available
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">
-                      {reservedCount} Reserved
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-[var(--muted)] text-[var(--foreground)] border border-[var(--border)]">
-                      {occupiedCount} Occupied
-                    </span>
-                  </div>
-
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
-                    {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                  </Button>
-                </div>
-              </div>
-
-              {/* Floor Rooms Grid */}
-              {!isCollapsed && (
-                <div className="p-4">
-                  {floorRooms.length === 0 ? (
-                    <p className="text-xs text-[var(--muted-foreground)] italic py-2">
-                      No rooms on this floor match the filter criteria.
-                    </p>
-                  ) : (
+                {/* Category Rooms Grid */}
+                {!isCollapsed && (
+                  <div className="p-4">
                     <div
                       className={cn(
                         'grid gap-3',
@@ -213,7 +207,7 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                           : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                       )}
                     >
-                      {floorRooms.map(rm => (
+                      {catRooms.map(rm => (
                         <RoomCard
                           key={rm.id}
                           room={rm}
@@ -225,13 +219,13 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                         />
                       ))}
                     </div>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

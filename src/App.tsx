@@ -6,6 +6,7 @@ import { ModalProvider } from './context/ModalProvider';
 
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './layouts/AppShell';
+import { LogoLoader } from './components/ui/LogoLoader';
 
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage }))
@@ -45,14 +46,7 @@ const GuestSelfOrderPage = lazy(() =>
   import('./pages/pos/GuestSelfOrderPage').then(m => ({ default: m.GuestSelfOrderPage }))
 );
 
-const RouteFallback: React.FC = () => (
-  <div className="min-h-[50vh] flex items-center justify-center p-6">
-    <div className="flex items-center gap-2.5 text-xs font-medium text-[var(--muted-foreground)]">
-      <span className="w-4 h-4 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
-      <span>Loading view...</span>
-    </div>
-  </div>
-);
+const RouteFallback: React.FC = () => <LogoLoader fullScreen />;
 
 export const App: React.FC = () => {
   return (

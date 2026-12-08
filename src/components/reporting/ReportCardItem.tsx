@@ -13,7 +13,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { ReportingChart } from '../charts';
-import { useReportExecution, downloadReportCSV } from '../../hooks/useReporting';
+import { useReportExecution, downloadReportExcel } from '../../hooks/useReporting';
 import type { CustomReportCard } from '../../types/reporting';
 import { AVAILABLE_METRICS } from '../../types/reporting';
 
@@ -226,9 +226,9 @@ export const ReportCardItem: React.FC<ReportCardItemProps> = React.memo(({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => downloadReportCSV(card)}
+              onClick={() => void downloadReportExcel(card)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--muted)] border border-transparent hover:border-[var(--border)] transition-colors cursor-pointer"
-              title="Export CSV"
+              title="Export Excel (.xlsx)"
             >
               <Download className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
               <span className="hidden xs:inline">Export</span>

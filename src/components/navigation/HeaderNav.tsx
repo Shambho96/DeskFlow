@@ -234,14 +234,14 @@ export const HeaderNav: React.FC = () => {
             className="flex items-center gap-2.5 cursor-pointer group py-1"
             title="DeskFloow"
           >
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <div className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
               <img
                 src="/deskfloow-logo.png"
                 alt="DeskFloow"
                 className="w-full h-full object-contain select-none"
               />
             </div>
-            <span className="font-extrabold text-[15px] tracking-tight text-[var(--foreground)] leading-none">
+            <span className="font-extrabold text-lg tracking-tight text-[var(--foreground)] leading-none">
               Desk<span className="text-[var(--primary)] font-black">Floow</span>
             </span>
           </div>
