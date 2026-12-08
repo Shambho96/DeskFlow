@@ -1,5 +1,5 @@
-import React from 'react';
-import { Clock, DollarSign, Pencil, Plus, Sparkles, Trash2, Users } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, Clock, DollarSign, Pencil, Plus, Sparkles, Trash2, Users } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/Select';
 import { cn, formatCurrency } from '../../lib/utils';
@@ -14,6 +14,8 @@ interface RoomFacilitiesTabProps {
   onUpdateStatus: (id: number, status: any) => Promise<unknown>;
 }
 
+const FACILITIES_STEP = 5;
+
 export const RoomFacilitiesTab: React.FC<RoomFacilitiesTabProps> = ({
   utilities,
   buildings,
@@ -22,6 +24,9 @@ export const RoomFacilitiesTab: React.FC<RoomFacilitiesTabProps> = ({
   onDeleteFacility,
   onUpdateStatus,
 }) => {
+  const [visibleCount, setVisibleCount] = useState(FACILITIES_STEP);
+  const visibleUtilities = utilities.slice(0, visibleCount);
+  const remainingCount = Math.max(0, utilities.length - visibleCount);
   return (
     <div className="pt-3 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -59,8 +64,9 @@ export const RoomFacilitiesTab: React.FC<RoomFacilitiesTabProps> = ({
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {utilities.map(u => {
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {visibleUtilities.map(u => {
             let statusBadge = 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20';
             if (u.status === 'CLEANING') statusBadge = 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]';
             else if (u.status === 'MAINTENANCE') statusBadge = 'bg-[var(--destructive)]/10 text-[var(--destructive)] border-[var(--destructive)]/20';
@@ -161,6 +167,51 @@ export const RoomFacilitiesTab: React.FC<RoomFacilitiesTabProps> = ({
               </div>
             );
           })}
+          </div>
+
+          {utilities.length > FACILITIES_STEP && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xs">
+              <span className="text-xs text-[var(--muted-foreground)] font-medium">
+                Showing <strong className="text-[var(--foreground)]">{visibleUtilities.length}</strong> of{' '}
+                <strong className="text-[var(--foreground)]">{utilities.length}</strong> facilities
+              </span>
+              <div className="flex items-center gap-2">
+                {remainingCount > 0 ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setVisibleCount(prev => prev + FACILITIES_STEP)}
+                      className="h-8 px-3 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                      Load More (+{Math.min(FACILITIES_STEP, remainingCount)})
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setVisibleCount(utilities.length)}
+                      className="h-8 px-2.5 text-xs font-semibold rounded-xl cursor-pointer"
+                    >
+                      Show All ({utilities.length})
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setVisibleCount(FACILITIES_STEP)}
+                    className="h-8 px-2.5 text-xs font-semibold rounded-xl cursor-pointer"
+                  >
+                    Show First {FACILITIES_STEP}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

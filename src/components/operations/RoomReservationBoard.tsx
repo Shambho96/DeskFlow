@@ -10,32 +10,55 @@ import { RoomCard } from './RoomCard';
 import { RoomBoardSkeleton } from '../skeletons';
 import { cn } from '../../lib/utils';
 import type { OperationsBoardRoom, ReservationRecord } from '../../types/operations';
+import type { BoardRoomStatusFilter } from './OperationsHeader';
 
 interface RoomReservationBoardProps {
   rooms: OperationsBoardRoom[];
   floors: Array<{ id: number; name: string; floorNumber?: number | null }>;
   cardSize: 'compact' | 'mini';
   searchQuery: string;
+  statusFilter?: BoardRoomStatusFilter;
+  isToday?: boolean;
   onQuickBook: (roomNumber: string) => void;
   onCheckIn: (reservationId: number) => void;
   onCheckOut: (reservationId: number) => void;
   onOpenFolio: (reservation: ReservationRecord) => void;
+  onMarkCleaning?: (room: OperationsBoardRoom) => void;
   isLoading?: boolean;
 }
+
+const ROOM_BOARD_STEP = 12;
 
 export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
   rooms,
   floors: _floors,
   cardSize,
   searchQuery,
+  statusFilter = 'ALL',
+  isToday = true,
   onQuickBook,
   onCheckIn,
   onCheckOut,
   onOpenFolio,
+  onMarkCleaning,
   isLoading
 }) => {
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'RESERVED' | 'OCCUPIED'>('ALL');
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  const [visibleCount, setVisibleCount] = useState(ROOM_BOARD_STEP);
+  const [localStatusFilter, setLocalStatusFilter] = useState<BoardRoomStatusFilter | null>(null);
+  const [prevPropStatusFilter, setPrevPropStatusFilter] = useState(statusFilter);
+  if (statusFilter !== prevPropStatusFilter) {
+    setPrevPropStatusFilter(statusFilter);
+    setLocalStatusFilter(null);
+  }
+  const activeStatusFilter = localStatusFilter ?? statusFilter;
+
+  const filterKey = `${searchQuery}|${activeStatusFilter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
+    setVisibleCount(ROOM_BOARD_STEP);
+  }
 
   const toggleCategory = (catKey: string) => {
     setCollapsedCategories(prev => ({
@@ -56,21 +79,30 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
   // Filtered rooms
   const filteredRooms = useMemo(() => {
     return rooms.filter(rm => {
-      // 1. Status Filter
-      if (statusFilter !== 'ALL' && rm.computedStatus !== statusFilter) {
+      // 1. Status Filter (distinguishes Vacant/Ready vs Under Cleaning cleanly; CLEANING applies to Today)
+      const isRoomCleaning =
+        isToday &&
+        rm.roomStatus === 'CLEANING' &&
+        rm.computedStatus !== 'OCCUPIED' &&
+        rm.computedStatus !== 'OOO';
+      if (activeStatusFilter === 'CLEANING') {
+        if (!isRoomCleaning) return false;
+      } else if (activeStatusFilter === 'AVAILABLE') {
+        if (rm.computedStatus !== 'AVAILABLE' || isRoomCleaning) return false;
+      } else if (activeStatusFilter !== 'ALL' && rm.computedStatus !== activeStatusFilter) {
         return false;
       }
       // 2. Search Query (matches roomNumber, guestName, or categoryName)
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
-        const matchesRoom = rm.roomNumber.toLowerCase().includes(query);
-        const matchesGuest = rm.activeReservation?.guest?.fullName.toLowerCase().includes(query);
-        const matchesCategory = rm.categoryName.toLowerCase().includes(query);
+        const matchesRoom = (rm.roomNumber || '').toLowerCase().includes(query);
+        const matchesGuest = (rm.activeReservation?.guest?.fullName || '').toLowerCase().includes(query);
+        const matchesCategory = (rm.categoryName || '').toLowerCase().includes(query);
         if (!matchesRoom && !matchesGuest && !matchesCategory) return false;
       }
       return true;
     });
-  }, [rooms, statusFilter, searchQuery]);
+  }, [rooms, activeStatusFilter, searchQuery, isToday]);
 
   // Group rooms by Category (e.g., Deluxe, Standard Single, Suite, Custom Room)
   const groupedByCategory = useMemo(() => {
@@ -92,6 +124,34 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
       a.categoryName.localeCompare(b.categoryName)
     );
   }, [filteredRooms]);
+
+  // Slice visible rooms across categories in order for Load More
+  const visibleCategoryEntries = useMemo(() => {
+    let remaining = visibleCount;
+    const result: Array<{
+      catKey: string;
+      categoryName: string;
+      allRooms: OperationsBoardRoom[];
+      visibleRooms: OperationsBoardRoom[];
+    }> = [];
+
+    for (const [catKey, group] of groupedByCategory) {
+      if (group.rooms.length === 0) continue;
+      if (remaining <= 0) break;
+      const slice = group.rooms.slice(0, remaining);
+      remaining -= slice.length;
+      result.push({
+        catKey,
+        categoryName: group.categoryName,
+        allRooms: group.rooms,
+        visibleRooms: slice,
+      });
+    }
+    return result;
+  }, [groupedByCategory, visibleCount]);
+
+  const displayedRoomCount = Math.min(visibleCount, filteredRooms.length);
+  const remainingRoomsCount = Math.max(0, filteredRooms.length - visibleCount);
 
   if (isLoading && rooms.length === 0) {
     return <RoomBoardSkeleton />;
@@ -118,10 +178,10 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
             <button
               key={tab}
               type="button"
-              onClick={() => setStatusFilter(tab)}
+              onClick={() => setLocalStatusFilter(tab)}
               className={cn(
                 'px-3 py-1 rounded-lg transition-all',
-                statusFilter === tab
+                activeStatusFilter === tab
                   ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
               )}
@@ -146,9 +206,8 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          {groupedByCategory.map(([catKey, group]) => {
+          {visibleCategoryEntries.map(({ catKey, categoryName, allRooms: catRooms, visibleRooms }) => {
             const isCollapsed = !!collapsedCategories[catKey];
-            const catRooms = group.rooms;
             const availCount = catRooms.filter(r => r.computedStatus === 'AVAILABLE').length;
             const occupiedCount = catRooms.filter(r => r.computedStatus === 'OCCUPIED').length;
             const reservedCount = catRooms.filter(r => r.computedStatus === 'RESERVED').length;
@@ -169,10 +228,12 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                     </span>
                     <div className="flex items-center gap-2">
                       <h3 className="text-sm font-bold text-[var(--foreground)]">
-                        {group.categoryName}
+                        {categoryName}
                       </h3>
                       <span className="text-[11px] font-medium text-[var(--muted-foreground)]">
-                        ({catRooms.length} room{catRooms.length !== 1 ? 's' : ''})
+                        {visibleRooms.length < catRooms.length
+                          ? `(showing ${visibleRooms.length} of ${catRooms.length} rooms)`
+                          : `(${catRooms.length} room${catRooms.length !== 1 ? 's' : ''})`}
                       </span>
                     </div>
                   </div>
@@ -207,15 +268,17 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                           : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                       )}
                     >
-                      {catRooms.map(rm => (
+                      {visibleRooms.map(rm => (
                         <RoomCard
                           key={rm.id}
                           room={rm}
                           cardSize={cardSize}
+                          isToday={isToday}
                           onQuickBook={onQuickBook}
                           onCheckIn={onCheckIn}
                           onCheckOut={onCheckOut}
                           onOpenFolio={onOpenFolio}
+                          onMarkCleaning={onMarkCleaning}
                         />
                       ))}
                     </div>
@@ -224,6 +287,51 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Load More Footer */}
+      {filteredRooms.length > ROOM_BOARD_STEP && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-2xs">
+          <span className="text-xs text-[var(--muted-foreground)] font-medium">
+            Showing <strong className="text-[var(--foreground)]">{displayedRoomCount}</strong> of{' '}
+            <strong className="text-[var(--foreground)]">{filteredRooms.length}</strong> rooms
+          </span>
+          <div className="flex items-center gap-2">
+            {remainingRoomsCount > 0 ? (
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setVisibleCount(prev => prev + ROOM_BOARD_STEP)}
+                  className="h-8 px-3 text-xs font-bold rounded-xl gap-1.5 cursor-pointer"
+                >
+                  <ChevronDown className="w-3.5 h-3.5" />
+                  Load More (+{Math.min(ROOM_BOARD_STEP, remainingRoomsCount)})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setVisibleCount(filteredRooms.length)}
+                  className="h-8 px-2.5 text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Show All ({filteredRooms.length})
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setVisibleCount(ROOM_BOARD_STEP)}
+                className="h-8 px-2.5 text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Show First {ROOM_BOARD_STEP}
+              </Button>
+            )}
+          </div>
         </div>
       )}
     </div>

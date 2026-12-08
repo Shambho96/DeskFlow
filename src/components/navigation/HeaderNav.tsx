@@ -51,16 +51,16 @@ interface NavItemDef {
 
 const NAV_ITEMS: NavItemDef[] = [
   {
-    to: '/operations',
-    icon: LayoutGrid,
-    label: 'PMS',
-    activeMatch: p => p === '/operations',
-  },
-  {
     to: '/dashboard',
     icon: LayoutDashboard,
     label: 'Dashboard',
     activeMatch: p => p === '/dashboard',
+  },
+  {
+    to: '/operations',
+    icon: LayoutGrid,
+    label: 'PMS',
+    activeMatch: p => p === '/operations',
   },
   {
     to: '/rooms',
@@ -169,8 +169,11 @@ export const HeaderNav: React.FC = () => {
     setMobileMenuOpen(false);
   }
 
-  const activeId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
-  const activeOutlet = useMemo(() => outlets.find(o => o.id === activeId), [outlets, activeId]);
+  const activeId = user?.active_outlet_id ? Number(user.active_outlet_id) : (outlets[0]?.id ?? null);
+  const activeOutlet = useMemo(
+    () => outlets.find(o => o.id === activeId) ?? outlets[0],
+    [outlets, activeId]
+  );
 
   const filteredOutlets = useMemo(() => {
     const q = outletQuery.toLowerCase().trim();

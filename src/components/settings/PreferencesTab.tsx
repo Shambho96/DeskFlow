@@ -15,29 +15,96 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { useTheme } from '../../context/ThemeContext';
+import { useUser } from '../../hooks/useUser';
+
+interface PreferencesState {
+  currency: string;
+  dateFormat: string;
+  timezone: string;
+  soundBell: boolean;
+  soundPayment: boolean;
+  notifyDailyAudit: boolean;
+  notifyHighBalance: boolean;
+  highBalanceLimit: string;
+  notifyLowInventory: boolean;
+}
 
 export const PreferencesTab: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : 1;
+  const storageKey = `deskfloow_settings_preferences_v1_outlet_${outletId}`;
 
-  // Regional preferences
-  const [currency, setCurrency] = useState('INR');
-  const [dateFormat, setDateFormat] = useState('DD_MMM_YYYY');
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
+  const loadPrefs = (): PreferencesState => {
+    const defaults: PreferencesState = {
+      currency: 'INR',
+      dateFormat: 'DD_MMM_YYYY',
+      timezone: 'Asia/Kolkata',
+      soundBell: true,
+      soundPayment: true,
+      notifyDailyAudit: true,
+      notifyHighBalance: true,
+      highBalanceLimit: '25000',
+      notifyLowInventory: true,
+    };
+    try {
+      const saved = localStorage.getItem(storageKey);
+      return saved ? { ...defaults, ...(JSON.parse(saved) as Partial<PreferencesState>) } : defaults;
+    } catch {
+      return defaults;
+    }
+  };
 
-  // Sound & Audio preferences
-  const [soundBell, setSoundBell] = useState(true);
-  const [soundPayment, setSoundPayment] = useState(true);
-
-  // Notification preferences
-  const [notifyDailyAudit, setNotifyDailyAudit] = useState(true);
-  const [notifyHighBalance, setNotifyHighBalance] = useState(true);
-  const [highBalanceLimit, setHighBalanceLimit] = useState('25000');
-  const [notifyLowInventory, setNotifyLowInventory] = useState(true);
+  const [prefs, setPrefs] = useState<PreferencesState>(() => loadPrefs());
+  const {
+    currency,
+    dateFormat,
+    timezone,
+    soundBell,
+    soundPayment,
+    notifyDailyAudit,
+    notifyHighBalance,
+    highBalanceLimit,
+    notifyLowInventory,
+  } = prefs;
+  const setCurrency = (v: string) => setPrefs(prev => ({ ...prev, currency: v }));
+  const setDateFormat = (v: string) => setPrefs(prev => ({ ...prev, dateFormat: v }));
+  const setTimezone = (v: string) => setPrefs(prev => ({ ...prev, timezone: v }));
+  const setSoundBell = (v: boolean) => setPrefs(prev => ({ ...prev, soundBell: v }));
+  const setSoundPayment = (v: boolean) => setPrefs(prev => ({ ...prev, soundPayment: v }));
+  const setNotifyDailyAudit = (v: boolean) => setPrefs(prev => ({ ...prev, notifyDailyAudit: v }));
+  const setNotifyHighBalance = (v: boolean) => setPrefs(prev => ({ ...prev, notifyHighBalance: v }));
+  const setHighBalanceLimit = (v: string) => setPrefs(prev => ({ ...prev, highBalanceLimit: v }));
+  const setNotifyLowInventory = (v: boolean) => setPrefs(prev => ({ ...prev, notifyLowInventory: v }));
 
   const [isSaved, setIsSaved] = useState(false);
 
+  const [prevOutletId, setPrevOutletId] = useState(outletId);
+  if (outletId !== prevOutletId) {
+    setPrevOutletId(outletId);
+    setPrefs(loadPrefs());
+  }
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          currency,
+          dateFormat,
+          timezone,
+          soundBell,
+          soundPayment,
+          notifyDailyAudit,
+          notifyHighBalance,
+          highBalanceLimit,
+          notifyLowInventory,
+        })
+      );
+    } catch {
+      // ignore quota errors
+    }
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };

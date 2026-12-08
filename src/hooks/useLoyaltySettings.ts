@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import useSWR from 'swr';
+import useSWR, { mutate as globalMutate } from 'swr';
 import { graphqlRequest } from '../lib/graphql';
 import { useUser } from './useUser';
 import type { LoyaltyTier, LoyaltyTierInput } from '../types/crm';
@@ -38,6 +38,8 @@ const SAVE_LOYALTY_TIERS = `
   }
 `;
 
+const EMPTY_TIERS: LoyaltyTier[] = [];
+
 export function useLoyaltySettings() {
   const { user } = useUser();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
@@ -53,7 +55,7 @@ export function useLoyaltySettings() {
     }
   );
 
-  const tiers: LoyaltyTier[] = data?.loyaltyTiers || [];
+  const tiers: LoyaltyTier[] = data?.loyaltyTiers ?? EMPTY_TIERS;
 
   const saveTiers = async (updatedTiers: LoyaltyTierInput[]): Promise<LoyaltyTier[]> => {
     setIsSaving(true);
@@ -65,6 +67,9 @@ export function useLoyaltySettings() {
       await mutate(
         { loyaltyTiers: res.saveLoyaltyTiers },
         { revalidate: false }
+      );
+      await globalMutate(key =>
+        Array.isArray(key) && ['crm_guests', 'crm_guest_stats'].includes(String(key[0]))
       );
       return res.saveLoyaltyTiers;
     } catch (err: any) {

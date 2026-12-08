@@ -1,9 +1,26 @@
-import React from 'react';
-import { Edit3, BedDouble, Receipt, LogIn, LogOut } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Edit3,
+  BedDouble,
+  Receipt,
+  LogIn,
+  LogOut,
+  XCircle,
+  UserX,
+  History,
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { cn, formatCurrency } from '../../lib/utils';
-import type { ReservationRecord } from '../../types/operations';
+import { diffNights, getTodayIsoDate } from '../../lib/bookingValidation';
+import {
+  isTerminalStatus,
+  type ReservationAuditEntry,
+  type ReservationRecord,
+} from '../../types/operations';
 
 interface ReservationDetailsModalProps {
   reservation: ReservationRecord | null;
@@ -13,6 +30,17 @@ interface ReservationDetailsModalProps {
   onCheckIn: (reservation: ReservationRecord) => void;
   onCheckOut: (reservation: ReservationRecord) => void;
   onOpenFolio: (reservation: ReservationRecord) => void;
+  onCancelReservation?: (
+    reservationId: number,
+    reason: string,
+    retainedAmount?: number
+  ) => Promise<void>;
+  onMarkNoShow?: (
+    reservationId: number,
+    reason?: string,
+    retainedAmount?: number
+  ) => Promise<void>;
+  onFetchHistory?: (reservationId: number) => Promise<ReservationAuditEntry[]>;
 }
 
 const STATUS_STYLE: Record<string, string> = {
@@ -20,14 +48,8 @@ const STATUS_STYLE: Record<string, string> = {
   CHECKED_IN: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
   CHECKED_OUT: 'bg-[var(--muted)] text-[var(--muted-foreground)]',
   CANCELLED: 'bg-rose-500/10 text-rose-700 dark:text-rose-400',
+  NO_SHOW: 'bg-purple-500/10 text-purple-700 dark:text-purple-400',
 };
-
-function calcNights(checkIn: string, checkOut: string): number {
-  const diff = Math.round(
-    (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / (1000 * 60 * 60 * 24)
-  );
-  return Math.max(1, diff);
-}
 
 export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = ({
   reservation,
@@ -37,22 +59,109 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
   onCheckIn,
   onCheckOut,
   onOpenFolio,
+  onCancelReservation,
+  onMarkNoShow,
+  onFetchHistory,
 }) => {
+  const [actionPanel, setActionPanel] = useState<'NONE' | 'CANCEL' | 'NO_SHOW'>('NONE');
+  const [reason, setReason] = useState('');
+  const [retainedAmountInput, setRetainedAmountInput] = useState('0');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [submittingAction, setSubmittingAction] = useState(false);
+
+  const [showHistory, setShowHistory] = useState(false);
+  const [history, setHistory] = useState<ReservationAuditEntry[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const [prevReservationId, setPrevReservationId] = useState<number | undefined>(reservation?.id);
+  if (reservation?.id !== prevReservationId) {
+    setPrevReservationId(reservation?.id);
+    setActionPanel('NONE');
+    setReason('');
+    setRetainedAmountInput('0');
+    setActionError(null);
+    setShowHistory(false);
+    setHistory([]);
+  }
+
   if (!reservation) return null;
 
-  const isEditable = reservation.status !== 'CHECKED_OUT' && reservation.status !== 'CANCELLED';
-  const nights = calcNights(reservation.checkInDate, reservation.checkOutDate);
+  const isTerminal = isTerminalStatus(reservation.status);
+  const isEditable = !isTerminal;
+  const nights = diffNights(reservation.checkInDate, reservation.checkOutDate);
+  const todayIso = getTodayIsoDate();
+  const canMarkNoShow = reservation.status === 'RESERVED' && reservation.checkInDate <= todayIso;
   const tags = reservation.specialRequests?.length
     ? reservation.specialRequests
     : reservation.guest.specialRequests ?? [];
 
+  const paid = reservation.paidAmount ?? 0;
+  const parsedRetained = Number(retainedAmountInput);
+  const previewRefund =
+    paid > 0 && Number.isFinite(parsedRetained)
+      ? Math.max(0, Number((paid - parsedRetained).toFixed(2)))
+      : 0;
+
+  const handleToggleHistory = async () => {
+    const next = !showHistory;
+    setShowHistory(next);
+    if (next && onFetchHistory && history.length === 0) {
+      setLoadingHistory(true);
+      try {
+        const entries = await onFetchHistory(reservation.id);
+        setHistory(entries);
+      } catch (err) {
+        console.warn('Failed to fetch reservation history:', err);
+      } finally {
+        setLoadingHistory(false);
+      }
+    }
+  };
+
+  const handleConfirmCancelOrNoShow = async () => {
+    setActionError(null);
+    if (actionPanel === 'CANCEL' && !reason.trim()) {
+      setActionError('A cancellation reason is required.');
+      return;
+    }
+
+    let retainedVal: number | undefined = undefined;
+    if (paid > 0) {
+      if (!Number.isFinite(parsedRetained) || parsedRetained < 0 || parsedRetained > paid) {
+        setActionError(`Retained cancellation fee must be between ₹0 and ${formatCurrency(paid)}.`);
+        return;
+      }
+      retainedVal = Number(parsedRetained.toFixed(2));
+    }
+
+    setSubmittingAction(true);
+    try {
+      if (actionPanel === 'CANCEL' && onCancelReservation) {
+        await onCancelReservation(reservation.id, reason.trim(), retainedVal);
+        onClose();
+      } else if (actionPanel === 'NO_SHOW' && onMarkNoShow) {
+        await onMarkNoShow(reservation.id, reason.trim() || undefined, retainedVal);
+        onClose();
+      }
+    } catch (err: any) {
+      setActionError(err?.message || 'Action failed. Please check permissions and inputs.');
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
   return (
     <Dialog open={Boolean(reservation)} onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-xl bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] p-0 overflow-hidden">
+      <DialogContent
+        className="max-w-xl bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] p-0 overflow-hidden"
+        onPointerDownOutside={e => e.preventDefault()}
+        onInteractOutside={e => e.preventDefault()}
+        onEscapeKeyDown={e => e.preventDefault()}
+      >
         <DialogHeader className="px-5 py-4 border-b border-[var(--border)]">
-          <DialogTitle className="flex items-center justify-between gap-3 pr-6">
+          <DialogTitle className="flex items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-base font-bold text-[var(--foreground)]">
                   {reservation.guest.fullName}
                 </span>
@@ -64,6 +173,11 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
                 >
                   {reservation.status}
                 </span>
+                {reservation.isOverstay && (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-600 text-white">
+                    OVERSTAY
+                  </span>
+                )}
               </div>
               <div className="text-xs font-mono font-normal text-[var(--muted-foreground)] mt-0.5">
                 {reservation.reservationCode} · {reservation.bookingSource}
@@ -87,7 +201,7 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
           </DialogTitle>
         </DialogHeader>
 
-        <div className="p-5 space-y-5 text-xs">
+        <div className="p-5 space-y-5 text-xs max-h-[65vh] overflow-y-auto">
           {/* Guest & Stay Key-Value Grid */}
           <div className="grid grid-cols-2 gap-x-6 gap-y-3">
             <div>
@@ -104,24 +218,36 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
             </div>
 
             <div>
-              <div className="text-[11px] text-[var(--muted-foreground)]">Stay Dates</div>
+              <div className="text-[11px] text-[var(--muted-foreground)]">Scheduled Stay Dates</div>
               <div className="font-medium text-[var(--foreground)] mt-0.5">
                 {reservation.checkInDate} → {reservation.checkOutDate} ({nights}N)
               </div>
+              {reservation.actualCheckOutTime && (
+                <div className="text-[10px] text-[var(--muted-foreground)]">
+                  Actual checkout: {reservation.actualCheckOutTime.slice(0, 16).replace('T', ' ')}
+                </div>
+              )}
             </div>
             <div>
               <div className="text-[11px] text-[var(--muted-foreground)]">Room &amp; Category</div>
               <div className="font-medium text-[var(--foreground)] mt-0.5 flex items-center gap-2">
                 <span>{reservation.categoryName}</span>
                 <span>·</span>
-                <button
-                  type="button"
-                  onClick={() => onAssignRoom(reservation)}
-                  className="inline-flex items-center gap-1 text-[var(--primary)] font-semibold hover:underline cursor-pointer"
-                >
-                  <BedDouble className="w-3 h-3" />
-                  {reservation.roomNumber ? `Room ${reservation.roomNumber}` : 'Assign Room'}
-                </button>
+                {isEditable ? (
+                  <button
+                    type="button"
+                    onClick={() => onAssignRoom(reservation)}
+                    className="inline-flex items-center gap-1 text-[var(--primary)] font-semibold hover:underline cursor-pointer"
+                  >
+                    <BedDouble className="w-3 h-3" />
+                    {reservation.roomNumber ? `Room ${reservation.roomNumber}` : 'Assign Room'}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
+                    <BedDouble className="w-3 h-3" />
+                    {reservation.roomNumber ? `Room ${reservation.roomNumber}` : 'Unassigned'}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -187,9 +313,135 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
               className="text-xs font-semibold text-[var(--primary)] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               <Receipt className="w-3.5 h-3.5" />
-              View Folio
+              View Folio &amp; Payments
             </button>
           </div>
+
+          {/* Cancellation / No-Show Financial Record */}
+          {(reservation.status === 'CANCELLED' || reservation.status === 'NO_SHOW') && (
+            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 space-y-1.5">
+              <div className="font-bold text-rose-700 dark:text-rose-300">
+                {reservation.status === 'NO_SHOW' ? 'No-Show Record' : 'Cancellation Record'}
+              </div>
+              {reservation.cancellationReason && (
+                <div>
+                  <span className="text-[var(--muted-foreground)]">Reason:</span>{' '}
+                  <strong>{reservation.cancellationReason}</strong>
+                </div>
+              )}
+              <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                <div>
+                  <span className="text-[var(--muted-foreground)]">Fee Retained:</span>{' '}
+                  <strong>{formatCurrency(reservation.cancellationFee ?? 0)}</strong>
+                </div>
+                <div>
+                  <span className="text-[var(--muted-foreground)]">Refund Due:</span>{' '}
+                  <strong>{formatCurrency(reservation.refundAmount ?? 0)}</strong>
+                </div>
+                <div>
+                  <span className="text-[var(--muted-foreground)]">Refund Status:</span>{' '}
+                  <strong>{reservation.refundStatus || 'NOT_APPLICABLE'}</strong>
+                </div>
+              </div>
+              {(reservation.refundAmount ?? 0) > 0 && (
+                <p className="text-[10px] text-[var(--muted-foreground)]">
+                  Manual refund only — settle outside DeskFloow PMS. Original payment history is preserved.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Inline Cancel / No-Show Confirmation Form (Policy 5) */}
+          {actionPanel !== 'NONE' && (
+            <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/35 space-y-3">
+              <div className="font-bold text-rose-700 dark:text-rose-300">
+                {actionPanel === 'CANCEL' ? 'Cancel Reservation' : 'Mark Guest as No-Show'}
+              </div>
+              {actionError && (
+                <div className="p-2.5 rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-300 flex items-center gap-1.5 text-[11px] font-semibold">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{actionError}</span>
+                </div>
+              )}
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--foreground)] mb-1">
+                  {actionPanel === 'CANCEL' ? 'Cancellation Reason *' : 'No-Show Notes (Optional)'}
+                </label>
+                <input
+                  type="text"
+                  value={reason}
+                  onChange={e => setReason(e.target.value)}
+                  placeholder={
+                    actionPanel === 'CANCEL'
+                      ? 'e.g. Guest travel plans changed'
+                      : 'e.g. Guest did not arrive by cutoff time'
+                  }
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-xs"
+                />
+              </div>
+
+              {paid > 0 && (
+                <div className="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-2">
+                  <div className="text-[11px] font-semibold text-[var(--foreground)]">
+                    Advance Payment Collected: {formatCurrency(paid)}
+                  </div>
+                  <p className="text-[10px] text-[var(--muted-foreground)]">
+                    No automatic cancellation fee tier is configured. Authorized staff (Owner/Manager) must enter the retained cancellation fee below; any remaining balance is recorded for manual refund outside the PMS.
+                  </p>
+                  <div className="grid grid-cols-2 gap-3 items-end">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
+                        Retained Fee (₹0 – {formatCurrency(paid)})
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        max={paid}
+                        value={retainedAmountInput}
+                        onChange={e => setRetainedAmountInput(e.target.value)}
+                        className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs font-bold"
+                      />
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] text-[var(--muted-foreground)]">Manual Refund Due</div>
+                      <div className="text-sm font-black text-amber-600 dark:text-amber-400">
+                        {formatCurrency(previewRefund)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={submittingAction}
+                  onClick={() => {
+                    setActionPanel('NONE');
+                    setActionError(null);
+                  }}
+                >
+                  Back
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={submittingAction}
+                  onClick={() => void handleConfirmCancelOrNoShow()}
+                  className="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  {submittingAction
+                    ? 'Processing...'
+                    : actionPanel === 'CANCEL'
+                      ? 'Confirm Cancellation'
+                      : 'Confirm No-Show'}
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* Tags & Notes */}
           {(tags.length > 0 || reservation.reservationNotes) && (
@@ -216,23 +468,101 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
               </div>
             </>
           )}
+
+          {/* Collapsible Audit History */}
+          {onFetchHistory && (
+            <div className="pt-1 border-t border-[var(--border)]">
+              <button
+                type="button"
+                onClick={() => void handleToggleHistory()}
+                className="flex items-center justify-between w-full py-1 text-xs font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <History className="w-3.5 h-3.5" />
+                  Booking Activity &amp; Audit History
+                </span>
+                {showHistory ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+              {showHistory && (
+                <div className="mt-2 space-y-2">
+                  {loadingHistory ? (
+                    <p className="text-[11px] text-[var(--muted-foreground)]">Loading history...</p>
+                  ) : history.length === 0 ? (
+                    <p className="text-[11px] text-[var(--muted-foreground)]">No audit entries found.</p>
+                  ) : (
+                    history.map(entry => (
+                      <div
+                        key={entry.id}
+                        className="p-2.5 rounded-lg bg-[var(--muted)]/40 border border-[var(--border)] text-[11px]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[var(--foreground)]">{entry.action}</span>
+                          <span className="text-[10px] text-[var(--muted-foreground)] font-mono">
+                            {entry.createdAt ? entry.createdAt.slice(0, 16).replace('T', ' ') : ''}
+                          </span>
+                        </div>
+                        {entry.notes && (
+                          <p className="text-[var(--muted-foreground)] mt-0.5">{entry.notes}</p>
+                        )}
+                        {entry.performedByName && (
+                          <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">
+                            By: {entry.performedByName}
+                          </p>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-[var(--border)] bg-[var(--muted)]/40 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="px-5 py-3 border-t border-[var(--border)] bg-[var(--muted)]/40 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {reservation.status === 'RESERVED' && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  onClose();
-                  onCheckIn(reservation);
-                }}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 rounded-lg text-xs cursor-pointer"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                Check In
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    onClose();
+                    onCheckIn(reservation);
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 rounded-lg text-xs cursor-pointer"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Check In
+                </Button>
+                {onCancelReservation && actionPanel !== 'CANCEL' && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setActionPanel('CANCEL');
+                      setActionError(null);
+                    }}
+                    className="border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 gap-1 rounded-lg text-xs cursor-pointer"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    Cancel
+                  </Button>
+                )}
+                {onMarkNoShow && canMarkNoShow && actionPanel !== 'NO_SHOW' && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setActionPanel('NO_SHOW');
+                      setActionError(null);
+                    }}
+                    className="border-purple-500/40 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 gap-1 rounded-lg text-xs cursor-pointer"
+                  >
+                    <UserX className="w-3.5 h-3.5" />
+                    No-Show
+                  </Button>
+                )}
+              </>
             )}
             {reservation.status === 'CHECKED_IN' && (
               <Button

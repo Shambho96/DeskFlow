@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Sparkles,
   AlertTriangle,
@@ -8,40 +8,156 @@ import {
   Layers,
   BedDouble,
   ShieldCheck,
-  Check
+  Check,
+  Loader2,
+  Filter,
+  Search,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/Dialog';
 import { HousekeepingSkeleton } from '../skeletons';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/Select';
 import { cn } from '../../lib/utils';
 import type { HousekeepingBoardPayload, HousekeepingTaskRecord } from '../../types/operations';
+
+export type HousekeepingStatusFilter = 'ALL' | 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'INSPECTED';
 
 interface HousekeepingHubProps {
   housekeeping?: HousekeepingBoardPayload;
   floors: Array<{ id: number; name: string; floorNumber?: number | null }>;
   selectedFloorId: string;
   onFloorChange: (floorId: string) => void;
-  onUpdateTask: (taskId: number, status: string, notes?: string) => void;
+  selectedStatus: HousekeepingStatusFilter;
+  onStatusChange: (status: HousekeepingStatusFilter) => void;
+  searchQuery?: string;
+  hideFilterBar?: boolean;
+  onUpdateTask: (taskId: number, status: string, notes?: string) => Promise<void> | void;
   isLoading?: boolean;
 }
+
+interface PendingTaskConfirm {
+  task: HousekeepingTaskRecord;
+  nextStatus: 'IN_PROGRESS' | 'COMPLETED' | 'INSPECTED';
+  title: string;
+  description: string;
+  actionLabel: string;
+}
+
+const HK_PAGE_SIZE = 10;
 
 export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
   housekeeping,
   floors,
   selectedFloorId,
   onFloorChange,
+  selectedStatus,
+  onStatusChange,
+  searchQuery: externalSearchQuery,
+  hideFilterBar = false,
   onUpdateTask,
   isLoading
 }) => {
-  const tasks = housekeeping?.tasks || [];
+  const [confirmAction, setConfirmAction] = useState<PendingTaskConfirm | null>(null);
+  const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
+  const [localSearchQuery, setLocalSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+
+  const searchQuery = externalSearchQuery !== undefined ? externalSearchQuery : localSearchQuery;
+  const filterKey = `${searchQuery}|${selectedFloorId}|${selectedStatus}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
+    setPage(1);
+  }
+
+  const tasks = useMemo(() => housekeeping?.tasks || [], [housekeeping?.tasks]);
   const dirtyCount = housekeeping?.dirtyCount || 0;
   const cleanCount = housekeeping?.cleanCount || 0;
   const occupiedCount = housekeeping?.occupiedCount || 0;
   const oooCount = housekeeping?.oooCount || 0;
 
+  const filteredTasks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return tasks;
+    return tasks.filter(
+      t =>
+        (t.roomNumber || '').toLowerCase().includes(q) ||
+        (t.taskType || '').toLowerCase().replace('_', ' ').includes(q) ||
+        (t.priority || '').toLowerCase().includes(q) ||
+        (t.status || '').toLowerCase().replace('_', ' ').includes(q) ||
+        (t.notes || '').toLowerCase().includes(q)
+    );
+  }, [tasks, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredTasks.length / HK_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedTasks = useMemo(() => {
+    const start = (safePage - 1) * HK_PAGE_SIZE;
+    return filteredTasks.slice(start, start + HK_PAGE_SIZE);
+  }, [filteredTasks, safePage]);
+
+  const pageNumbers = useMemo(() => {
+    const list: Array<number | 'ellipsis'> = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) list.push(i);
+      return list;
+    }
+    list.push(1);
+    if (safePage > 3) list.push('ellipsis');
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    for (let i = start; i <= end; i++) list.push(i);
+    if (safePage < totalPages - 2) list.push('ellipsis');
+    list.push(totalPages);
+    return list;
+  }, [safePage, totalPages]);
+
+  const startIdx = filteredTasks.length === 0 ? 0 : (safePage - 1) * HK_PAGE_SIZE + 1;
+  const endIdx = Math.min(filteredTasks.length, safePage * HK_PAGE_SIZE);
+
   if (isLoading && tasks.length === 0) {
     return <HousekeepingSkeleton />;
   }
+
+  const requestTaskUpdate = (
+    task: HousekeepingTaskRecord,
+    nextStatus: 'IN_PROGRESS' | 'COMPLETED' | 'INSPECTED'
+  ) => {
+    const config =
+      nextStatus === 'IN_PROGRESS'
+        ? {
+            title: `Start Cleaning Room ${task.roomNumber}?`,
+            description: `Mark ${task.taskType.replace('_', ' ')} for Room ${task.roomNumber} as In Progress now.`,
+            actionLabel: 'Confirm & Start Cleaning',
+          }
+        : nextStatus === 'COMPLETED'
+          ? {
+              title: `Mark Room ${task.roomNumber} Cleaned?`,
+              description: `Completing this task will release Room ${task.roomNumber} from CLEANING to AVAILABLE for new guests.`,
+              actionLabel: 'Confirm & Mark Cleaned',
+            }
+          : {
+              title: `Inspect & Release Room ${task.roomNumber}?`,
+              description: `Supervisor verification will mark Room ${task.roomNumber} as Inspected & Ready (AVAILABLE).`,
+              actionLabel: 'Confirm & Release Room',
+            };
+    setConfirmAction({ task, nextStatus, ...config });
+  };
+
+  const handleConfirmUpdate = async () => {
+    if (!confirmAction) return;
+    const { task, nextStatus } = confirmAction;
+    setConfirmAction(null);
+    setBusyTaskId(task.id);
+    try {
+      await onUpdateTask(task.id, nextStatus);
+    } finally {
+      setBusyTaskId(null);
+    }
+  };
 
   const getTaskStatusBadge = (status: HousekeepingTaskRecord['status']) => {
     switch (status) {
@@ -110,48 +226,105 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
         </div>
       </div>
 
-      {/* Task List Header + Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
-        <div>
-          <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[var(--primary)]" />
-            Housekeeping Dispatch & Task Queue
-          </h3>
-          <p className="text-xs text-[var(--muted-foreground)]">
-            Manage room turnover, daily refresh, and supervisor inspections
-          </p>
-        </div>
+      {/* Task List Header + Filter Bar (hidden when rendered in unified top tape) */}
+      {!hideFilterBar && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
+          <div>
+            <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--primary)]" />
+              Housekeeping Dispatch & Task Queue
+            </h3>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Manage room turnover, daily refresh, and supervisor inspections
+            </p>
+          </div>
 
-        {/* Floor Filter using Shadcn Select */}
-        <div className="w-44">
-          <Select value={selectedFloorId} onValueChange={onFloorChange}>
-            <SelectTrigger className="h-9 text-xs font-semibold rounded-xl">
-              <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
-              <SelectValue placeholder="All Floors" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Floors</SelectItem>
-              {floors.map(f => (
-                <SelectItem key={f.id} value={String(f.id)}>
-                  Floor {f.name || f.floorNumber}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
+          {/* Search + Floor + Status Filters */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" />
+              <Input
+                placeholder="Search room, task, notes..."
+                value={localSearchQuery}
+                onChange={e => {
+                  setLocalSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 pl-8 text-xs rounded-xl bg-[var(--background)]"
+              />
+            </div>
 
-      {/* Tasks Table */}
+            <div className="w-40">
+              <Select
+                value={selectedFloorId}
+                onValueChange={val => {
+                  onFloorChange(val);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs font-semibold rounded-xl">
+                  <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                  <SelectValue placeholder="All Floors" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Floors</SelectItem>
+                  {floors.map(f => (
+                    <SelectItem key={f.id} value={String(f.id)}>
+                      Floor {f.name || f.floorNumber}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="w-44">
+              <Select
+                value={selectedStatus}
+                onValueChange={val => {
+                  onStatusChange(val as HousekeepingStatusFilter);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger className="h-9 text-xs font-semibold rounded-xl">
+                  <Filter className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Statuses</SelectItem>
+                  <SelectItem value="PENDING">Pending</SelectItem>
+                  <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                  <SelectItem value="COMPLETED">Cleaned</SelectItem>
+                  <SelectItem value="INSPECTED">Inspected &amp; Ready</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tasks Table (10 per page with pagination) */}
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs">
-        {tasks.length === 0 ? (
+        {filteredTasks.length === 0 ? (
           <div className="p-12 text-center text-xs text-[var(--muted-foreground)]">
             <Sparkles className="w-8 h-8 text-[var(--primary)] mx-auto mb-2 opacity-60" />
-            <p className="font-bold text-sm text-[var(--foreground)]">All Rooms Clean & Ready</p>
-            <p className="mt-1">No pending housekeeping or turnover tasks recorded.</p>
+            <p className="font-bold text-sm text-[var(--foreground)]">
+              {searchQuery.trim()
+                ? 'No Matching Housekeeping Requests'
+                : selectedStatus === 'ALL'
+                  ? 'All Rooms Clean & Ready'
+                  : 'No Matching Housekeeping Tasks'}
+            </p>
+            <p className="mt-1">
+              {searchQuery.trim()
+                ? `No housekeeping requests match "${searchQuery.trim()}".`
+                : selectedStatus === 'ALL'
+                  ? 'No checked-out rooms are awaiting cleaning for the selected filters.'
+                  : 'Try switching the status, floor, or date filter above.'}
+            </p>
           </div>
         ) : (
           <div className="divide-y divide-[var(--border)]">
-            {tasks.map(t => {
+            {paginatedTasks.map(t => {
               const statusBadge = getTaskStatusBadge(t.status);
 
               return (
@@ -188,30 +361,48 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                     {t.status === 'PENDING' && (
                       <Button
                         size="sm"
-                        onClick={() => onUpdateTask(t.id, 'IN_PROGRESS')}
-                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs"
+                        disabled={busyTaskId === t.id}
+                        onClick={() => requestTaskUpdate(t, 'IN_PROGRESS')}
+                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs cursor-pointer"
                       >
-                        <Play className="w-3.5 h-3.5" /> Start Cleaning
+                        {busyTaskId === t.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
+                        {busyTaskId === t.id ? 'Starting...' : 'Start Cleaning'}
                       </Button>
                     )}
 
                     {t.status === 'IN_PROGRESS' && (
                       <Button
                         size="sm"
-                        onClick={() => onUpdateTask(t.id, 'COMPLETED')}
-                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs"
+                        disabled={busyTaskId === t.id}
+                        onClick={() => requestTaskUpdate(t, 'COMPLETED')}
+                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5" /> Mark Cleaned
+                        {busyTaskId === t.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Check className="w-3.5 h-3.5" />
+                        )}
+                        {busyTaskId === t.id ? 'Updating...' : 'Mark Cleaned'}
                       </Button>
                     )}
 
                     {t.status === 'COMPLETED' && (
                       <Button
                         size="sm"
-                        onClick={() => onUpdateTask(t.id, 'INSPECTED')}
-                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs"
+                        disabled={busyTaskId === t.id}
+                        onClick={() => requestTaskUpdate(t, 'INSPECTED')}
+                        className="h-8 px-3 text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 rounded-xl shadow-xs cursor-pointer"
                       >
-                        <ShieldCheck className="w-3.5 h-3.5" /> Inspect & Release
+                        {busyTaskId === t.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                        )}
+                        {busyTaskId === t.id ? 'Updating...' : 'Inspect & Release'}
                       </Button>
                     )}
 
@@ -227,6 +418,101 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
           </div>
         )}
       </div>
+
+      {/* Housekeeping Pagination Bar (shown when > 10 requests) */}
+      {filteredTasks.length > HK_PAGE_SIZE && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
+          <span className="text-xs text-[var(--muted-foreground)] font-medium">
+            Showing <strong className="text-[var(--foreground)]">{startIdx}–{endIdx}</strong> of{' '}
+            <strong className="text-[var(--foreground)]">{filteredTasks.length}</strong> requests
+          </span>
+
+          <div className="flex items-center gap-1 flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={safePage <= 1}
+              onClick={() => setPage(p => Math.max(1, p - 1))}
+              className="h-8 px-2.5 text-xs font-semibold rounded-xl gap-1 cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> Prev
+            </Button>
+
+            {pageNumbers.map((num, idx) =>
+              num === 'ellipsis' ? (
+                <span key={`e-${idx}`} className="px-1.5 text-xs text-[var(--muted-foreground)]">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={num}
+                  type="button"
+                  onClick={() => setPage(num)}
+                  className={cn(
+                    'h-8 min-w-[32px] px-2 rounded-xl text-xs font-bold transition-colors cursor-pointer',
+                    safePage === num
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-2xs'
+                      : 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                  )}
+                >
+                  {num}
+                </button>
+              )
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+              className="h-8 px-2.5 text-xs font-semibold rounded-xl gap-1 cursor-pointer"
+            >
+              Next <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Dialog for Housekeeping Status Changes */}
+      <Dialog open={Boolean(confirmAction)} onOpenChange={open => { if (!open) setConfirmAction(null); }}>
+        <DialogContent
+          className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl"
+          onPointerDownOutside={e => e.preventDefault()}
+          onInteractOutside={e => e.preventDefault()}
+          onEscapeKeyDown={e => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--primary)] shrink-0" />
+              <span>{confirmAction?.title}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--muted-foreground)] pt-1">
+              {confirmAction?.description}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmAction(null)}
+              className="h-8 px-3 text-xs font-semibold rounded-xl cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleConfirmUpdate}
+              className="h-8 px-3.5 text-xs font-bold rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer"
+            >
+              {confirmAction?.actionLabel}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
