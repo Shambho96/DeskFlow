@@ -6,8 +6,11 @@ import { cn } from '../../lib/utils';
 import { getTodayIsoDate, parseLocalIsoDate } from '../../lib/bookingValidation';
 import type { OperationsTapeChartPayload, ReservationRecord, OperationsBoardRoom } from '../../types/operations';
 
+export type TapeViewMode = 'hourly' | 'daily' | 'weekly' | 'monthly';
+
 interface TapeChartProps {
   tapeChart?: OperationsTapeChartPayload;
+  viewMode?: TapeViewMode;
   fromDate: string;
   toDate: string;
   onDateChange: (dateStr: string) => void;
@@ -30,6 +33,7 @@ const TAPE_ROOMS_STEP = 10;
 
 export const TapeChart: React.FC<TapeChartProps> = ({
   tapeChart,
+  viewMode = 'weekly',
   fromDate,
   toDate,
   onDateChange,
@@ -37,6 +41,7 @@ export const TapeChart: React.FC<TapeChartProps> = ({
   onOpenFolio,
   isLoading
 }) => {
+  const isHourly = viewMode === 'hourly';
   const [visibleRoomCount, setVisibleRoomCount] = useState(TAPE_ROOMS_STEP);
   const rooms = useMemo(() => tapeChart?.rooms || [], [tapeChart?.rooms]);
   const reservations = tapeChart?.reservations || [];
@@ -78,6 +83,22 @@ export const TapeChart: React.FC<TapeChartProps> = ({
   }, [fromDate, toDate]);
 
   const totalDays = days.length;
+  const columnCount = isHourly ? 24 : totalDays;
+  const colMinWidth = isHourly ? 56 : viewMode === 'monthly' ? 76 : viewMode === 'daily' ? 240 : 112;
+
+  const hours = useMemo(
+    () =>
+      Array.from({ length: 24 }, (_, h) => {
+        const period = h >= 12 ? 'PM' : 'AM';
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        return {
+          hour: h,
+          label: `${h12} ${period}`,
+          shortLabel: `${String(h).padStart(2, '0')}:00`,
+        };
+      }),
+    []
+  );
 
   // Group rooms by Floor
   const roomsByFloor = useMemo(() => {
@@ -157,18 +178,36 @@ export const TapeChart: React.FC<TapeChartProps> = ({
   const remainingRoomsCount = Math.max(0, totalRoomsCount - shownRoomsCount);
 
   const gridTrackStyle = useMemo(
-    () => ({ gridTemplateColumns: `200px repeat(${totalDays}, minmax(112px, 1fr))` }),
-    [totalDays]
+    () => ({ gridTemplateColumns: `200px repeat(${columnCount}, minmax(${colMinWidth}px, 1fr))` }),
+    [columnCount, colMinWidth]
   );
 
   const dayColumnsStyle = useMemo(
-    () => ({ gridTemplateColumns: `repeat(${totalDays}, minmax(0, 1fr))` }),
-    [totalDays]
+    () => ({ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }),
+    [columnCount]
   );
 
   if (isLoading && rooms.length === 0) {
     return <TapeChartSkeleton />;
   }
+
+  const parseHourFromStr = (raw?: string | null, fallbackHour = 12): number => {
+    if (!raw) return fallbackHour;
+    const isoMatch = raw.match(/T(\d{2}):(\d{2})/);
+    if (isoMatch) {
+      return Number(isoMatch[1]) + Number(isoMatch[2]) / 60;
+    }
+    const timeMatch = raw.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+    if (timeMatch) {
+      let hr = Number(timeMatch[1]);
+      const min = Number(timeMatch[2]);
+      const meridiem = timeMatch[3]?.toUpperCase();
+      if (meridiem === 'PM' && hr < 12) hr += 12;
+      if (meridiem === 'AM' && hr === 12) hr = 0;
+      return hr + min / 60;
+    }
+    return fallbackHour;
+  };
 
   // Compute fractional placement for continuous tape chart bars
   const getRoomBars = (roomId: number): BarPlacement[] => {
@@ -179,6 +218,46 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     const placements: BarPlacement[] = [];
     const baseDateStr = days[0]?.dateStr;
     if (!baseDateStr) return placements;
+
+    if (isHourly) {
+      roomRes.forEach(res => {
+        const checkInStr = res.checkInDate.slice(0, 10);
+        const checkOutStr = res.checkOutDate.slice(0, 10);
+        if (checkOutStr < baseDateStr || checkInStr > baseDateStr) return;
+
+        const startHour =
+          checkInStr < baseDateStr
+            ? 0
+            : parseHourFromStr(res.actualCheckInTime || res.eta, 12);
+        const endHour =
+          checkOutStr > baseDateStr
+            ? 24
+            : parseHourFromStr(res.actualCheckOutTime, 11);
+
+        const clampedStart = Math.max(0, Math.min(24, startHour));
+        const clampedEnd = Math.max(clampedStart + 0.5, Math.min(24, endHour));
+        const leftPercent = (clampedStart / 24) * 100;
+        const widthPercent = ((clampedEnd - clampedStart) / 24) * 100;
+
+        let colorClass = 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs';
+        if (res.status === 'CHECKED_IN') {
+          colorClass = 'bg-[var(--accent)] text-[var(--accent-foreground)] border border-[var(--primary)]/30';
+        } else if (res.status === 'CHECKED_OUT') {
+          colorClass = 'bg-[var(--muted)] text-[var(--muted-foreground)] border border-[var(--border)]';
+        }
+
+        placements.push({
+          reservation: res,
+          leftPercent,
+          widthPercent,
+          isStartsBefore: checkInStr < baseDateStr,
+          isEndsAfter: checkOutStr > baseDateStr,
+          totalNights: getStayNights(checkInStr, checkOutStr),
+          colorClass,
+        });
+      });
+      return placements;
+    }
 
     // Track departing and arriving reservations per day offset
     const checkOutDays = new Map<number, ReservationRecord>();
@@ -278,10 +357,37 @@ export const TapeChart: React.FC<TapeChartProps> = ({
 
   return (
     <div className="space-y-3">
+      {/* Top Color Guide Strip */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-3.5 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[11px] font-medium text-[var(--muted-foreground)]">
+        <span className="font-bold text-[var(--foreground)] uppercase tracking-wider text-[10px]">
+          Color Guide:
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-4 h-2.5 rounded-full bg-[var(--primary)]" />
+          <span className="text-[var(--foreground)]">Reserved</span> (Upcoming)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-4 h-2.5 rounded-full bg-[var(--accent)] border border-[var(--primary)]/40" />
+          <span className="text-[var(--foreground)]">Checked In</span> (In-House)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-4 h-2.5 rounded-full bg-[var(--muted)] border border-[var(--border)]" />
+          <span className="text-[var(--foreground)]">Checked Out</span> (Departed)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-[var(--primary)]/15 border border-[var(--primary)]/50" />
+          <span className="text-[var(--foreground)]">Clean Room</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-[var(--destructive)]/15 border border-dashed border-[var(--destructive)]/60" />
+          <span className="text-[var(--foreground)]">Dirty / OOO</span>
+        </span>
+      </div>
+
       {/* Main Grid Card — both vertical & horizontal scroll so Dates header stays pinned on top and Room column stays pinned on left */}
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-auto max-h-[calc(100vh-250px)] shadow-xs">
-        <div style={{ minWidth: `${Math.max(920, 200 + totalDays * 112)}px` }}>
-          {/* Sticky Header Row: Room Column + Dynamic Date Columns */}
+        <div style={{ minWidth: `${Math.max(920, 200 + columnCount * colMinWidth)}px` }}>
+          {/* Sticky Header Row: Room Column + Dynamic Date/Hour Columns */}
           <div
             className="grid border-b border-[var(--border)] text-xs sticky top-0 z-40 bg-[var(--card)] shadow-2xs"
             style={gridTrackStyle}
@@ -291,8 +397,22 @@ export const TapeChart: React.FC<TapeChartProps> = ({
               Room
             </div>
 
-            {/* Sticky Top Dynamic Date Columns */}
-            {days.map(d => {
+            {/* Sticky Top Dynamic Hour or Date Columns */}
+            {isHourly
+              ? hours.map(h => (
+                  <div
+                    key={h.hour}
+                    className="p-2 text-center border-r border-[var(--border)] last:border-r-0 flex flex-col items-center justify-center bg-[var(--card)] select-none"
+                  >
+                    <span className="text-[11px] font-bold text-[var(--foreground)]">
+                      {h.label}
+                    </span>
+                    <span className="text-[9px] text-[var(--muted-foreground)]">
+                      {h.shortLabel}
+                    </span>
+                  </div>
+                ))
+              : days.map(d => {
               const isHighlight = d.isToday;
 
               return (
@@ -384,28 +504,37 @@ export const TapeChart: React.FC<TapeChartProps> = ({
                           </div>
                         </div>
 
-                        {/* Continuous Multi-Day Track spanning From -> To */}
+                        {/* Continuous Multi-Day / Hourly Track */}
                         <div
                           className="relative h-[68px] min-h-[68px] bg-[var(--card)]"
-                          style={{ gridColumn: `2 / span ${totalDays}` }}
+                          style={{ gridColumn: `2 / span ${columnCount}` }}
                         >
                           {/* Background Grid Cells */}
                           <div className="grid absolute inset-0" style={dayColumnsStyle}>
-                            {days.map(d => {
-                              const isHighlight = d.isToday;
+                            {isHourly
+                              ? hours.map(h => (
+                                  <div
+                                    key={h.hour}
+                                    onClick={() => onSelectSlot(rm.roomNumber, days[0]?.dateStr || fromDate)}
+                                    className="h-full border-r border-[var(--border)] last:border-r-0 cursor-pointer transition-colors hover:bg-[var(--primary)]/5"
+                                    title={`Click to book Room ${rm.roomNumber} on ${days[0]?.dateStr || fromDate} (${h.label})`}
+                                  />
+                                ))
+                              : days.map(d => {
+                                  const isHighlight = d.isToday;
 
-                              return (
-                                <div
-                                  key={d.dateStr}
-                                  onClick={() => onSelectSlot(rm.roomNumber, d.dateStr)}
-                                  className={cn(
-                                    'h-full border-r border-[var(--border)] last:border-r-0 cursor-pointer transition-colors hover:bg-[var(--primary)]/5',
-                                    isHighlight && 'bg-[var(--primary)]/5'
-                                  )}
-                                  title={`Click to book Room ${rm.roomNumber} on ${d.dateStr}`}
-                                />
-                              );
-                            })}
+                                  return (
+                                    <div
+                                      key={d.dateStr}
+                                      onClick={() => onSelectSlot(rm.roomNumber, d.dateStr)}
+                                      className={cn(
+                                        'h-full border-r border-[var(--border)] last:border-r-0 cursor-pointer transition-colors hover:bg-[var(--primary)]/5',
+                                        isHighlight && 'bg-[var(--primary)]/5'
+                                      )}
+                                      title={`Click to book Room ${rm.roomNumber} on ${d.dateStr}`}
+                                    />
+                                  );
+                                })}
                           </div>
 
                           {/* Foreground Stay Bars with increased height and margins */}

@@ -44,39 +44,47 @@ export const RoomCard: React.FC<RoomCardProps> = ({
 
   const sourceBadge = getBookingSourceBadge(res?.bookingSource);
 
-  // Status Styling Palette (strictly themed)
+  // Rich PMS Status Palette: visible outer border + 4px left status border
+  const isOverstay = Boolean(isOccupied && res?.isOverstay);
   const statusTheme = isCleaning
     ? {
-        border: 'border-amber-500/40 hover:border-amber-500',
-        bg: 'bg-[var(--card)]',
-        badgeBg: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30',
+        border: 'border-orange-400/70 border-l-4 border-l-orange-600 dark:border-orange-500/55 dark:border-l-orange-500 hover:border-orange-500',
+        bg: 'bg-orange-100/90 dark:bg-orange-950/45',
+        badgeBg: 'bg-orange-500/20 text-orange-800 dark:text-orange-200 border-orange-500/40',
         badgeText: 'CLEANING'
       }
     : isAvailable
     ? {
-        border: 'border-[var(--border)] hover:border-[var(--primary)]/60',
-        bg: 'bg-[var(--card)]',
-        badgeBg: 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20',
+        border: 'border-emerald-400/70 border-l-4 border-l-emerald-600 dark:border-emerald-500/55 dark:border-l-emerald-500 hover:border-emerald-500',
+        bg: 'bg-emerald-100/85 dark:bg-emerald-950/40',
+        badgeBg: 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 border-emerald-500/40',
         badgeText: 'AVAILABLE'
       }
     : isReserved
       ? {
-          border: 'border-[var(--border)] hover:border-[var(--primary)]/60',
-          bg: 'bg-[var(--card)]',
-          badgeBg: 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]',
+          border: 'border-amber-400/70 border-l-4 border-l-amber-600 dark:border-amber-500/55 dark:border-l-amber-500 hover:border-amber-500',
+          bg: 'bg-amber-100/90 dark:bg-amber-950/45',
+          badgeBg: 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-500/40',
           badgeText: 'RESERVED'
         }
+      : isOverstay
+        ? {
+            border: 'border-rose-400/75 border-l-4 border-l-rose-600 dark:border-rose-500/60 dark:border-l-rose-500 hover:border-rose-500',
+            bg: 'bg-rose-100/90 dark:bg-rose-950/50',
+            badgeBg: 'bg-rose-600 text-white border-rose-600',
+            badgeText: 'OCCUPIED'
+          }
       : isOccupied
         ? {
-            border: 'border-[var(--primary)]/40 hover:border-[var(--primary)]',
-            bg: 'bg-[var(--card)]',
+            border: 'border-[var(--primary)]/50 border-l-4 border-l-[var(--primary)] hover:border-[var(--primary)]',
+            bg: 'bg-[var(--primary)]/15 dark:bg-[var(--primary)]/20',
             badgeBg: 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]',
             badgeText: 'OCCUPIED'
           }
         : {
-            border: 'border-[var(--border)]',
-            bg: 'bg-[var(--muted)]/50',
-            badgeBg: 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]',
+            border: 'border-rose-400/60 border-l-4 border-l-rose-500 dark:border-rose-500/50',
+            bg: 'bg-rose-100/70 dark:bg-rose-950/35',
+            badgeBg: 'bg-rose-500/20 text-rose-800 dark:text-rose-200 border-rose-500/40',
             badgeText: 'MAINTENANCE'
           };
 
@@ -85,39 +93,42 @@ export const RoomCard: React.FC<RoomCardProps> = ({
     return (
       <div
         className={cn(
-          'group relative flex flex-col justify-between p-2.5 rounded-xl border transition-all duration-200 hover:shadow-md select-none',
+          'group relative flex flex-col justify-between p-2.5 rounded-xl border transition-all duration-150 hover:shadow-sm select-none overflow-hidden min-w-0',
           statusTheme.bg,
           statusTheme.border
         )}
       >
-        <div className="flex items-center justify-between gap-1">
-          <div className="flex items-center gap-1.5">
-            <span className="font-extrabold text-xs tracking-tight text-[var(--foreground)]">
-              {room.roomNumber}
-            </span>
-            <span className={cn('px-1.5 py-0.2 text-[9px] font-bold rounded-md uppercase border leading-normal', statusTheme.badgeBg)}>
-              {statusTheme.badgeText}
-            </span>
-            {res?.isOverstay && (
-              <span className="px-1 py-0.2 text-[8px] font-bold rounded bg-rose-600 text-white uppercase">
-                OVERSTAY
-              </span>
-            )}
-          </div>
-          <span className="text-[10px] font-bold text-[var(--muted-foreground)]">
+        {/* Row 1: Room # + Price (never overflows) */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <span className="font-extrabold text-xs tracking-tight text-[var(--foreground)] truncate min-w-0">
+            {room.roomNumber}
+          </span>
+          <span className="text-[10px] font-bold text-[var(--muted-foreground)] shrink-0 tabular-nums">
             {formatCurrency(room.effectivePrice)}
           </span>
         </div>
 
-        <div className="my-1.5 min-h-[22px]">
+        {/* Row 2: Status + Overstay badges */}
+        <div className="flex items-center flex-wrap gap-1 mt-1 min-w-0">
+          <span className={cn('px-1.5 py-0.5 text-[9px] font-bold rounded-md uppercase border leading-none', statusTheme.badgeBg)}>
+            {statusTheme.badgeText}
+          </span>
+          {res?.isOverstay && (
+            <span className="px-1.5 py-0.5 text-[8px] font-bold rounded-md bg-rose-600 text-white uppercase leading-none">
+              OVERSTAY
+            </span>
+          )}
+        </div>
+
+        <div className="my-1.5 min-h-[24px] min-w-0">
           {res ? (
-            <div className="truncate">
-              <p className="text-[11px] font-semibold text-[var(--foreground)] truncate flex items-center gap-1">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold text-[var(--foreground)] truncate flex items-center gap-1 min-w-0">
                 <User className="w-3 h-3 shrink-0 text-[var(--muted-foreground)]" />
-                {res.guest.fullName}
+                <span className="truncate">{res.guest.fullName}</span>
               </p>
               {res.balanceDue > 0 && (
-                <p className="text-[9px] font-bold text-[var(--destructive)]">
+                <p className="text-[9px] font-bold text-[var(--destructive)] truncate tabular-nums">
                   Due: {formatCurrency(res.balanceDue)}
                 </p>
               )}
@@ -213,26 +224,27 @@ export const RoomCard: React.FC<RoomCardProps> = ({
   return (
     <div
       className={cn(
-        'group relative flex flex-col justify-between p-3.5 rounded-2xl border transition-all duration-200 hover:shadow-lg bg-[var(--card)]',
+        'group relative flex flex-col justify-between p-3.5 rounded-2xl border transition-all duration-150 hover:shadow-md overflow-hidden min-w-0',
+        statusTheme.bg,
         statusTheme.border
       )}
     >
       {/* Top row: Room Number, Status Badge & Price */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="font-black text-sm tracking-tight text-[var(--foreground)]">
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+          <span className="font-black text-sm tracking-tight text-[var(--foreground)] truncate">
             Room {room.roomNumber}
           </span>
-          <span className={cn('px-2 py-0.5 text-[10px] font-bold rounded-full uppercase border tracking-wider', statusTheme.badgeBg)}>
+          <span className={cn('px-2 py-0.5 text-[10px] font-bold rounded-full uppercase border tracking-wider shrink-0', statusTheme.badgeBg)}>
             {statusTheme.badgeText}
           </span>
           {res?.isOverstay && (
-            <span className="px-2 py-0.5 text-[9px] font-bold rounded-full bg-rose-600 text-white uppercase tracking-wider">
+            <span className="px-2 py-0.5 text-[9px] font-bold rounded-full bg-rose-600 text-white uppercase tracking-wider shrink-0">
               OVERSTAY
             </span>
           )}
         </div>
-        <div className="text-right">
+        <div className="text-right shrink-0 tabular-nums">
           <p className="text-xs font-extrabold text-[var(--foreground)]">
             {formatCurrency(room.effectivePrice)}
           </p>

@@ -1,5 +1,6 @@
 import useSWR from 'swr';
 import { graphqlRequest } from '../lib/graphql';
+import { tryRefreshToken } from '../lib/api';
 import { useUser } from './useUser';
 import type {
   CustomDashboard,
@@ -440,7 +441,7 @@ export async function reorderReportCards(dashboardId: number, orderedIds: number
   });
 }
 
-export function downloadReportCSV(card: CustomReportCard) {
+export async function downloadReportExcel(card: CustomReportCard): Promise<void> {
   const norm = normalizeCard(card);
   const query = new URLSearchParams({
     report_type: norm.report_type,
@@ -448,11 +449,43 @@ export function downloadReportCSV(card: CustomReportCard) {
     group_by: norm.group_by,
     metrics: (norm.selected_metrics || []).join(','),
     outlet_ids: (norm.outlet_ids || []).join(','),
-    export_format: 'csv',
+    export_format: 'excel',
   });
   if (norm.date_from) query.set('date_from', norm.date_from);
   if (norm.date_to) query.set('date_to', norm.date_to);
 
-  const baseUrl = import.meta.env.VITE_API_URL || '';
-  window.open(`${baseUrl}/api/v1/reports/export?${query.toString()}`, '_blank', 'noopener,noreferrer');
+  const baseUrl = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+  const url = `${baseUrl}/api/v1/reports/export?${query.toString()}`;
+
+  let response = await fetch(url, { method: 'GET', credentials: 'include' });
+  if (response.status === 401) {
+    const refreshed = await tryRefreshToken();
+    if (refreshed) {
+      response = await fetch(url, { method: 'GET', credentials: 'include' });
+    }
+  }
+  if (!response.ok) {
+    throw new Error(`Export failed (${response.status})`);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const fallbackSlug = (card.title || norm.report_type || 'report')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .slice(0, 40);
+  const filename = match?.[1] || `${fallbackSlug}.xlsx`;
+
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
+
+export const downloadReportCSV = downloadReportExcel;

@@ -71,6 +71,16 @@ export interface VIPArrivalGuest {
   folioId: number | null;
 }
 
+export interface GuestRetentionSummary {
+  newGuestsCount: number;
+  repeatGuestsCount: number;
+  newGuestsPct: number;
+  repeatGuestsPct: number;
+  newGuestsRevenue: number;
+  repeatGuestsRevenue: number;
+  totalGuests: number;
+}
+
 export interface DashboardAnalyticsPayload {
   targetDate: string;
   outletId: number;
@@ -82,5 +92,6 @@ export interface DashboardAnalyticsPayload {
   housekeeping: HousekeepingSummary;
   categoryPerformance: CategoryPerformance[];
   vipArrivals: VIPArrivalGuest[];
+  guestRetention: GuestRetentionSummary;
 }
 

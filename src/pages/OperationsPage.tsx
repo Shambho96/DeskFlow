@@ -10,7 +10,11 @@ import {
   Search,
   X,
   Layers,
-  Filter
+  Filter,
+  Maximize2,
+  Minimize2,
+  Plus,
+  Zap
 } from 'lucide-react';
 import { useOperations, useOperationsReservationsPage } from '../hooks/useOperations';
 import { useRooms } from '../hooks/useRooms';
@@ -30,7 +34,6 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '.
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/Dialog';
 import { cn } from '../lib/utils';
 import {
-  OperationsHeader,
   RoomReservationBoard,
   FrontDeskKanban,
   TapeChart,
@@ -38,6 +41,7 @@ import {
   ReservationListTab,
   AssignRoomModal
 } from '../components/operations';
+import { InstantBookingModal } from '../components/modals/InstantBookingModal';
 import {
   OperationsFilterBar,
   OperationsDateFilterBar,
@@ -50,8 +54,24 @@ import type { OperationsBoardRoom, ReservationRecord } from '../types/operations
 export const OperationsPage: React.FC = () => {
   // Current active operational date (defaults to today)
   const [selectedDate, setSelectedDate] = useState(() => getTodayIsoDate());
+  const [tapeViewMode, setTapeViewMode] = useState<'hourly' | 'daily' | 'weekly' | 'monthly'>('weekly');
   const [tapeFromDate, setTapeFromDate] = useState(() => getTodayIsoDate());
   const [tapeToDate, setTapeToDate] = useState(() => addDaysToIsoDate(getTodayIsoDate(), 6));
+
+  const handleTapeViewModeChange = (mode: 'hourly' | 'daily' | 'weekly' | 'monthly') => {
+    setTapeViewMode(mode);
+    const base = selectedDate;
+    if (mode === 'hourly' || mode === 'daily') {
+      setTapeFromDate(base);
+      setTapeToDate(base);
+    } else if (mode === 'weekly') {
+      setTapeFromDate(base);
+      setTapeToDate(addDaysToIsoDate(base, 6));
+    } else {
+      setTapeFromDate(base);
+      setTapeToDate(addDaysToIsoDate(base, 29));
+    }
+  };
 
   const tapeDaysCount = useMemo(() => {
     const diff = diffSignedDays(tapeFromDate, tapeToDate);
@@ -64,6 +84,7 @@ export const OperationsPage: React.FC = () => {
     setTapeFromDate(nextDate);
     setTapeToDate(addDaysToIsoDate(nextDate, currentSpan));
     setResPage(1);
+    setBoardLimit(12);
   };
 
   const handleTapeRangeChange = (nextFrom: string, nextTo: string) => {
@@ -80,6 +101,7 @@ export const OperationsPage: React.FC = () => {
   };
 
   const [activeMainTab, setActiveMainTab] = useState<'tapechart' | 'rooms' | 'reservations' | 'kanban' | 'housekeeping'>('tapechart');
+  const [isInstantBookingOpen, setIsInstantBookingOpen] = useState(false);
   const [housekeepingStatusFilter, setHousekeepingStatusFilter] = useState<HousekeepingStatusFilter>('ALL');
   const [hkSearchQuery, setHkSearchQuery] = useState('');
   const [kanbanSearchQuery, setKanbanSearchQuery] = useState('');
@@ -120,8 +142,19 @@ export const OperationsPage: React.FC = () => {
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>('ALL');
   const [selectedFloorId, setSelectedFloorId] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [cardSize, setCardSize] = useState<'compact' | 'mini'>('compact');
+  const [debouncedBoardSearch, setDebouncedBoardSearch] = useState('');
+  const [cardSize, setCardSize] = useState<'compact' | 'mini'>('mini');
   const [boardStatusFilter, setBoardStatusFilter] = useState<BoardRoomStatusFilter>('ALL');
+  const [boardLimit, setBoardLimit] = useState<number>(12);
+
+  useEffect(() => {
+    if (searchQuery === debouncedBoardSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedBoardSearch(searchQuery);
+      setBoardLimit(12);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery, debouncedBoardSearch]);
   const [isOpsExpanded, setIsOpsExpanded] = useState(false);
   const operationsContainerRef = useRef<HTMLDivElement>(null);
 
@@ -190,7 +223,10 @@ export const OperationsPage: React.FC = () => {
     tapeFromDate,
     tapeDaysCount,
     activeMainTab,
-    housekeepingStatusFilter
+    housekeepingStatusFilter,
+    boardStatusFilter,
+    debouncedBoardSearch,
+    boardLimit
   );
 
   const {
@@ -202,6 +238,7 @@ export const OperationsPage: React.FC = () => {
     stats: resStats,
     error: reservationsError,
     isLoading: isReservationsLoading,
+    fetchAllMatchingReservations,
   } = useOperationsReservationsPage({
     enabled: activeMainTab === 'reservations',
     dateStr: selectedDate,
@@ -451,8 +488,8 @@ export const OperationsPage: React.FC = () => {
     <div
       ref={operationsContainerRef}
       className={isOpsExpanded
-        ? 'fixed inset-0 z-[100] w-screen h-screen overflow-y-auto bg-[var(--background)] p-4 sm:p-6 lg:p-8 space-y-6'
-        : 'space-y-6'
+        ? 'fixed inset-0 z-[100] w-screen h-screen overflow-y-auto bg-[var(--background)] p-4 sm:p-6 lg:p-8 space-y-4'
+        : 'space-y-4'
       }
     >
       {/* Toast Notification Banner */}
@@ -473,21 +510,14 @@ export const OperationsPage: React.FC = () => {
         </div>
       )}
 
-      {/* Zone 1: Top Header with Fullscreen & New Booking */}
-      <OperationsHeader
-        isExpanded={isOpsExpanded}
-        onToggleExpand={toggleOpsExpand}
-        onOpenNewBooking={() => openNewReservation()}
-      />
-
-      {/* Zone 2: Clean Underlined 5-Tab Workspace Navigation + 1-Line Contextual Guide */}
+      {/* Zone 1: Clean Underlined 5-Tab Workspace Navigation + Quick Actions */}
       <Tabs
         value={activeMainTab}
         onValueChange={(val: string) => setActiveMainTab(val as any)}
         className="w-full"
       >
-        <div className="border-b border-[var(--border)]">
-          <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 w-full bg-transparent p-0 h-auto gap-0 rounded-none">
+        <div className="border-b border-[var(--border)] flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 flex-1 bg-transparent p-0 h-auto gap-0 rounded-none">
             <TabsTrigger
               value="tapechart"
               className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
@@ -533,6 +563,38 @@ export const OperationsPage: React.FC = () => {
               <span>Housekeeping Hub</span>
             </TabsTrigger>
           </TabsList>
+
+          <div className="flex items-center gap-2 pb-1.5 lg:pb-0 shrink-0 justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={toggleOpsExpand}
+              className="h-8 w-8 p-0 rounded-xl cursor-pointer"
+              title={isOpsExpanded ? 'Exit Fullscreen' : 'Enter Fullscreen Command Mode'}
+              aria-label={isOpsExpanded ? 'Exit Fullscreen' : 'Enter Fullscreen Command Mode'}
+            >
+              {isOpsExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsInstantBookingOpen(true)}
+              className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 cursor-pointer"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>Instant Booking</span>
+            </Button>
+
+            <Button
+              size="sm"
+              onClick={() => openNewReservation()}
+              className="h-8 px-3 text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 gap-1.5 rounded-xl shadow-sm cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Booking</span>
+            </Button>
+          </div>
         </div>
 
         {/* Single Unified Filter + Date Tape directly under all 5 PMS Tabs */}
@@ -556,7 +618,32 @@ export const OperationsPage: React.FC = () => {
             toDate={tapeToDate}
             onRangeChange={handleTapeRangeChange}
             leftSlot={
-              activeMainTab === 'rooms' ? (
+              activeMainTab === 'tapechart' ? (
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-xs font-bold">
+                  {(
+                    [
+                      { id: 'hourly', label: 'Hourly' },
+                      { id: 'daily', label: 'Daily' },
+                      { id: 'weekly', label: 'Weekly' },
+                      { id: 'monthly', label: 'Monthly' },
+                    ] as const
+                  ).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleTapeViewModeChange(opt.id)}
+                      className={cn(
+                        'px-3 py-1 rounded-lg transition-all cursor-pointer',
+                        tapeViewMode === opt.id
+                          ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
+                          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              ) : activeMainTab === 'rooms' ? (
                 <OperationsFilterBar
                   inline
                   buildings={buildings}
@@ -618,7 +705,7 @@ export const OperationsPage: React.FC = () => {
                 />
               ) : activeMainTab === 'reservations' ? (
                 <>
-                  <div className="relative w-full sm:w-48">
+                  <div className="relative w-full sm:w-64">
                     <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
@@ -626,7 +713,7 @@ export const OperationsPage: React.FC = () => {
                       onChange={e => setResSearch(e.target.value)}
                       placeholder="Search guest, code, room..."
                       aria-label="Search reservations"
-                      className="h-8 w-full bg-[var(--background)] border border-[var(--border)] rounded-xl pl-8 pr-7 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                      className="h-8 w-full bg-[var(--background)] border border-[var(--border)] rounded-xl pl-8 pr-7 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition-colors"
                     />
                     {resSearch && (
                       <button
@@ -640,57 +727,29 @@ export const OperationsPage: React.FC = () => {
                     )}
                   </div>
 
-                  <select
-                    value={resSourceFilter}
-                    onChange={e => {
-                      setResSourceFilter(e.target.value);
-                      setResPage(1);
-                    }}
-                    aria-label="Filter by booking source"
-                    className="h-8 bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] cursor-pointer"
-                  >
-                    <option value="ALL">All Sources</option>
-                    <option value="WALKIN">Walk-in</option>
-                    <option value="WEBSITE">Website</option>
-                    <option value="DIRECT">Direct</option>
-                    <option value="WHATSAPP">WhatsApp</option>
-                    <option value="OTHER">Other / OTA</option>
-                  </select>
-
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {(
-                      [
-                        { id: 'ALL', label: `All (${resStats.total})` },
-                        { id: 'UNASSIGNED', label: `Unassigned (${resStats.unassigned})` },
-                        { id: 'OVERSTAY', label: `Overstay (${resStats.overstay})`, isOverstayBtn: true },
-                        { id: 'RESERVED', label: 'Reserved' },
-                        { id: 'CHECKED_IN', label: 'Checked In' },
-                        { id: 'CHECKED_OUT', label: 'Checked Out' },
-                        { id: 'CANCELLED', label: 'Cancelled' },
-                        { id: 'NO_SHOW', label: 'No-Show' },
-                      ] as Array<{ id: ReservationStatusFilter; label: string; isOverstayBtn?: boolean }>
-                    ).map(pill => (
-                      <button
-                        key={pill.id}
-                        type="button"
-                        onClick={() => {
-                          setResStatusFilter(pill.id);
-                          setResPage(1);
-                        }}
-                        className={cn(
-                          'h-8 px-2.5 rounded-xl text-xs font-semibold shrink-0 cursor-pointer transition-all',
-                          resStatusFilter === pill.id
-                            ? pill.isOverstayBtn
-                              ? 'bg-rose-600 text-white shadow-2xs'
-                              : 'bg-[var(--foreground)] text-[var(--background)] shadow-2xs'
-                            : pill.isOverstayBtn && resStats.overstay > 0
-                              ? 'bg-rose-500/10 border border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20'
-                              : 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                        )}
+                  <div className="w-36 shrink-0">
+                    <Select
+                      value={resSourceFilter}
+                      onValueChange={val => {
+                        setResSourceFilter(val);
+                        setResPage(1);
+                      }}
+                    >
+                      <SelectTrigger
+                        aria-label="Filter by booking source"
+                        className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]"
                       >
-                        {pill.label}
-                      </button>
-                    ))}
+                        <SelectValue placeholder="All Sources" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All Sources</SelectItem>
+                        <SelectItem value="WALKIN">Walk-in</SelectItem>
+                        <SelectItem value="WEBSITE">Website</SelectItem>
+                        <SelectItem value="DIRECT">Direct</SelectItem>
+                        <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
+                        <SelectItem value="OTHER">Other / OTA</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </>
               ) : activeMainTab === 'kanban' ? (
@@ -775,6 +834,45 @@ export const OperationsPage: React.FC = () => {
                 </>
               ) : undefined
             }
+            bottomSlot={
+              activeMainTab === 'reservations' ? (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(
+                    [
+                      { id: 'ALL', label: `All (${resStats.total})` },
+                      { id: 'UNASSIGNED', label: `Unassigned (${resStats.unassigned})` },
+                      { id: 'OVERSTAY', label: `Overstay (${resStats.overstay})`, isOverstayBtn: true },
+                      { id: 'RESERVED', label: 'Reserved' },
+                      { id: 'CHECKED_IN', label: 'Checked In' },
+                      { id: 'CHECKED_OUT', label: 'Checked Out' },
+                      { id: 'CANCELLED', label: 'Cancelled' },
+                      { id: 'NO_SHOW', label: 'No-Show' },
+                    ] as Array<{ id: ReservationStatusFilter; label: string; isOverstayBtn?: boolean }>
+                  ).map(pill => (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => {
+                        setResStatusFilter(pill.id);
+                        setResPage(1);
+                      }}
+                      className={cn(
+                        'h-7 px-2.5 rounded-lg text-xs font-semibold tabular-nums shrink-0 cursor-pointer transition-colors',
+                        resStatusFilter === pill.id
+                          ? pill.isOverstayBtn
+                            ? 'bg-rose-600 text-white shadow-2xs'
+                            : 'bg-[var(--foreground)] text-[var(--background)] shadow-2xs'
+                          : pill.isOverstayBtn && resStats.overstay > 0
+                            ? 'bg-rose-500/10 border border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20'
+                            : 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      )}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              ) : undefined
+            }
           />
         </div>
 
@@ -786,6 +884,14 @@ export const OperationsPage: React.FC = () => {
             cardSize={cardSize}
             searchQuery={searchQuery}
             statusFilter={boardStatusFilter}
+            summary={board?.summary}
+            filteredTotalCount={board?.filteredTotalCount}
+            boardLimit={boardLimit}
+            onBoardLimitChange={setBoardLimit}
+            onStatusFilterChange={(nextStatus) => {
+              setBoardStatusFilter(nextStatus);
+              setBoardLimit(12);
+            }}
             isToday={isSelectedDateToday}
             onQuickBook={handleQuickBook}
             onCheckIn={id => requestCheckInConfirm(id)}
@@ -813,6 +919,7 @@ export const OperationsPage: React.FC = () => {
         <TabsContent value="tapechart" className="mt-3">
           <TapeChart
             tapeChart={tapeChart}
+            viewMode={tapeViewMode}
             fromDate={tapeFromDate}
             toDate={tapeToDate}
             onDateChange={handleGlobalDateChange}
@@ -876,6 +983,7 @@ export const OperationsPage: React.FC = () => {
             onCancelReservation={handleCancelReservation}
             onMarkNoShow={handleMarkNoShow}
             onFetchHistory={fetchReservationHistory}
+            onExportAll={fetchAllMatchingReservations}
           />
         </TabsContent>
       </Tabs>
@@ -887,6 +995,12 @@ export const OperationsPage: React.FC = () => {
         onClose={handleCloseAssignModal}
         onFetchQuote={fetchRoomChangeQuote}
         onConfirm={handleConfirmRoomAssignment}
+      />
+
+      <InstantBookingModal
+        isOpen={isInstantBookingOpen}
+        onClose={() => setIsInstantBookingOpen(false)}
+        defaultDate={selectedDate}
       />
 
       {/* Confirmation Dialog for Check-In, Check-Out & Undo Check-Out -> Check-In */}

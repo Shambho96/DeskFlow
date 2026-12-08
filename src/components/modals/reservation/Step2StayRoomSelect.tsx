@@ -172,7 +172,13 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {activeCategories.map(cat => {
             const catAvail = categoryAvailability.find(c => c.categoryId === cat.id);
-            const availCount = catAvail?.availableCount;
+            const readyRoomCount = availableRooms.filter(
+              r => r.categoryId === cat.id && r.isAvailable && r.isReady
+            ).length;
+            const availCount =
+              catAvail && !isRoomsLoading
+                ? Math.min(catAvail.availableCount, readyRoomCount)
+                : catAvail?.availableCount;
             const totalCount = catAvail?.totalRooms;
             const isSoldOut = availCount !== undefined && availCount <= 0;
 

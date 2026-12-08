@@ -2,6 +2,7 @@ import type { BookingSource } from '../../../types/operations';
 import {
   calculateStayFinancialsExact,
   type StayFinancialCalculation,
+  type TaxSlabRule,
 } from '../../../lib/bookingValidation';
 
 export const normalizeIdType = (val?: string): string => {
@@ -53,5 +54,6 @@ export type StayFinancialSummary = StayFinancialCalculation;
 export const calculateStayFinancials = (
   checkIn: string,
   checkOut: string,
-  nightlyRate: number
-): StayFinancialSummary => calculateStayFinancialsExact(checkIn, checkOut, nightlyRate);
+  nightlyRate: number,
+  taxRules?: TaxSlabRule[]
+): StayFinancialSummary => calculateStayFinancialsExact(checkIn, checkOut, nightlyRate, taxRules);

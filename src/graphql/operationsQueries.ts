@@ -50,15 +50,35 @@ const RESERVATION_FULL_FIELDS = `
   refundAmount
   refundStatus
   cancellationPolicyApplied
+  registrationToken
+  registrationCompletedAt
+  isProfileComplete
   guest {
     ${GUEST_CORE_FIELDS}
   }
 `;
 
 export const GET_OPERATIONS_BOARD = `
-  query GetOperationsBoard($dateStr: String!, $buildingId: Int, $floorId: Int) {
-    operationsBoard(dateStr: $dateStr, buildingId: $buildingId, floorId: $floorId) {
+  query GetOperationsBoard(
+    $dateStr: String!
+    $buildingId: Int
+    $floorId: Int
+    $statusFilter: String
+    $search: String
+    $limit: Int
+    $offset: Int
+  ) {
+    operationsBoard(
+      dateStr: $dateStr
+      buildingId: $buildingId
+      floorId: $floorId
+      statusFilter: $statusFilter
+      search: $search
+      limit: $limit
+      offset: $offset
+    ) {
       date
+      filteredTotalCount
       summary {
         totalRooms
         availableRooms
@@ -67,6 +87,7 @@ export const GET_OPERATIONS_BOARD = `
         oooRooms
         bookedCount
         occupancyPercentage
+        cleaningRooms
       }
       buildings {
         id

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   BedDouble,
@@ -11,6 +11,12 @@ import {
   Edit3,
   ChevronLeft,
   ChevronRight,
+  Columns3,
+  Check,
+  RotateCcw,
+  Download,
+  FileSpreadsheet,
+  FileText,
 } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
 import { diffNights } from '../../lib/bookingValidation';
@@ -69,6 +75,7 @@ interface ReservationListTabProps {
   onCancelReservation?: (reservationId: number, reason: string, retainedAmount?: number) => Promise<void>;
   onMarkNoShow?: (reservationId: number, reason?: string, retainedAmount?: number) => Promise<void>;
   onFetchHistory?: (reservationId: number) => Promise<ReservationAuditEntry[]>;
+  onExportAll?: () => Promise<ReservationRecord[]>;
 }
 
 const SOURCE_BADGE: Record<BookingSource, string> = {
@@ -86,6 +93,40 @@ const STATUS_BADGE: Record<string, string> = {
   CANCELLED: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25',
   NO_SHOW: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/25',
 };
+
+type ReservationColumnKey =
+  | 'booking'
+  | 'guest'
+  | 'room'
+  | 'stay'
+  | 'tagsNotes'
+  | 'amount'
+  | 'status'
+  | 'actions';
+
+const RESERVATION_COLUMNS: Array<{ key: ReservationColumnKey; label: string }> = [
+  { key: 'booking', label: 'Booking' },
+  { key: 'guest', label: 'Guest' },
+  { key: 'room', label: 'Room' },
+  { key: 'stay', label: 'Stay' },
+  { key: 'tagsNotes', label: 'Tags & Notes' },
+  { key: 'amount', label: 'Amount' },
+  { key: 'status', label: 'Status' },
+  { key: 'actions', label: 'Actions' },
+];
+
+const DEFAULT_VISIBLE_COLS: Record<ReservationColumnKey, boolean> = {
+  booking: true,
+  guest: true,
+  room: true,
+  stay: true,
+  tagsNotes: true,
+  amount: true,
+  status: true,
+  actions: true,
+};
+
+const COLS_STORAGE_KEY = 'pms_reservation_visible_cols_v1';
 
 function calcNights(checkIn: string, checkOut: string) {
   return diffNights(checkIn, checkOut);
@@ -118,9 +159,164 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
   onCancelReservation,
   onMarkNoShow,
   onFetchHistory,
+  onExportAll,
 }) => {
   // View Details Dialog State
   const [selectedReservationId, setSelectedReservationId] = useState<number | null>(null);
+  const [isColsMenuOpen, setIsColsMenuOpen] = useState(false);
+  const colsMenuRef = useRef<HTMLDivElement | null>(null);
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const [visibleCols, setVisibleCols] = useState<Record<ReservationColumnKey, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem(COLS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<Record<ReservationColumnKey, boolean>>;
+        return { ...DEFAULT_VISIBLE_COLS, ...parsed };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_VISIBLE_COLS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COLS_STORAGE_KEY, JSON.stringify(visibleCols));
+    } catch {
+      // ignore storage errors
+    }
+  }, [visibleCols]);
+
+  useEffect(() => {
+    if (!isColsMenuOpen && !isExportMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (colsMenuRef.current && !colsMenuRef.current.contains(e.target as Node)) {
+        setIsColsMenuOpen(false);
+      }
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setIsExportMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isColsMenuOpen, isExportMenuOpen]);
+
+  const handleExport = async (format: 'excel' | 'csv') => {
+    setIsExportMenuOpen(false);
+    setIsExporting(true);
+    try {
+      const rowsToExport =
+        onExportAll && totalCount > reservations.length
+          ? await onExportAll()
+          : reservations;
+
+      const exportCols: Array<{ header: string; getValue: (r: ReservationRecord) => string | number }> = [];
+      if (visibleCols.booking) {
+        exportCols.push({ header: 'Booking Code', getValue: r => r.reservationCode });
+        exportCols.push({ header: 'Source', getValue: r => r.bookingSource });
+      }
+      if (visibleCols.guest) {
+        exportCols.push({ header: 'Guest Name', getValue: r => r.guest.fullName });
+        exportCols.push({ header: 'Phone', getValue: r => r.guest.phone || '' });
+        exportCols.push({ header: 'VIP', getValue: r => r.guest.vipStatus || 'STANDARD' });
+      }
+      if (visibleCols.room) {
+        exportCols.push({ header: 'Category', getValue: r => r.categoryName });
+        exportCols.push({ header: 'Room', getValue: r => r.roomNumber || 'Unassigned' });
+      }
+      if (visibleCols.stay) {
+        exportCols.push({ header: 'Check-In', getValue: r => r.checkInDate });
+        exportCols.push({ header: 'Check-Out', getValue: r => r.checkOutDate });
+        exportCols.push({ header: 'Nights', getValue: r => calcNights(r.checkInDate, r.checkOutDate) });
+        exportCols.push({ header: 'Adults', getValue: r => r.adultsCount });
+        exportCols.push({ header: 'Children', getValue: r => r.childrenCount });
+      }
+      if (visibleCols.tagsNotes) {
+        exportCols.push({
+          header: 'Tags',
+          getValue: r =>
+            (r.specialRequests?.length ? r.specialRequests : r.guest.specialRequests ?? []).join(', '),
+        });
+        exportCols.push({ header: 'Notes', getValue: r => r.reservationNotes || '' });
+      }
+      if (visibleCols.amount) {
+        exportCols.push({ header: 'Grand Total', getValue: r => r.grandTotal });
+        exportCols.push({ header: 'Paid Amount', getValue: r => r.paidAmount });
+        exportCols.push({ header: 'Balance Due', getValue: r => r.balanceDue });
+      }
+      if (visibleCols.status) {
+        exportCols.push({ header: 'Status', getValue: r => r.status });
+        exportCols.push({ header: 'Overstay', getValue: r => (r.isOverstay ? 'YES' : 'NO') });
+        exportCols.push({
+          header: 'KYC Status',
+          getValue: r => (r.isProfileComplete === false ? 'PENDING' : 'COMPLETE'),
+        });
+      }
+
+      if (exportCols.length === 0) {
+        exportCols.push({ header: 'Booking Code', getValue: r => r.reservationCode });
+      }
+
+      const dateTag = selectedDate || new Date().toISOString().slice(0, 10);
+
+      if (format === 'csv') {
+        const escapeCsv = (val: string | number) => {
+          const str = String(val ?? '');
+          return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+        };
+        const headerLine = exportCols.map(c => escapeCsv(c.header)).join(',');
+        const bodyLines = rowsToExport.map(r => exportCols.map(c => escapeCsv(c.getValue(r))).join(','));
+        const csvContent = '\uFEFF' + [headerLine, ...bodyLines].join('\r\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `reservations-${dateTag}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } else {
+        const XLSX = await import('xlsx');
+        const sheetRows = rowsToExport.map(r => {
+          const row: Record<string, string | number> = {};
+          for (const col of exportCols) {
+            row[col.header] = col.getValue(r);
+          }
+          return row;
+        });
+        const ws = XLSX.utils.json_to_sheet(sheetRows);
+        ws['!cols'] = exportCols.map(col => ({
+          wch: Math.max(
+            col.header.length + 2,
+            ...rowsToExport.map(r => String(col.getValue(r) ?? '').length + 2),
+            12
+          ),
+        }));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Reservations');
+        XLSX.writeFile(wb, `reservations-${dateTag}.xlsx`);
+      }
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const toggleColumn = (key: ReservationColumnKey) => {
+    setVisibleCols(prev => {
+      const activeCount = Object.values(prev).filter(Boolean).length;
+      if (prev[key] && activeCount <= 1) return prev; // keep at least 1 column visible
+      return { ...prev, [key]: !prev[key] };
+    });
+  };
+
+  const resetColumns = () => {
+    setVisibleCols(DEFAULT_VISIBLE_COLS);
+  };
+
+  const visibleColCount = Object.values(visibleCols).filter(Boolean).length;
 
   const selectedReservation = useMemo(
     () => reservations.find(r => r.id === selectedReservationId) ?? null,
@@ -151,48 +347,7 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
   const endItem = Math.min(totalCount, page * pageSize);
 
   return (
-    <div className="space-y-4 text-left">
-      {/* ─── KPI STRIP ──────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
-          <div className="text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
-            Total Reservations
-          </div>
-          <div className="text-2xl font-black text-[var(--foreground)] mt-1">{stats.total}</div>
-        </div>
-        <div
-          onClick={() => onStatusFilterChange('UNASSIGNED')}
-          className={cn(
-            'p-4 rounded-2xl border cursor-pointer transition-colors shadow-2xs',
-            stats.unassigned > 0
-              ? 'bg-amber-500/10 border-amber-500/35 hover:bg-amber-500/15'
-              : 'bg-[var(--card)] border-[var(--border)] hover:bg-[var(--muted)]/30'
-          )}
-        >
-          <div className="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            <span>Pending Allotment</span>
-          </div>
-          <div className="text-2xl font-black text-[var(--foreground)] mt-1">{stats.unassigned}</div>
-        </div>
-        <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
-          <div className="text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
-            {selectedDate ? `Arrivals (${selectedDate})` : 'Arriving Today'}
-          </div>
-          <div className="text-2xl font-black text-[var(--foreground)] mt-1">
-            {stats.arrivingToday}
-          </div>
-        </div>
-        <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xs">
-          <div className="text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
-            In-House (Checked In)
-          </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-            {stats.checkedIn}
-          </div>
-        </div>
-      </div>
-
+    <div className="space-y-3 text-left">
       {/* ─── FILTER BAR (hidden when rendered in unified top tape) ──────────── */}
       {!hideFilterBar && (
         <div className="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
@@ -268,13 +423,9 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
           </div>
         </div>
       ) : isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map(i => (
-            <div key={i} className="h-28 rounded-2xl bg-[var(--card)] border border-[var(--border)] animate-pulse" />
-          ))}
-        </div>
+        <div className="h-56 rounded-xl bg-[var(--card)] border border-[var(--border)] animate-pulse" />
       ) : reservations.length === 0 ? (
-        <div className="p-10 rounded-2xl bg-[var(--card)] border border-dashed border-[var(--border)] text-center space-y-1.5">
+        <div className="p-8 rounded-xl bg-[var(--card)] border border-dashed border-[var(--border)] text-center space-y-1.5">
           <div className="text-xs font-semibold text-[var(--foreground)]">
             {selectedDate
               ? `No reservations found for ${selectedDate}.`
@@ -285,243 +436,355 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
-          {reservations.map(res => {
-            const nights = calcNights(res.checkInDate, res.checkOutDate);
-            const tags = res.specialRequests?.length
-              ? res.specialRequests
-              : res.guest.specialRequests ?? [];
-            const isUnassigned = !res.roomId;
-            const isTerminal = isTerminalStatus(res.status);
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          {/* Table Utility Strip: Count + Export + Column Visibility Selector */}
+          <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--muted)]/20">
+            <span className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
+              Showing <strong className="text-[var(--foreground)]">{startItem}–{endItem}</strong> of{' '}
+              <strong className="text-[var(--foreground)]">{totalCount}</strong>
+            </span>
 
-            return (
-              <div
-                key={res.id}
-                onClick={() => openDetailsModal(res)}
-                className="p-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/50 hover:shadow-md transition-all cursor-pointer space-y-3 shadow-2xs"
-              >
-                {/* Top Bar: Code + Status + Source (Left) · Grand Total & Balance (Right) */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]/70">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-black text-sm text-[var(--foreground)] px-2 py-0.5 rounded-lg bg-[var(--muted)] border border-[var(--border)]">
-                      {res.reservationCode}
-                    </span>
-                    <span
-                      className={cn(
-                        'px-2.5 py-0.5 rounded-full text-xs font-bold border',
-                        STATUS_BADGE[res.status] || ''
-                      )}
-                    >
-                      {res.status}
-                    </span>
-                    {res.isOverstay && (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-600 text-white">
-                        OVERSTAY
-                      </span>
-                    )}
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 rounded-full text-xs font-bold border',
-                        SOURCE_BADGE[res.bookingSource] || SOURCE_BADGE.OTHER
-                      )}
-                    >
-                      {res.bookingSource}
-                    </span>
-                  </div>
+            <div className="flex items-center gap-2">
+              <div className="relative" ref={exportMenuRef}>
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => setIsExportMenuOpen(prev => !prev)}
+                  className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[11px] font-semibold text-[var(--foreground)] cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5 text-[var(--primary)]" />
+                  <span>{isExporting ? 'Exporting...' : 'Export'}</span>
+                </button>
 
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-base font-black text-[var(--foreground)]">
-                      {formatCurrency(res.grandTotal)}
-                    </span>
-                    {res.balanceDue > 0 ? (
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25">
-                        Due: {formatCurrency(res.balanceDue)}
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                        Paid
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Middle Grid: 3 Cleanly Separated Info Boxes */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-sm">
-                  {/* Box 1: Guest Info */}
-                  <div className="md:col-span-4 p-2.5 rounded-xl bg-[var(--muted)]/35 border border-[var(--border)]/60 space-y-1">
-                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
-                      Guest
-                    </div>
-                    <div className="text-base font-bold text-[var(--foreground)] flex items-center gap-1.5 flex-wrap leading-snug">
-                      <span>{res.guest.fullName}</span>
-                      {res.guest.vipStatus && res.guest.vipStatus !== 'STANDARD' && (
-                        <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
-                          {res.guest.vipStatus}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-sm font-mono text-[var(--muted-foreground)]">
-                      {res.guest.phone}
-                    </div>
-                  </div>
-
-                  {/* Box 2: Room & Stay Dates */}
-                  <div className="md:col-span-4 p-2.5 rounded-xl bg-[var(--muted)]/35 border border-[var(--border)]/60 space-y-1">
-                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
-                      Room &amp; Stay
-                    </div>
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-sm font-bold text-[var(--foreground)]">{res.categoryName}</span>
-                      {isTerminal ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] font-semibold text-xs">
-                          <BedDouble className="w-3.5 h-3.5" />
-                          <span>{res.roomNumber ? `Room ${res.roomNumber}` : 'Unassigned'}</span>
-                        </span>
-                      ) : isUnassigned ? (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            onAssignRoom(res);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 font-bold text-xs hover:bg-amber-500/25 cursor-pointer"
-                        >
-                          <AlertTriangle className="w-3.5 h-3.5" />
-                          <span>Unassigned · Assign</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            onAssignRoom(res);
-                          }}
-                          title="Change assigned room"
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-semibold text-xs hover:bg-[var(--muted)] cursor-pointer"
-                        >
-                          <BedDouble className="w-3.5 h-3.5 text-[var(--primary)]" />
-                          <span>Room {res.roomNumber}</span>
-                        </button>
-                      )}
-                    </div>
-                    <div className="text-sm text-[var(--muted-foreground)]">
-                      <span className="font-semibold text-[var(--foreground)]">
-                        {res.checkInDate} → {res.checkOutDate}
-                      </span>{' '}
-                      · {nights} Night{nights > 1 ? 's' : ''} · {res.adultsCount}A
-                      {res.childrenCount > 0 ? ` ${res.childrenCount}C` : ''}
-                    </div>
-                  </div>
-
-                  {/* Box 3: Requests & Notes */}
-                  <div className="md:col-span-4 p-2.5 rounded-xl bg-[var(--muted)]/35 border border-[var(--border)]/60 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
-                        Tags &amp; Notes
-                      </span>
-                      {!isTerminal && (
-                        <button
-                          type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            onEditReservation(res);
-                          }}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer"
-                        >
-                          <Edit3 className="w-3 h-3" />
-                          <span>{tags.length || res.reservationNotes ? 'Edit' : 'Add'}</span>
-                        </button>
-                      )}
-                    </div>
-                    {tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {tags.map(tag => (
-                          <span
-                            key={tag}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20"
-                          >
-                            <Tag className="w-3 h-3" />
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    {res.reservationNotes ? (
-                      <div className="flex items-start gap-1 text-sm text-[var(--muted-foreground)]">
-                        <StickyNote className="w-3.5 h-3.5 shrink-0 mt-1 text-amber-500" />
-                        <span className="line-clamp-2">{res.reservationNotes}</span>
-                      </div>
-                    ) : (
-                      tags.length === 0 && (
-                        <span className="text-sm text-[var(--muted-foreground)]/60">
-                          No special requests or notes
-                        </span>
-                      )
-                    )}
-                  </div>
-                </div>
-
-                {/* Bottom Action Strip */}
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[var(--border)]/60">
-                  {res.status === 'RESERVED' && (
+                {isExportMenuOpen && (
+                  <div className="absolute right-0 mt-1.5 w-44 p-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-xl z-30 space-y-0.5">
                     <button
                       type="button"
-                      onClick={e => {
-                        e.stopPropagation();
-                        onCheckIn(res);
-                      }}
-                      className="h-8 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      onClick={() => void handleExport('excel')}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)]/60 cursor-pointer transition-colors"
                     >
-                      <LogIn className="w-3.5 h-3.5" />
-                      <span>Check In</span>
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Export Excel (.xlsx)</span>
                     </button>
-                  )}
-                  {res.status === 'CHECKED_IN' && (
                     <button
                       type="button"
-                      onClick={e => {
-                        e.stopPropagation();
-                        onCheckOut(res);
-                      }}
-                      className="h-8 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 border border-amber-500/30 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      onClick={() => void handleExport('csv')}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)]/60 cursor-pointer transition-colors"
                     >
-                      <LogOut className="w-3.5 h-3.5" />
-                      <span>Check Out</span>
+                      <FileText className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                      <span>Export CSV (.csv)</span>
                     </button>
-                  )}
-                  {!isTerminal && (
-                    <button
-                      type="button"
-                      onClick={e => {
-                        e.stopPropagation();
-                        onEditReservation(res);
-                      }}
-                      className="h-8 px-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                      title="Edit Reservation"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={e => {
-                      e.stopPropagation();
-                      onOpenFolio(res);
-                    }}
-                    className="h-8 px-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[var(--foreground)] font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                    title="Open Folio"
-                  >
-                    <Receipt className="w-3.5 h-3.5 text-[var(--primary)]" />
-                    <span>Folio</span>
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
-            );
-          })}
+
+              <div className="relative" ref={colsMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsColsMenuOpen(prev => !prev)}
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--muted)] text-[11px] font-semibold text-[var(--foreground)] cursor-pointer transition-colors"
+              >
+                <Columns3 className="w-3.5 h-3.5 text-[var(--primary)]" />
+                <span>Columns ({visibleColCount}/{RESERVATION_COLUMNS.length})</span>
+              </button>
+
+              {isColsMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-48 p-1.5 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-xl z-30 space-y-0.5">
+                  <div className="flex items-center justify-between px-2 py-1 border-b border-[var(--border)] mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                      Visible Columns
+                    </span>
+                    <button
+                      type="button"
+                      onClick={resetColumns}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                    >
+                      <RotateCcw className="w-2.5 h-2.5" />
+                      Reset
+                    </button>
+                  </div>
+                  {RESERVATION_COLUMNS.map(col => {
+                    const checked = visibleCols[col.key];
+                    return (
+                      <button
+                        key={col.key}
+                        type="button"
+                        onClick={() => toggleColumn(col.key)}
+                        className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)]/60 cursor-pointer transition-colors"
+                      >
+                        <span>{col.label}</span>
+                        <span
+                          className={cn(
+                            'w-4 h-4 rounded flex items-center justify-center border',
+                            checked
+                              ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-foreground)]'
+                              : 'border-[var(--border)] bg-[var(--background)]'
+                          )}
+                        >
+                          {checked && <Check className="w-3 h-3" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-[var(--muted)]/50 border-b border-[var(--border)] text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">
+                <tr>
+                  {visibleCols.booking && <th className="py-2.5 px-3 font-semibold text-left">Booking</th>}
+                  {visibleCols.guest && <th className="py-2.5 px-3 font-semibold text-left">Guest</th>}
+                  {visibleCols.room && <th className="py-2.5 px-3 font-semibold text-left">Room</th>}
+                  {visibleCols.stay && <th className="py-2.5 px-3 font-semibold text-left">Stay</th>}
+                  {visibleCols.tagsNotes && <th className="py-2.5 px-3 font-semibold text-left">Tags &amp; Notes</th>}
+                  {visibleCols.amount && <th className="py-2.5 px-3 font-semibold text-right">Amount</th>}
+                  {visibleCols.status && <th className="py-2.5 px-3 font-semibold text-left">Status</th>}
+                  {visibleCols.actions && <th className="py-2.5 px-3 font-semibold text-right">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {reservations.map(res => {
+                  const nights = calcNights(res.checkInDate, res.checkOutDate);
+                  const tags = res.specialRequests?.length
+                    ? res.specialRequests
+                    : res.guest.specialRequests ?? [];
+                  const isUnassigned = !res.roomId;
+                  const isTerminal = isTerminalStatus(res.status);
+
+                  return (
+                    <tr
+                      key={res.id}
+                      onClick={() => openDetailsModal(res)}
+                      className="hover:bg-[var(--muted)]/30 transition-colors cursor-pointer align-middle"
+                    >
+                      {visibleCols.booking && (
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <div className="font-mono font-bold text-[var(--foreground)]">
+                          {res.reservationCode}
+                        </div>
+                        <span
+                          className={cn(
+                            'inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold border',
+                            SOURCE_BADGE[res.bookingSource] || SOURCE_BADGE.OTHER
+                          )}
+                        >
+                          {res.bookingSource}
+                        </span>
+                      </td>
+                      )}
+
+                      {visibleCols.guest && (
+                      <td className="py-3.5 px-3 min-w-[140px]">
+                        <div className="font-semibold text-[var(--foreground)] flex items-center gap-1.5">
+                          <span className="truncate max-w-[150px]">{res.guest.fullName}</span>
+                          {res.guest.vipStatus && res.guest.vipStatus !== 'STANDARD' && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0">
+                              {res.guest.vipStatus}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-mono text-[var(--muted-foreground)]">
+                          {res.guest.phone}
+                        </div>
+                      </td>
+                      )}
+
+                      {visibleCols.room && (
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <div className="font-medium text-[var(--foreground)]">{res.categoryName}</div>
+                        <div className="mt-0.5">
+                          {isTerminal ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] text-[var(--muted-foreground)]">
+                              <BedDouble className="w-3 h-3" />
+                              {res.roomNumber ? `Room ${res.roomNumber}` : 'Unassigned'}
+                            </span>
+                          ) : isUnassigned ? (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onAssignRoom(res);
+                              }}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30 font-bold text-[10px] hover:bg-amber-500/25 cursor-pointer"
+                            >
+                              <AlertTriangle className="w-2.5 h-2.5" />
+                              <span>Assign</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onAssignRoom(res);
+                              }}
+                              title="Change assigned room"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--muted)] text-[var(--foreground)] font-semibold text-[10px] hover:bg-[var(--muted)]/80 cursor-pointer"
+                            >
+                              <BedDouble className="w-2.5 h-2.5 text-[var(--primary)]" />
+                              <span>Room {res.roomNumber}</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      )}
+
+                      {visibleCols.stay && (
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <div className="font-medium text-[var(--foreground)]">
+                          {res.checkInDate.slice(5)} → {res.checkOutDate.slice(5)}
+                        </div>
+                        <div className="text-[11px] text-[var(--muted-foreground)]">
+                          {nights}N · {res.adultsCount}A{res.childrenCount > 0 ? ` ${res.childrenCount}C` : ''}
+                        </div>
+                      </td>
+                      )}
+
+                      {visibleCols.tagsNotes && (
+                      <td className="py-3.5 px-3 max-w-[180px]">
+                        <div className="space-y-0.5 min-w-0">
+                          {tags.length > 0 && (
+                            <div className="flex flex-wrap gap-1">
+                              {tags.slice(0, 2).map(tag => (
+                                <span
+                                  key={tag}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20"
+                                >
+                                  <Tag className="w-2.5 h-2.5" />
+                                  {tag}
+                                </span>
+                              ))}
+                              {tags.length > 2 && (
+                                <span className="text-[10px] text-[var(--muted-foreground)] font-semibold">
+                                  +{tags.length - 2}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {res.reservationNotes ? (
+                            <div className="flex items-center gap-1 text-[11px] text-[var(--muted-foreground)] min-w-0">
+                              <StickyNote className="w-3 h-3 shrink-0 text-amber-500" />
+                              <span className="truncate">{res.reservationNotes}</span>
+                            </div>
+                          ) : (
+                            tags.length === 0 && (
+                              <span className="text-[11px] text-[var(--muted-foreground)]/60">—</span>
+                            )
+                          )}
+                        </div>
+                      </td>
+                      )}
+
+                      {visibleCols.amount && (
+                      <td className="py-3.5 px-3 text-right whitespace-nowrap tabular-nums">
+                        <div className="font-bold text-[var(--foreground)]">
+                          {formatCurrency(res.grandTotal)}
+                        </div>
+                        {res.balanceDue > 0 ? (
+                          <div className="text-[10px] font-semibold text-rose-500">
+                            Due: {formatCurrency(res.balanceDue)}
+                          </div>
+                        ) : (
+                          <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            Paid
+                          </div>
+                        )}
+                      </td>
+                      )}
+
+                      {visibleCols.status && (
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={cn(
+                              'px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                              STATUS_BADGE[res.status] || ''
+                            )}
+                          >
+                            {res.status}
+                          </span>
+                          {res.isOverstay && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-rose-600 text-white">
+                              OVERSTAY
+                            </span>
+                          )}
+                          {!isTerminal && res.isProfileComplete === false && (
+                            <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                              KYC PENDING
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      )}
+
+                      {visibleCols.actions && (
+                      <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          {res.status === 'RESERVED' && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onCheckIn(res);
+                              }}
+                              className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <LogIn className="w-3 h-3" />
+                              <span>Check In</span>
+                            </button>
+                          )}
+                          {res.status === 'CHECKED_IN' && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onCheckOut(res);
+                              }}
+                              className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <LogOut className="w-3 h-3" />
+                              <span>Check Out</span>
+                            </button>
+                          )}
+                          {!isTerminal && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                onEditReservation(res);
+                              }}
+                              className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--muted)] text-[var(--foreground)] cursor-pointer"
+                              title="Edit Reservation"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={e => {
+                              e.stopPropagation();
+                              onOpenFolio(res);
+                            }}
+                            className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--muted)] text-[var(--foreground)] cursor-pointer"
+                            title="Open Folio"
+                          >
+                            <Receipt className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
           {/* ─── PAGINATION FOOTER ──────────────────────────────────────────── */}
-          <div className="px-4 py-3 rounded-2xl border border-[var(--border)] bg-[var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
+          <div className="px-3.5 py-2.5 border-t border-[var(--border)] bg-[var(--muted)]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
             <div className="flex items-center gap-3 text-[var(--muted-foreground)]">
               <span>
                 Showing <strong className="text-[var(--foreground)]">{startItem}</strong>–

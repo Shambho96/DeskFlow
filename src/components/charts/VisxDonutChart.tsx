@@ -17,6 +17,10 @@ export interface VisxDonutChartProps {
   totalCount: number;
   height?: number;
   className?: string;
+  centerValue?: number;
+  centerSuffix?: string;
+  centerLabel?: string;
+  emptyText?: string;
 }
 
 const DonutInner: React.FC<{
@@ -24,7 +28,20 @@ const DonutInner: React.FC<{
   totalCount: number;
   width: number;
   height: number;
-}> = ({ data, totalCount, width, height }) => {
+  centerValue?: number;
+  centerSuffix?: string;
+  centerLabel?: string;
+  emptyText?: string;
+}> = ({
+  data,
+  totalCount,
+  width,
+  height,
+  centerValue,
+  centerSuffix = '',
+  centerLabel = 'Bookings',
+  emptyText = 'No channel data',
+}) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const radius = Math.min(width, height) / 2;
@@ -50,7 +67,7 @@ const DonutInner: React.FC<{
   if (width < 30 || height < 30 || data.length === 0) {
     return (
       <div className="h-full flex items-center justify-center text-xs text-[var(--muted-foreground)]">
-        No channel data
+        {emptyText}
       </div>
     );
   }
@@ -80,8 +97,8 @@ const DonutInner: React.FC<{
                 key={`donut-slice-${slice.data.name}-${i}`}
                 d={pathD}
                 fill={slice.data.color}
-                stroke={isHovered ? 'var(--foreground)' : 'var(--card)'}
-                strokeWidth={isHovered ? 2.5 : 1.5}
+                stroke="var(--card)"
+                strokeWidth={1.5}
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{
                   opacity: hoveredIdx === null || isHovered ? 1 : 0.4,
@@ -104,12 +121,13 @@ const DonutInner: React.FC<{
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
         <div className="text-xl sm:text-2xl font-black text-[var(--foreground)] tracking-tight">
           <NumberFlow
-            value={activeItem ? activeItem.count : totalCount}
+            value={activeItem ? activeItem.count : (centerValue ?? totalCount)}
+            suffix={activeItem ? '' : centerSuffix}
             transformTiming={{ duration: 350, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
           />
         </div>
         <span className="text-[10px] text-[var(--muted-foreground)] font-semibold uppercase tracking-wider">
-          {activeItem ? activeItem.name : 'Bookings'}
+          {activeItem ? activeItem.name : centerLabel}
         </span>
       </div>
 
@@ -141,6 +159,10 @@ export const VisxDonutChart: React.FC<VisxDonutChartProps> = ({
   totalCount,
   height = 176,
   className = '',
+  centerValue,
+  centerSuffix,
+  centerLabel,
+  emptyText,
 }) => {
   return (
     <div style={{ height }} className={`w-full relative ${className}`}>
@@ -151,6 +173,10 @@ export const VisxDonutChart: React.FC<VisxDonutChartProps> = ({
             totalCount={totalCount}
             width={width}
             height={pHeight || height}
+            centerValue={centerValue}
+            centerSuffix={centerSuffix}
+            centerLabel={centerLabel}
+            emptyText={emptyText}
           />
         )}
       </ParentSize>

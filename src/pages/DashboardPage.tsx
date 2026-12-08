@@ -18,7 +18,9 @@ import {
   Share2,
   Sparkles,
   TrendingUp,
-  Wrench
+  UserCheck,
+  Wrench,
+  Zap
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Button } from '../components/ui/Button';
@@ -26,6 +28,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { DatePicker } from '../components/ui/DatePicker';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/Dialog';
 import { PhoneNumberDisplay } from '../components/ui/PhoneNumberDisplay';
+import { InstantBookingModal } from '../components/modals/InstantBookingModal';
 import { useModal } from '../context/ModalContext';
 import { useUser } from '../hooks/useUser';
 import { useOutlets, outletLabel } from '../hooks/useOutlets';
@@ -51,6 +54,7 @@ export const DashboardPage: React.FC = () => {
   const [chartType, setChartType] = useState<'combo' | 'bar' | 'area'>('combo');
   const [isTaggedDialogOpen, setIsTaggedDialogOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isInstantBookingOpen, setIsInstantBookingOpen] = useState(false);
 
   // Initialize selected date to today (YYYY-MM-DD local)
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -130,6 +134,39 @@ export const DashboardPage: React.FC = () => {
     rooms: [],
   };
   const categoryPerformance = analytics?.categoryPerformance || [];
+  const guestRetention = React.useMemo(
+    () =>
+      analytics?.guestRetention || {
+        newGuestsCount: 0,
+        repeatGuestsCount: 0,
+        newGuestsPct: 0,
+        repeatGuestsPct: 0,
+        newGuestsRevenue: 0,
+        repeatGuestsRevenue: 0,
+        totalGuests: 0,
+      },
+    [analytics?.guestRetention]
+  );
+
+  const guestRetentionSlices = React.useMemo(() => {
+    if (guestRetention.totalGuests <= 0) return [];
+    return [
+      {
+        name: 'New Guests',
+        count: guestRetention.newGuestsCount,
+        percentage: guestRetention.newGuestsPct,
+        revenue: guestRetention.newGuestsRevenue,
+        color: 'var(--chart-1)',
+      },
+      {
+        name: 'Repeat Guests',
+        count: guestRetention.repeatGuestsCount,
+        percentage: guestRetention.repeatGuestsPct,
+        revenue: guestRetention.repeatGuestsRevenue,
+        color: 'var(--primary)',
+      },
+    ];
+  }, [guestRetention]);
 
   const heatmapData = React.useMemo(() => {
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -179,6 +216,15 @@ export const DashboardPage: React.FC = () => {
           >
             <Share2 className="w-4 h-4 text-[var(--primary)]" />
             <span>Share Booking Link</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setIsInstantBookingOpen(true)}
+            className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 font-bold gap-1.5 cursor-pointer shadow-xs"
+          >
+            <Zap className="w-4 h-4" />
+            <span>Instant Booking</span>
           </Button>
           <Button
             size="sm"
@@ -554,8 +600,64 @@ export const DashboardPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* DAILY OPERATIONS & COMPLAINT CALENDAR HEATMAP (col-span-12) */}
-        <Card className="col-span-12 hover:border-[var(--primary)]/40 transition-all shadow-xs">
+        {/* NEW VS REPEAT GUESTS DONUT (col-span-12 lg:col-span-4) */}
+        <Card className="col-span-12 lg:col-span-4 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-[var(--primary)]" />
+              New vs. Repeat Guests
+            </CardTitle>
+            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+              Guest retention split &amp; revenue contribution
+            </p>
+          </CardHeader>
+          <CardContent className="p-5 space-y-3">
+            <VisxDonutChart
+              data={guestRetentionSlices}
+              totalCount={guestRetention.totalGuests}
+              centerValue={guestRetention.repeatGuestsPct}
+              centerSuffix="%"
+              centerLabel="Repeat Rate"
+              emptyText="No guest stay data"
+              height={176}
+            />
+
+            <div className="space-y-2 pt-2 border-t border-[var(--border)]">
+              {[
+                {
+                  label: 'New Guests',
+                  count: guestRetention.newGuestsCount,
+                  pct: guestRetention.newGuestsPct,
+                  revenue: guestRetention.newGuestsRevenue,
+                  color: 'var(--chart-1)',
+                },
+                {
+                  label: 'Repeat Guests',
+                  count: guestRetention.repeatGuestsCount,
+                  pct: guestRetention.repeatGuestsPct,
+                  revenue: guestRetention.repeatGuestsRevenue,
+                  color: 'var(--primary)',
+                },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center justify-between text-xs gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="text-[var(--foreground)] font-medium">{item.label}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 font-mono tabular-nums">
+                    <span className="text-[var(--muted-foreground)] text-[11px]">
+                      {item.count} · {formatCurrency(item.revenue)}
+                    </span>
+                    <span className="font-bold text-[var(--foreground)]">{item.pct}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* DAILY OPERATIONS & COMPLAINT CALENDAR HEATMAP (col-span-12 lg:col-span-8) */}
+        <Card className="col-span-12 lg:col-span-8 hover:border-[var(--primary)]/40 transition-all shadow-xs">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[var(--primary)]" />
@@ -737,6 +839,15 @@ export const DashboardPage: React.FC = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <InstantBookingModal
+        isOpen={isInstantBookingOpen}
+        onClose={() => setIsInstantBookingOpen(false)}
+        defaultDate={selectedDate}
+        onSuccess={() => {
+          refreshAnalytics();
+        }}
+      />
     </div>
   );
 };

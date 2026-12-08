@@ -88,6 +88,9 @@ export interface ReservationRecord {
   refundAmount?: number;
   refundStatus?: string;
   cancellationPolicyApplied?: string;
+  registrationToken?: string;
+  registrationCompletedAt?: string;
+  isProfileComplete?: boolean;
 }
 
 export interface OperationsBoardRoom {
@@ -110,6 +113,7 @@ export interface OccupancySummary {
   oooRooms: number;
   bookedCount: number;
   occupancyPercentage: number;
+  cleaningRooms?: number;
 }
 
 export interface OperationsBoardPayload {
@@ -124,6 +128,7 @@ export interface OperationsBoardPayload {
     isActive: boolean;
   }>;
   rooms: OperationsBoardRoom[];
+  filteredTotalCount?: number;
 }
 
 export interface OperationsKanbanPayload {

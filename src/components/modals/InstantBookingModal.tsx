@@ -1,0 +1,734 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type { CountryCode } from 'libphonenumber-js';
+import {
+  Zap,
+  Key,
+  AlertCircle,
+  Loader2,
+  UserCheck,
+  BedDouble,
+  Check,
+  CheckCircle2,
+  Copy,
+  MessageCircle,
+} from 'lucide-react';
+import { useRooms } from '../../hooks/useRooms';
+import {
+  useOperations,
+  useCategoryAvailability,
+  useAvailableRooms,
+} from '../../hooks/useOperations';
+import { useTaxRules } from '../../hooks/useTaxRules';
+import { normalizePhoneNumber } from '../../lib/phone';
+import {
+  addDaysToIsoDate,
+  getTodayIsoDate,
+  parseLocalIsoDate,
+  validateAdvanceDeposit,
+  validateGuestPhoneError,
+} from '../../lib/bookingValidation';
+import { cn, formatCurrency } from '../../lib/utils';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
+import { DatePicker } from '../ui/DatePicker';
+import { PhoneNumberInput } from '../ui/PhoneNumberInput';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
+import {
+  calculateStayFinancials,
+  generateReservationIdempotencyKey,
+} from './reservation/reservationTypes';
+import type { ReservationRecord } from '../../types/operations';
+
+interface InstantBookingModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  defaultDate?: string;
+  onSuccess?: (reservation: ReservationRecord) => void;
+}
+
+export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
+  isOpen,
+  onClose,
+  defaultDate,
+  onSuccess,
+}) => {
+  const { categories } = useRooms(isOpen);
+  const activeCategories = categories.filter(c => c.isActive !== false);
+
+  const [todayStr] = useState(() => getTodayIsoDate());
+  const [checkIn, setCheckIn] = useState(() => defaultDate || todayStr);
+  const [checkOut, setCheckOut] = useState(() =>
+    addDaysToIsoDate(defaultDate || todayStr, 1)
+  );
+  const [adults, setAdults] = useState(2);
+
+  const [phone, setPhone] = useState('');
+  const [phoneCountry, setPhoneCountry] = useState<CountryCode>('IN');
+  const [phoneError, setPhoneError] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [searchStatus, setSearchStatus] = useState<'idle' | 'searching' | 'found' | 'not_found'>('idle');
+  const [foundGuestName, setFoundGuestName] = useState<string | null>(null);
+
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number>(
+    () => activeCategories[0]?.id || 1
+  );
+  const [selectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
+  const [assignAtCheckIn, setAssignAtCheckIn] = useState<boolean>(false);
+  const [advanceDeposit, setAdvanceDeposit] = useState<number>(0);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [createdBooking, setCreatedBooking] = useState<ReservationRecord | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lookupSeqRef = useRef<number>(0);
+  const idempotencyKeyRef = useRef<string>(generateReservationIdempotencyKey());
+
+  const { availability: categoryAvailability } = useCategoryAvailability(
+    checkIn,
+    checkOut,
+    isOpen
+  );
+  const { rooms: availableRooms, isLoading: isRoomsLoading } = useAvailableRooms(
+    checkIn,
+    checkOut,
+    undefined,
+    undefined,
+    isOpen
+  );
+  const { createReservation, lookupGuestByPhone } = useOperations(
+    checkIn,
+    undefined,
+    undefined,
+    false
+  );
+  const { taxRules } = useTaxRules(isOpen);
+
+  // Sync valid category once loaded
+  if (
+    activeCategories.length > 0 &&
+    !activeCategories.some(c => c.id === selectedCategoryId) &&
+    activeCategories[0]?.id != null
+  ) {
+    setSelectedCategoryId(activeCategories[0].id);
+  }
+
+  const [prevSync, setPrevSync] = useState({ isOpen, defaultDate });
+  if (prevSync.isOpen !== isOpen || prevSync.defaultDate !== defaultDate) {
+    setPrevSync({ isOpen, defaultDate });
+    if (isOpen) {
+      const baseDate = defaultDate || getTodayIsoDate();
+      setCheckIn(baseDate);
+      setCheckOut(addDaysToIsoDate(baseDate, 1));
+      setErrorMessage(null);
+      setPhoneError('');
+    }
+  }
+
+  useEffect(() => {
+    if (isOpen) {
+      idempotencyKeyRef.current = generateReservationIdempotencyKey();
+    }
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    };
+  }, [isOpen]);
+
+  const resetForm = () => {
+    const baseDate = defaultDate || getTodayIsoDate();
+    setCheckIn(baseDate);
+    setCheckOut(addDaysToIsoDate(baseDate, 1));
+    setAdults(2);
+    setPhone('');
+    setPhoneCountry('IN');
+    setPhoneError('');
+    setFullName('');
+    setSearchStatus('idle');
+    setFoundGuestName(null);
+    setSelectedRoomNumber('');
+    setAssignAtCheckIn(false);
+    setAdvanceDeposit(0);
+    setErrorMessage(null);
+    setCreatedBooking(null);
+    setCopiedLink(false);
+  };
+
+  const handlePhoneChange = (val: string, country: CountryCode) => {
+    setPhone(val);
+    setPhoneCountry(country);
+    setPhoneError('');
+    setErrorMessage(null);
+
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+
+    const digits = val.replace(/\D/g, '');
+    if (digits.length < 7) {
+      setSearchStatus('idle');
+      setFoundGuestName(null);
+      return;
+    }
+
+    setSearchStatus('searching');
+    const currentSeq = ++lookupSeqRef.current;
+    debounceTimerRef.current = setTimeout(async () => {
+      try {
+        const normalized = normalizePhoneNumber(val, country);
+        const guest = await lookupGuestByPhone(normalized || val);
+        if (currentSeq !== lookupSeqRef.current) return;
+        if (guest) {
+          setSearchStatus('found');
+          const name = [guest.firstName, guest.lastName].filter(Boolean).join(' ').trim();
+          setFoundGuestName(name || guest.fullName || null);
+          if (name && !fullName.trim()) {
+            setFullName(name);
+          }
+        } else {
+          setSearchStatus('not_found');
+          setFoundGuestName(null);
+        }
+      } catch {
+        if (currentSeq === lookupSeqRef.current) {
+          setSearchStatus('idle');
+        }
+      }
+    }, 350);
+  };
+
+  const handleCheckInChange = (newDate: string) => {
+    setCheckIn(newDate);
+    const inD = parseLocalIsoDate(newDate);
+    const outD = parseLocalIsoDate(checkOut);
+    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD <= inD)) {
+      setCheckOut(addDaysToIsoDate(newDate, 1));
+    }
+    setSelectedRoomNumber('');
+  };
+
+  const handleCheckOutChange = (newDate: string) => {
+    const inD = parseLocalIsoDate(checkIn);
+    const outD = parseLocalIsoDate(newDate);
+    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD <= inD)) {
+      setCheckOut(addDaysToIsoDate(checkIn, 1));
+    } else {
+      setCheckOut(newDate);
+    }
+    setSelectedRoomNumber('');
+  };
+
+  const setStayNights = (n: number) => {
+    setCheckOut(addDaysToIsoDate(checkIn, n));
+    setSelectedRoomNumber('');
+  };
+
+  const selectedCategory = activeCategories.find(c => c.id === selectedCategoryId) || activeCategories[0];
+  const nightlyRate = selectedCategory?.basePrice || 0;
+  const { nights, gstTax, grandTotal } = calculateStayFinancials(
+    checkIn,
+    checkOut,
+    nightlyRate,
+    taxRules
+  );
+
+  const categoryRooms = availableRooms.filter(r => r.categoryId === selectedCategory?.id);
+
+  const handleSubmit = async (isInstantCheckIn: boolean) => {
+    setErrorMessage(null);
+    const normalizedPhone = normalizePhoneNumber(phone, phoneCountry);
+    const pErr = validateGuestPhoneError(normalizedPhone || phone);
+    if (!normalizedPhone || pErr) {
+      setPhoneError(pErr || 'Enter a valid phone number for the selected country.');
+      return;
+    }
+
+    const trimmedName = fullName.trim();
+    if (!trimmedName) {
+      setErrorMessage('Please enter the guest name.');
+      return;
+    }
+
+    if (!selectedCategory) {
+      setErrorMessage('Please select a room category.');
+      return;
+    }
+
+    const matchedRoom = !assignAtCheckIn && selectedRoomNumber
+      ? availableRooms.find(r => r.roomNumber === selectedRoomNumber)
+      : undefined;
+
+    if (!assignAtCheckIn && !matchedRoom) {
+      setErrorMessage('Select an available room or choose "Assign at Check-in".');
+      return;
+    }
+
+    if (isInstantCheckIn && matchedRoom && !matchedRoom.isReady) {
+      setErrorMessage(`Room ${matchedRoom.roomNumber} is not ready (${matchedRoom.reason}).`);
+      return;
+    }
+
+    if (isInstantCheckIn && assignAtCheckIn) {
+      setErrorMessage('Please select a specific ready room for Instant Check-In.');
+      return;
+    }
+
+    const advErr = validateAdvanceDeposit(advanceDeposit, grandTotal);
+    if (advErr) {
+      setErrorMessage(advErr);
+      return;
+    }
+
+    const nameParts = trimmedName.split(/\s+/);
+    const firstName = nameParts[0];
+    const lastName = nameParts.slice(1).join(' ') || 'Guest';
+
+    setIsSubmitting(true);
+    try {
+      const created = await createReservation({
+        categoryId: selectedCategory.id,
+        checkInDate: checkIn,
+        checkOutDate: checkOut,
+        roomId: matchedRoom?.roomId,
+        guestFirstName: firstName,
+        guestLastName: lastName,
+        guestPhone: normalizedPhone,
+        bookingSource: 'WALKIN',
+        adultsCount: adults,
+        childrenCount: 0,
+        ratePerNight: nightlyRate,
+        advancePayment: advanceDeposit,
+        paymentMethod: 'CASH',
+        idempotencyKey: idempotencyKeyRef.current,
+        instantCheckIn: isInstantCheckIn,
+      });
+
+      if (created?.registrationToken) {
+        setCreatedBooking(created);
+        onSuccess?.(created);
+      } else {
+        resetForm();
+        if (onSuccess && created) {
+          onSuccess(created);
+        } else {
+          onClose();
+        }
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to create instant booking');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={isOpen}
+      onOpenChange={open => {
+        if (!open && !isSubmitting) {
+          resetForm();
+          onClose();
+        }
+      }}
+    >
+      <DialogContent
+        className="w-[95vw] sm:max-w-2xl bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] p-0 overflow-hidden shadow-2xl rounded-2xl gap-0"
+        onPointerDownOutside={e => e.preventDefault()}
+        onInteractOutside={e => e.preventDefault()}
+        onEscapeKeyDown={e => e.preventDefault()}
+      >
+        {/* Header */}
+        <div className="px-6 py-4 bg-[var(--muted)]/40 border-b border-[var(--border)]">
+          <DialogHeader className="pr-12">
+            <DialogTitle className="flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight">
+              <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4 text-amber-500" />
+              </span>
+              <span>Instant Booking</span>
+              <span className="ml-auto px-2.5 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[10px] font-semibold text-[var(--muted-foreground)]">
+                Quick Desk Entry · KYC Later
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+        </div>
+
+        {/* Error Banner */}
+        {errorMessage && (
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-[var(--destructive)]/15 border border-[var(--destructive)]/30 text-[var(--destructive)] text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        {/* Body */}
+        {createdBooking ? (
+          <div className="p-6 space-y-4 text-center">
+            <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-[var(--foreground)]">
+                {createdBooking.status === 'CHECKED_IN' ? 'Guest Checked In!' : 'Instant Booking Saved!'}
+              </h3>
+              <p className="text-xs text-[var(--muted-foreground)]">
+                <strong className="text-[var(--foreground)]">{createdBooking.guest.fullName}</strong> ·{' '}
+                {createdBooking.reservationCode}
+                {createdBooking.roomNumber ? ` · Room ${createdBooking.roomNumber}` : ''}
+              </p>
+            </div>
+
+            {createdBooking.registrationToken && (
+              <div className="p-4 rounded-xl bg-[var(--muted)]/40 border border-[var(--border)] space-y-3 text-left">
+                <div className="text-xs font-bold text-[var(--foreground)]">
+                  Share Guest Registration Form (Fill KYC Later)
+                </div>
+                <div className="text-[11px] font-mono bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-2 truncate text-[var(--muted-foreground)]">
+                  {`${window.location.origin}/guest-checkin/${createdBooking.registrationToken}`}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const url = `${window.location.origin}/guest-checkin/${createdBooking.registrationToken}`;
+                      navigator.clipboard?.writeText(url);
+                      setCopiedLink(true);
+                      setTimeout(() => setCopiedLink(false), 2000);
+                    }}
+                    className="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 cursor-pointer"
+                  >
+                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedLink ? 'Link Copied' : 'Copy Registration Link'}</span>
+                  </Button>
+                  {createdBooking.guest.phone && (
+                    <a
+                      href={`https://wa.me/${createdBooking.guest.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                        `Hi ${createdBooking.guest.firstName}, welcome! Please complete your check-in profile for ${createdBooking.reservationCode} when free: ${window.location.origin}/guest-checkin/${createdBooking.registrationToken}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Send via WhatsApp</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 flex justify-end">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  resetForm();
+                  onClose();
+                }}
+                className="h-9 px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-xs cursor-pointer"
+              >
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
+        <div className="p-6 space-y-5 max-h-[72vh] overflow-y-auto overscroll-contain text-left">
+          {/* Row 1: Phone + Full Name */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--foreground)] mb-1.5">
+                Guest Phone <span className="text-rose-500">*</span>
+              </label>
+              <PhoneNumberInput
+                value={phone}
+                country={phoneCountry}
+                onChange={handlePhoneChange}
+                placeholder="98765 43210"
+              />
+              {phoneError && (
+                <p className="mt-1 text-[10px] font-semibold text-[var(--destructive)]">
+                  {phoneError}
+                </p>
+              )}
+              {searchStatus === 'searching' && (
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--primary)] font-medium">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>Looking up guest...</span>
+                </div>
+              )}
+              {searchStatus === 'found' && foundGuestName && (
+                <div className="mt-1 flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <UserCheck className="w-3 h-3" />
+                  <span>Returning guest: {foundGuestName}</span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--foreground)] mb-1.5">
+                Guest Full Name <span className="text-rose-500">*</span>
+              </label>
+              <Input
+                value={fullName}
+                onChange={e => setFullName(e.target.value)}
+                placeholder="e.g. Aarav Sharma"
+                className="h-9 text-xs rounded-xl bg-[var(--background)]"
+              />
+            </div>
+          </div>
+
+          {/* Row 2: Dates + Quick Nights + Adults */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
+                Check-in
+              </label>
+              <DatePicker
+                variant="input"
+                align="start"
+                value={checkIn}
+                onChange={handleCheckInChange}
+                ariaLabel="Instant booking check-in date"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
+                Check-out ({nights}N)
+              </label>
+              <DatePicker
+                variant="input"
+                align="start"
+                value={checkOut}
+                min={checkIn ? addDaysToIsoDate(checkIn, 1) : undefined}
+                onChange={handleCheckOutChange}
+                ariaLabel="Instant booking check-out date"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
+                Nights &amp; Adults
+              </label>
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3].map(n => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setStayNights(n)}
+                    className={cn(
+                      'h-9 px-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer tabular-nums',
+                      nights === n
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                        : 'bg-[var(--background)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]'
+                    )}
+                  >
+                    {n}N
+                  </button>
+                ))}
+                <Input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={adults}
+                  onChange={e => setAdults(Math.max(1, Number(e.target.value) || 1))}
+                  title="Adults"
+                  className="h-9 w-16 text-xs text-center font-bold rounded-xl bg-[var(--background)] tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Row 3: Room Category */}
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-[var(--foreground)]">
+              Room Category
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {activeCategories.map(cat => {
+                const avail = categoryAvailability.find(a => a.categoryId === cat.id);
+                const readyRoomCount = availableRooms.filter(
+                  r => r.categoryId === cat.id && r.isAvailable && r.isReady
+                ).length;
+                const displayLeft =
+                  avail && !isRoomsLoading
+                    ? Math.min(avail.availableCount, readyRoomCount)
+                    : avail?.availableCount;
+                const isSelected = selectedCategory?.id === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategoryId(cat.id);
+                      setSelectedRoomNumber('');
+                    }}
+                    className={cn(
+                      'p-2.5 rounded-xl border text-left transition-all cursor-pointer',
+                      isSelected
+                        ? 'bg-[var(--primary)]/10 border-[var(--primary)] ring-1 ring-[var(--primary)]'
+                        : 'bg-[var(--background)] border-[var(--border)] hover:bg-[var(--muted)]/40'
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs font-bold text-[var(--foreground)] truncate">
+                        {cat.name}
+                      </span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />}
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums">
+                      <span className="font-semibold text-[var(--primary)]">
+                        {formatCurrency(cat.basePrice)}/N
+                      </span>
+                      {avail && displayLeft !== undefined && (
+                        <span
+                          className={cn(
+                            'px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0',
+                            displayLeft > 0
+                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                          )}
+                        >
+                          {displayLeft > 0 ? `${displayLeft}/${avail.totalRooms} left` : 'Sold out'}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Row 4: Available Room Picker */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-[var(--foreground)]">
+                Assign Room
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setAssignAtCheckIn(prev => !prev);
+                  if (!assignAtCheckIn) setSelectedRoomNumber('');
+                }}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer',
+                  assignAtCheckIn
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-400'
+                    : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                )}
+              >
+                {assignAtCheckIn ? '✓ Assign at Check-in' : 'Assign at Check-in'}
+              </button>
+            </div>
+
+            {!assignAtCheckIn && (
+              isRoomsLoading ? (
+                <div className="h-14 rounded-xl bg-[var(--muted)]/40 animate-pulse" />
+              ) : categoryRooms.length === 0 ? (
+                <div className="p-3 rounded-xl border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)] text-center">
+                  No rooms available in this category for the selected dates.
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                  {categoryRooms.map(room => {
+                    const isPicked = selectedRoomNumber === room.roomNumber;
+                    return (
+                      <button
+                        key={room.roomId}
+                        type="button"
+                        disabled={!room.isReady}
+                        onClick={() => setSelectedRoomNumber(room.roomNumber)}
+                        title={room.isReady ? `Room ${room.roomNumber}` : room.reason}
+                        className={cn(
+                          'p-2 rounded-xl border text-center transition-all',
+                          !room.isReady
+                            ? 'opacity-45 bg-[var(--muted)] border-[var(--border)] cursor-not-allowed'
+                            : isPicked
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs cursor-pointer'
+                              : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]/50 cursor-pointer'
+                        )}
+                      >
+                        <div className="flex items-center justify-center gap-1 text-xs font-bold">
+                          <BedDouble className="w-3 h-3 shrink-0" />
+                          <span>{room.roomNumber}</span>
+                        </div>
+                        <div className="text-[10px] opacity-80 truncate">
+                          {room.isReady ? 'Ready' : room.reason}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )
+            )}
+          </div>
+
+          {/* Row 5: Live Summary + Optional Advance */}
+          <div className="p-3.5 rounded-xl bg-[var(--muted)]/40 border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 text-xs tabular-nums">
+              <div className="text-[var(--muted-foreground)]">
+                {nights}N × {formatCurrency(nightlyRate)} + GST {formatCurrency(gstTax)}
+              </div>
+              <div className="text-sm font-black text-[var(--foreground)]">
+                Total: {formatCurrency(grandTotal)}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold text-[var(--muted-foreground)] whitespace-nowrap">
+                Advance (₹):
+              </label>
+              <Input
+                type="number"
+                min={0}
+                max={grandTotal}
+                value={advanceDeposit}
+                onChange={e => setAdvanceDeposit(Math.max(0, Number(e.target.value) || 0))}
+                className="h-8 w-28 text-xs font-bold rounded-lg bg-[var(--background)] tabular-nums"
+              />
+            </div>
+          </div>
+        </div>
+        )}
+
+        {/* Footer */}
+        {!createdBooking && (
+        <div className="px-6 py-3.5 bg-[var(--muted)]/40 border-t border-[var(--border)] flex items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isSubmitting}
+            onClick={() => {
+              resetForm();
+              onClose();
+            }}
+            className="cursor-pointer"
+          >
+            Cancel
+          </Button>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => handleSubmit(false)}
+              className="rounded-xl font-semibold cursor-pointer"
+            >
+              Save as Reserved
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => handleSubmit(true)}
+              className="bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 font-bold rounded-xl shadow-md cursor-pointer"
+            >
+              <Key className="w-4 h-4" />
+              <span>{isSubmitting ? 'Processing...' : 'Instant Check-In'}</span>
+            </Button>
+          </div>
+        </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+};

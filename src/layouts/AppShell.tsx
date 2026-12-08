@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { Outlet, Navigate } from 'react-router-dom';
 import { HeaderNav } from '../components/navigation/HeaderNav';
+import { LogoLoader } from '../components/ui/LogoLoader';
 import { useUser } from '../hooks/useUser';
 
 const NewReservationModal = lazy(() =>
@@ -21,25 +22,7 @@ export const AppShell: React.FC = () => {
 
   // Cold boot loader: ONLY displayed on very first page load before any user data exists
   if (loading && !user) {
-    return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[var(--background)] text-[var(--foreground)] select-none">
-        <div className="flex flex-col items-center gap-3 animate-in fade-in duration-300">
-          <div className="w-16 h-16 flex items-center justify-center drop-shadow-md animate-pulse">
-            <img
-              src="/deskfloow-logo.png"
-              alt="DeskFloow Logo"
-              className="w-full h-full object-contain select-none"
-            />
-          </div>
-          <span className="font-extrabold text-base tracking-tight text-[var(--foreground)]">
-            Desk<span className="text-[var(--primary)] font-black">Floow</span>
-          </span>
-          <div className="w-24 h-1.5 bg-[var(--muted)] rounded-full overflow-hidden mt-1">
-            <div className="w-1/2 h-full bg-[var(--primary)] rounded-full animate-[pulse_1s_ease-in-out_infinite]" />
-          </div>
-        </div>
-      </div>
-    );
+    return <LogoLoader fullScreen />;
   }
 
   // If no active user session, redirect to login cleanly

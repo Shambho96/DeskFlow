@@ -6,6 +6,7 @@ import { ModalProvider } from './context/ModalProvider';
 
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './layouts/AppShell';
+import { LogoLoader } from './components/ui/LogoLoader';
 
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage }))
@@ -13,6 +14,9 @@ const DashboardPage = lazy(() =>
 
 const PublicBookingPage = lazy(() =>
   import('./pages/PublicBookingPage').then(m => ({ default: m.PublicBookingPage }))
+);
+const GuestRegistrationPage = lazy(() =>
+  import('./pages/GuestRegistrationPage').then(m => ({ default: m.GuestRegistrationPage }))
 );
 const OperationsPage = lazy(() =>
   import('./pages/OperationsPage').then(m => ({ default: m.OperationsPage }))
@@ -45,14 +49,7 @@ const GuestSelfOrderPage = lazy(() =>
   import('./pages/pos/GuestSelfOrderPage').then(m => ({ default: m.GuestSelfOrderPage }))
 );
 
-const RouteFallback: React.FC = () => (
-  <div className="min-h-[50vh] flex items-center justify-center p-6">
-    <div className="flex items-center gap-2.5 text-xs font-medium text-[var(--muted-foreground)]">
-      <span className="w-4 h-4 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
-      <span>Loading view...</span>
-    </div>
-  </div>
-);
+const RouteFallback: React.FC = () => <LogoLoader fullScreen />;
 
 export const App: React.FC = () => {
   return (
@@ -67,6 +64,7 @@ export const App: React.FC = () => {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/book" element={<PublicBookingPage />} />
               <Route path="/book/:hotelId" element={<PublicBookingPage />} />
+              <Route path="/guest-checkin/:token" element={<GuestRegistrationPage />} />
 
               {/* Guest Self-Ordering via In-Room QR or WhatsApp Link */}
               <Route path="/order" element={<GuestSelfOrderPage />} />
