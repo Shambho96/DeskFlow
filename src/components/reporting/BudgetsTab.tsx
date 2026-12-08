@@ -94,8 +94,10 @@ export const BudgetsTab: React.FC = () => {
   } = useBudgetMatrix(dimension, activeItemKey, fiscalYear);
 
   const contextKey = `${dimension}:${activeItemKey ?? ''}:${fiscalYear}`;
-  const rows: BudgetMonthRow[] =
-    editedRows && editContextKey === contextKey ? editedRows : matrix?.rows ?? [];
+  const rows: BudgetMonthRow[] = useMemo(
+    () => (editedRows && editContextKey === contextKey ? editedRows : matrix?.rows ?? []),
+    [editedRows, editContextKey, contextKey, matrix?.rows]
+  );
 
   const isUnitCount = dimension === 'OCCUPANCY' || dimension === 'COVERS';
   const fmtVal = (n: number) =>

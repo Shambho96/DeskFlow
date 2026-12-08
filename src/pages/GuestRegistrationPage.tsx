@@ -58,8 +58,10 @@ function normalizePublicIdType(raw?: string | null): string {
 export const GuestRegistrationPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
 
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(token));
+  const [loadError, setLoadError] = useState<string | null>(
+    token ? null : 'Missing registration token.'
+  );
   const [booking, setBooking] = useState<PublicGuestRegistrationData | null>(null);
 
   const [firstName, setFirstName] = useState('');
@@ -82,11 +84,7 @@ export const GuestRegistrationPage: React.FC = () => {
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
-    if (!token) {
-      setLoadError('Missing registration token.');
-      setLoading(false);
-      return;
-    }
+    if (!token) return;
 
     let cancelled = false;
     (async () => {

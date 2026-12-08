@@ -114,19 +114,26 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
     setSelectedCategoryId(activeCategories[0].id);
   }
 
-  useEffect(() => {
+  const [prevSync, setPrevSync] = useState({ isOpen, defaultDate });
+  if (prevSync.isOpen !== isOpen || prevSync.defaultDate !== defaultDate) {
+    setPrevSync({ isOpen, defaultDate });
     if (isOpen) {
-      idempotencyKeyRef.current = generateReservationIdempotencyKey();
       const baseDate = defaultDate || getTodayIsoDate();
       setCheckIn(baseDate);
       setCheckOut(addDaysToIsoDate(baseDate, 1));
       setErrorMessage(null);
       setPhoneError('');
     }
+  }
+
+  useEffect(() => {
+    if (isOpen) {
+      idempotencyKeyRef.current = generateReservationIdempotencyKey();
+    }
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
-  }, [isOpen, defaultDate]);
+  }, [isOpen]);
 
   const resetForm = () => {
     const baseDate = defaultDate || getTodayIsoDate();

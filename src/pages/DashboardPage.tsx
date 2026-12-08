@@ -134,15 +134,19 @@ export const DashboardPage: React.FC = () => {
     rooms: [],
   };
   const categoryPerformance = analytics?.categoryPerformance || [];
-  const guestRetention = analytics?.guestRetention || {
-    newGuestsCount: 0,
-    repeatGuestsCount: 0,
-    newGuestsPct: 0,
-    repeatGuestsPct: 0,
-    newGuestsRevenue: 0,
-    repeatGuestsRevenue: 0,
-    totalGuests: 0,
-  };
+  const guestRetention = React.useMemo(
+    () =>
+      analytics?.guestRetention || {
+        newGuestsCount: 0,
+        repeatGuestsCount: 0,
+        newGuestsPct: 0,
+        repeatGuestsPct: 0,
+        newGuestsRevenue: 0,
+        repeatGuestsRevenue: 0,
+        totalGuests: 0,
+      },
+    [analytics?.guestRetention]
+  );
 
   const guestRetentionSlices = React.useMemo(() => {
     if (guestRetention.totalGuests <= 0) return [];
