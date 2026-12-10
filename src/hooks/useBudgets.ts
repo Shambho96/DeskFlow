@@ -1,5 +1,5 @@
 import useSWR from 'swr';
-import { customFetch } from '../lib/api';
+import { graphqlRequest } from '../lib/graphql';
 
 export type BudgetDimension = 'OCCUPANCY' | 'REVENUE' | 'MARKET_SEGMENT' | 'COVERS';
 
@@ -26,10 +26,51 @@ export interface BudgetMatrixResponse {
   rows: BudgetMonthRow[];
 }
 
+const GET_BUDGET_ITEMS_QUERY = `
+  query GetBudgetItems($dimension: String!) {
+    budgetItems(dimension: $dimension) {
+      code
+      label
+    }
+  }
+`;
+
+const GET_BUDGET_MATRIX_QUERY = `
+  query GetBudgetMatrix($dimension: String!, $itemKey: String!, $fiscalYear: Int!) {
+    budgetMatrix(dimension: $dimension, itemKey: $itemKey, fiscalYear: $fiscalYear) {
+      dimension
+      itemKey
+      fiscalYear
+      rows {
+        month
+        monthName
+        calendarYear
+        lastYearBudget
+        lastYearActual
+        currentYearBudget
+        currentYearActual
+        nextYearBudget
+      }
+    }
+  }
+`;
+
+const SAVE_BUDGETS_MUTATION = `
+  mutation SaveBudgets($input: SaveBudgetsInput!) {
+    saveBudgets(input: $input)
+  }
+`;
+
 export function useBudgetItems(dimension: BudgetDimension, enabled = true) {
   const { data, error, isLoading, mutate } = useSWR<BudgetItem[]>(
     enabled ? ['budget-items', dimension] : null,
-    () => customFetch<BudgetItem[]>(`/api/v1/budgets/items?dimension=${dimension}`),
+    async () => {
+      const res = await graphqlRequest<{ budgetItems: BudgetItem[] }>(
+        GET_BUDGET_ITEMS_QUERY,
+        { dimension }
+      );
+      return res.budgetItems;
+    },
     { revalidateOnFocus: false }
   );
 
@@ -49,12 +90,13 @@ export function useBudgetMatrix(
 ) {
   const { data, error, isLoading, mutate } = useSWR<BudgetMatrixResponse>(
     enabled && itemKey ? ['budget-matrix', dimension, itemKey, fiscalYear] : null,
-    () =>
-      customFetch<BudgetMatrixResponse>(
-        `/api/v1/budgets/matrix?dimension=${dimension}&item_key=${encodeURIComponent(
-          itemKey!
-        )}&fiscal_year=${fiscalYear}`
-      ),
+    async () => {
+      const res = await graphqlRequest<{ budgetMatrix: BudgetMatrixResponse }>(
+        GET_BUDGET_MATRIX_QUERY,
+        { dimension, itemKey: itemKey!, fiscalYear }
+      );
+      return res.budgetMatrix;
+    },
     { revalidateOnFocus: false }
   );
 
@@ -71,8 +113,8 @@ export async function saveBudgetsApi(payload: {
   itemKey: string;
   cells: Array<{ fiscalYear: number; month: number; amount: number }>;
 }) {
-  return customFetch<{ status: string; count: number }>('/api/v1/budgets/save', {
-    method: 'POST',
-    body: JSON.stringify(payload),
+  const res = await graphqlRequest<{ saveBudgets: boolean }>(SAVE_BUDGETS_MUTATION, {
+    input: payload,
   });
+  return { status: res.saveBudgets ? 'saved' : 'failed', count: payload.cells.length };
 }

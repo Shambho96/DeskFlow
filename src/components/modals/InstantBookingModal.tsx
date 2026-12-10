@@ -19,6 +19,7 @@ import {
   useAvailableRooms,
 } from '../../hooks/useOperations';
 import { useTaxRules } from '../../hooks/useTaxRules';
+import { calculateMealPlanPreview, useMealPlans } from '../../hooks/useMealPlans';
 import { normalizePhoneNumber } from '../../lib/phone';
 import {
   addDaysToIsoDate,
@@ -104,6 +105,8 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
     false
   );
   const { taxRules } = useTaxRules(isOpen);
+  const { mealPlans, rules: mealPlanRules } = useMealPlans(isOpen);
+  const [selectedMealPlanId, setSelectedMealPlanId] = useState<number | null>(null);
 
   // Sync valid category once loaded
   if (
@@ -149,6 +152,7 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
     setSelectedRoomNumber('');
     setAssignAtCheckIn(false);
     setAdvanceDeposit(0);
+    setSelectedMealPlanId(null);
     setErrorMessage(null);
     setCreatedBooking(null);
     setCopiedLink(false);
@@ -223,12 +227,24 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
 
   const selectedCategory = activeCategories.find(c => c.id === selectedCategoryId) || activeCategories[0];
   const nightlyRate = selectedCategory?.basePrice || 0;
-  const { nights, gstTax, grandTotal } = calculateStayFinancials(
+  const { nights, gstTax, grandTotal: roomGrandTotal } = calculateStayFinancials(
     checkIn,
     checkOut,
     nightlyRate,
     taxRules
   );
+  const mealPreview = calculateMealPlanPreview({
+    mealPlanId: selectedMealPlanId,
+    mealPlans,
+    rules: mealPlanRules,
+    checkIn,
+    nights,
+    adults,
+    children: 0,
+    nightlyRate,
+    taxRules,
+  });
+  const grandTotal = Number((roomGrandTotal + mealPreview.total).toFixed(2));
 
   const categoryRooms = availableRooms.filter(r => r.categoryId === selectedCategory?.id);
 
@@ -299,6 +315,7 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
         paymentMethod: 'CASH',
         idempotencyKey: idempotencyKeyRef.current,
         instantCheckIn: isInstantCheckIn,
+        mealPlanId: selectedMealPlanId ?? undefined,
       });
 
       if (created?.registrationToken) {
@@ -659,11 +676,50 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
             )}
           </div>
 
+          {/* Meal Plan (when configured) */}
+          {mealPlans.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[var(--foreground)]">
+                Meal Plan
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedMealPlanId(null)}
+                  className={cn(
+                    'px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer',
+                    selectedMealPlanId == null
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                      : 'bg-[var(--background)] border-[var(--border)] text-[var(--foreground)]'
+                  )}
+                >
+                  Room Only
+                </button>
+                {mealPlans.map(mp => (
+                  <button
+                    key={mp.id}
+                    type="button"
+                    onClick={() => setSelectedMealPlanId(mp.id)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer',
+                      selectedMealPlanId === mp.id
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                        : 'bg-[var(--background)] border-[var(--border)] text-[var(--foreground)]'
+                    )}
+                  >
+                    {mp.code} · {mp.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Row 5: Live Summary + Optional Advance */}
           <div className="p-3.5 rounded-xl bg-[var(--muted)]/40 border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5 text-xs tabular-nums">
               <div className="text-[var(--muted-foreground)]">
                 {nights}N × {formatCurrency(nightlyRate)} + GST {formatCurrency(gstTax)}
+                {mealPreview.total > 0 ? ` + Meals ${formatCurrency(mealPreview.total)}` : ''}
               </div>
               <div className="text-sm font-black text-[var(--foreground)]">
                 Total: {formatCurrency(grandTotal)}

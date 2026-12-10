@@ -9,7 +9,49 @@ import {
   Calendar,
   BedDouble,
 } from 'lucide-react';
-import { customFetch } from '../lib/api';
+import { graphqlRequest } from '../lib/graphql';
+
+const PUBLIC_GUEST_REG_FIELDS = `
+  reservationCode
+  hotelName
+  checkInDate
+  checkOutDate
+  roomNumber
+  categoryName
+  firstName
+  lastName
+  phone
+  email
+  dateOfBirth
+  gender
+  addressLine1
+  city
+  state
+  postalCode
+  nationality
+  purposeOfVisit
+  idType
+  idNumber
+  specialPreferences
+  isCompleted
+  completedAt
+`;
+
+const GET_PUBLIC_GUEST_REGISTRATION_QUERY = `
+  query PublicGuestRegistration($token: String!) {
+    publicGuestRegistration(token: $token) {
+      ${PUBLIC_GUEST_REG_FIELDS}
+    }
+  }
+`;
+
+const SUBMIT_PUBLIC_GUEST_REGISTRATION_MUTATION = `
+  mutation SubmitPublicGuestRegistration($token: String!, $input: PublicGuestRegistrationInput!) {
+    submitPublicGuestRegistration(token: $token, input: $input) {
+      ${PUBLIC_GUEST_REG_FIELDS}
+    }
+  }
+`;
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import {
@@ -89,9 +131,10 @@ export const GuestRegistrationPage: React.FC = () => {
     let cancelled = false;
     (async () => {
       try {
-        const data = await customFetch<PublicGuestRegistrationData>(
-          `/public/guest-registration/${encodeURIComponent(token)}`
-        );
+        const res = await graphqlRequest<{
+          publicGuestRegistration: PublicGuestRegistrationData;
+        }>(GET_PUBLIC_GUEST_REGISTRATION_QUERY, { token });
+        const data = res.publicGuestRegistration;
         if (cancelled) return;
         setBooking(data);
         setFirstName(data.firstName || '');
@@ -139,29 +182,28 @@ export const GuestRegistrationPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const updated = await customFetch<PublicGuestRegistrationData>(
-        `/public/guest-registration/${encodeURIComponent(token)}`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            firstName: firstName.trim() || undefined,
-            lastName: lastName.trim() || undefined,
-            email: email.trim() || undefined,
-            dateOfBirth: dateOfBirth || undefined,
-            gender: gender || undefined,
-            nationality: nationality.trim() || 'Indian',
-            purposeOfVisit: purposeOfVisit || undefined,
-            idType: idType || undefined,
-            idNumber: idNumber.trim() || undefined,
-            addressLine1: addressLine1.trim() || undefined,
-            city: city.trim() || undefined,
-            state: stateRegion.trim() || undefined,
-            postalCode: postalCode.trim() || undefined,
-            specialPreferences: specialPreferences.trim() || undefined,
-          }),
-        }
-      );
-      setBooking(updated);
+      const res = await graphqlRequest<{
+        submitPublicGuestRegistration: PublicGuestRegistrationData;
+      }>(SUBMIT_PUBLIC_GUEST_REGISTRATION_MUTATION, {
+        token,
+        input: {
+          firstName: firstName.trim() || undefined,
+          lastName: lastName.trim() || undefined,
+          email: email.trim() || undefined,
+          dateOfBirth: dateOfBirth || undefined,
+          gender: gender || undefined,
+          nationality: nationality.trim() || 'Indian',
+          purposeOfVisit: purposeOfVisit || undefined,
+          idType: idType || undefined,
+          idNumber: idNumber.trim() || undefined,
+          addressLine1: addressLine1.trim() || undefined,
+          city: city.trim() || undefined,
+          state: stateRegion.trim() || undefined,
+          postalCode: postalCode.trim() || undefined,
+          specialPreferences: specialPreferences.trim() || undefined,
+        },
+      });
+      setBooking(res.submitPublicGuestRegistration);
       setSubmitted(true);
     } catch (err) {
       setSubmitError(

@@ -11,6 +11,7 @@ import {
   Sparkles,
   Tag,
   Percent,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { LoyaltyTiersTab } from '../components/settings/LoyaltyTiersTab';
 import { TeamManagementTab } from '../components/settings/TeamManagementTab';
@@ -20,6 +21,7 @@ import { PreferencesTab } from '../components/settings/PreferencesTab';
 import { ChannelIntegrationsTab } from '../components/settings/ChannelIntegrationsTab';
 import { SpecialRequestsAndTagsTab } from '../components/settings/SpecialRequestsAndTagsTab';
 import { TaxRulesTab } from '../components/settings/TaxRulesTab';
+import { MealPlansTab } from '../components/settings/MealPlansTab';
 
 export type SettingsTabId =
   | 'loyalty'
@@ -27,6 +29,7 @@ export type SettingsTabId =
   | 'roles'
   | 'profile'
   | 'taxes'
+  | 'meal_plans'
   | 'special_requests'
   | 'preferences'
   | 'integrations';
@@ -80,6 +83,12 @@ const SETTINGS_GROUPS: NavGroup[] = [
         desc: 'Room tariff slabs, food & service GST %',
         icon: Percent,
         badge: 'Govt GST',
+      },
+      {
+        id: 'meal_plans',
+        label: 'Meal Plans & Pricing',
+        desc: 'EP, CP, MAP, AP & custom meal packages',
+        icon: UtensilsCrossed,
       },
       {
         id: 'special_requests',
@@ -253,6 +262,7 @@ export const SettingsPage: React.FC = () => {
             {activeTab === 'roles' && <RolePermissionsTab />}
             {activeTab === 'profile' && <PropertyProfileTab />}
             {activeTab === 'taxes' && <TaxRulesTab />}
+            {activeTab === 'meal_plans' && <MealPlansTab />}
             {activeTab === 'special_requests' && <SpecialRequestsAndTagsTab />}
             {activeTab === 'preferences' && <PreferencesTab />}
             {activeTab === 'integrations' && <ChannelIntegrationsTab />}
