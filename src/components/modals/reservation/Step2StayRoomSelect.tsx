@@ -4,6 +4,7 @@ import { addDaysToIsoDate } from '../../../lib/bookingValidation';
 import { Input } from '../../ui/Input';
 import { DatePicker } from '../../ui/DatePicker';
 import type { AvailableRoom, CategoryAvailability } from '../../../types/operations';
+import type { MealPlanDto } from '../../../hooks/useMealPlans';
 
 export interface RoomCategoryOption {
   id: number;
@@ -40,6 +41,9 @@ interface Step2StayRoomSelectProps {
   isRoomsLoading?: boolean;
   selectedRoomNumber: string;
   onSelectRoomNumber: (num: string, categoryId?: number) => void;
+  mealPlans?: MealPlanDto[];
+  selectedMealPlanId?: number | null;
+  onSelectMealPlanId?: (id: number | null) => void;
 }
 
 export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
@@ -66,6 +70,9 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
   isRoomsLoading = false,
   selectedRoomNumber,
   onSelectRoomNumber,
+  mealPlans = [],
+  selectedMealPlanId = null,
+  onSelectMealPlanId,
 }) => {
   const selectedCategory = activeCategories.find(c => c.id === selectedCategoryId);
   const occupancyExceeded =
@@ -325,6 +332,44 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
           </div>
         )}
       </div>
+
+      {/* Meal Plan Selector (only shown when outlet has configured meal plans) */}
+      {mealPlans.length > 0 && onSelectMealPlanId && (
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-[var(--muted-foreground)]">
+            Meal Plan (Optional)
+          </label>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => onSelectMealPlanId(null)}
+              className={cn(
+                'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer',
+                selectedMealPlanId == null
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                  : 'bg-[var(--background)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]/50'
+              )}
+            >
+              Room Only
+            </button>
+            {mealPlans.map(mp => (
+              <button
+                key={mp.id}
+                type="button"
+                onClick={() => onSelectMealPlanId(mp.id)}
+                className={cn(
+                  'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer',
+                  selectedMealPlanId === mp.id
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                    : 'bg-[var(--background)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]/50'
+                )}
+              >
+                {mp.code} · {mp.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Reservation Notes */}
       <div>

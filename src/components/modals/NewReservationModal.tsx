@@ -19,6 +19,7 @@ import {
 } from '../../hooks/useOperations';
 import { useHotelPreferences } from '../../hooks/useHotelPreferences';
 import { useTaxRules } from '../../hooks/useTaxRules';
+import { calculateMealPlanPreview, useMealPlans } from '../../hooks/useMealPlans';
 import { useModal } from '../../context/ModalContext';
 import { getPhoneInputParts, normalizePhoneNumber } from '../../lib/phone';
 import {
@@ -127,6 +128,8 @@ export const NewReservationModal: React.FC = () => {
   );
   const { activeSpecialRequests, activeGuestTags } = useHotelPreferences();
   const { taxRules } = useTaxRules(isNewReservationOpen);
+  const { mealPlans, rules: mealPlanRules } = useMealPlans(isNewReservationOpen);
+  const [selectedMealPlanId, setSelectedMealPlanId] = useState<number | null>(null);
   const [customTagInput, setCustomTagInput] = useState('');
 
   // Keep selectedCategoryId valid once categories finish loading (render-time sync, zero cascading effect)
@@ -281,12 +284,25 @@ export const NewReservationModal: React.FC = () => {
     ? editingReservation.ratePerNight
     : (matchedAvailRoom?.effectivePrice ?? selectedCategory?.basePrice ?? 2500);
 
-  const { nights, subtotal, gstRate, gstTax, grandTotal } = calculateStayFinancials(
+  const { nights, subtotal, gstRate, gstTax, grandTotal: roomGrandTotal } = calculateStayFinancials(
     checkIn,
     checkOut,
     nightlyRate,
     taxRules
   );
+  const mealPreview = calculateMealPlanPreview({
+    mealPlanId: selectedMealPlanId,
+    mealPlans,
+    rules: mealPlanRules,
+    checkIn,
+    nights,
+    adults,
+    children,
+    nightlyRate,
+    taxRules,
+  });
+  const grandTotal = Number((roomGrandTotal + mealPreview.total).toFixed(2));
+  const selectedMealPlan = mealPlans.find(p => p.id === selectedMealPlanId);
 
   const priceChangeSummary: PriceChangeConfirmationSummary | null =
     editingReservation && categoryChangedInEdit && selectedCategory
@@ -357,6 +373,7 @@ export const NewReservationModal: React.FC = () => {
     setConfirmPriceChange(false);
     setPaymentMethod('CASH');
     setPaidDeposit(0);
+    setSelectedMealPlanId(null);
     setCustomTagInput('');
     setSearchStatus('idle');
     setFoundGuest(null);
@@ -638,6 +655,7 @@ export const NewReservationModal: React.FC = () => {
         state: stateRegion.trim() || undefined,
         instantCheckIn: isInstantCheckIn,
         blacklistOverrideReason: blacklistOverrideReason.trim() || undefined,
+        mealPlanId: selectedMealPlanId ?? undefined,
       });
 
       resetForm();
@@ -829,6 +847,9 @@ export const NewReservationModal: React.FC = () => {
                   setConfirmPriceChange(false);
                 }
               }}
+              mealPlans={mealPlans}
+              selectedMealPlanId={selectedMealPlanId}
+              onSelectMealPlanId={setSelectedMealPlanId}
             />
           )}
 
@@ -847,6 +868,9 @@ export const NewReservationModal: React.FC = () => {
               subtotal={subtotal}
               gstRatePct={Math.round(gstRate * 100)}
               gstTax={gstTax}
+              mealPlanName={selectedMealPlan?.code}
+              mealPlanSubtotal={mealPreview.subtotal}
+              mealPlanTax={mealPreview.tax}
               grandTotal={grandTotal}
               specialRequests={specialRequests}
               paymentMethod={paymentMethod}
@@ -933,6 +957,14 @@ export const NewReservationModal: React.FC = () => {
                 <span>GST ({Math.round(gstRate * 100)}%)</span>
                 <span className="font-medium text-[var(--foreground)]">{formatCurrency(gstTax)}</span>
               </div>
+              {selectedMealPlan && (
+                <div className="flex items-center justify-between text-[var(--muted-foreground)]">
+                  <span>Meal ({selectedMealPlan.code})</span>
+                  <span className="font-medium text-[var(--foreground)]">
+                    {formatCurrency(mealPreview.total)}
+                  </span>
+                </div>
+              )}
               <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between">
                 <span className="font-bold text-[var(--foreground)]">Estimated Total</span>
                 <span className="text-base font-black text-[var(--foreground)]">

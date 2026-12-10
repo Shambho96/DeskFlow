@@ -1,5 +1,5 @@
 import useSWR from 'swr';
-import { customFetch } from '../lib/api';
+import { graphqlRequest } from '../lib/graphql';
 
 export interface OutletTaxSettings {
   gstin?: string | null;
@@ -48,10 +48,90 @@ export function resolveRoomGstRateFromRules(
   return nightlyRate > 7500 ? 0.18 : 0.05;
 }
 
+const GET_OUTLET_TAX_CONFIG_QUERY = `
+  query GetOutletTaxConfig {
+    outletTaxConfig {
+      settings {
+        gstin
+        legalName
+        stateName
+        isSpecifiedPremises
+        showCgstSgstSplit
+        isTaxInclusive
+      }
+      rules {
+        id
+        chargeCategory
+        minAmount
+        maxAmount
+        gstRate
+        sacCode
+        description
+        isActive
+      }
+    }
+  }
+`;
+
+const UPDATE_OUTLET_TAX_CONFIG_MUTATION = `
+  mutation UpdateOutletTaxConfig($input: UpdateTaxConfigInput!) {
+    updateOutletTaxConfig(input: $input) {
+      settings {
+        gstin
+        legalName
+        stateName
+        isSpecifiedPremises
+        showCgstSgstSplit
+        isTaxInclusive
+      }
+      rules {
+        id
+        chargeCategory
+        minAmount
+        maxAmount
+        gstRate
+        sacCode
+        description
+        isActive
+      }
+    }
+  }
+`;
+
+const RESET_OUTLET_TAX_DEFAULTS_MUTATION = `
+  mutation ResetOutletTaxDefaults {
+    resetOutletTaxDefaults {
+      settings {
+        gstin
+        legalName
+        stateName
+        isSpecifiedPremises
+        showCgstSgstSplit
+        isTaxInclusive
+      }
+      rules {
+        id
+        chargeCategory
+        minAmount
+        maxAmount
+        gstRate
+        sacCode
+        description
+        isActive
+      }
+    }
+  }
+`;
+
 export function useTaxRules(enabled = true) {
   const { data, error, isLoading, mutate } = useSWR<TaxConfigResponse>(
     enabled ? 'outlet-tax-rules' : null,
-    () => customFetch<TaxConfigResponse>('/api/v1/tax-rules'),
+    async () => {
+      const res = await graphqlRequest<{ outletTaxConfig: TaxConfigResponse }>(
+        GET_OUTLET_TAX_CONFIG_QUERY
+      );
+      return res.outletTaxConfig;
+    },
     { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
@@ -81,14 +161,16 @@ export async function updateTaxConfigApi(payload: {
     isActive: boolean;
   }>;
 }) {
-  return customFetch<TaxConfigResponse>('/api/v1/tax-rules', {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+  const res = await graphqlRequest<{ updateOutletTaxConfig: TaxConfigResponse }>(
+    UPDATE_OUTLET_TAX_CONFIG_MUTATION,
+    { input: payload }
+  );
+  return res.updateOutletTaxConfig;
 }
 
 export async function resetGovtTaxDefaultsApi() {
-  return customFetch<TaxConfigResponse>('/api/v1/tax-rules/reset-govt-defaults', {
-    method: 'POST',
-  });
+  const res = await graphqlRequest<{ resetOutletTaxDefaults: TaxConfigResponse }>(
+    RESET_OUTLET_TAX_DEFAULTS_MUTATION
+  );
+  return res.resetOutletTaxDefaults;
 }

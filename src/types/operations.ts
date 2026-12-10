@@ -91,6 +91,8 @@ export interface ReservationRecord {
   registrationToken?: string;
   registrationCompletedAt?: string;
   isProfileComplete?: boolean;
+  mealPlanId?: number;
+  mealChargesTotal?: number;
 }
 
 export interface OperationsBoardRoom {
@@ -230,6 +232,7 @@ export interface CreateReservationInput {
   state?: string;
   instantCheckIn?: boolean;
   blacklistOverrideReason?: string;
+  mealPlanId?: number;
 }
 
 export interface SettlePaymentInput {

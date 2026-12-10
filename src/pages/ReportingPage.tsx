@@ -21,6 +21,7 @@ import {
   Sparkles,
   Clock,
   Target,
+  FileText,
 } from 'lucide-react';
 import { useUser } from '../hooks/useUser';
 import { useOutlets, outletLabel } from '../hooks/useOutlets';
@@ -51,6 +52,11 @@ const BudgetsTab = lazy(() =>
     default: m.BudgetsTab,
   }))
 );
+const StandardReportsTab = lazy(() =>
+  import('../components/reporting/StandardReportsTab').then(m => ({
+    default: m.StandardReportsTab,
+  }))
+);
 
 export const ReportingPage: React.FC = () => {
   const { user } = useUser();
@@ -60,8 +66,8 @@ export const ReportingPage: React.FC = () => {
   // Fetch Dashboards and their cards (Scoped by activeOutlet.id and user)
   const { dashboards, isLoading, refreshDashboards } = useCustomDashboards(activeOutlet?.id);
 
-  // Active Page Section Tab ('reports' = Custom Dashboards, 'automation' = Scheduled Reports, 'budgets' = Budgets & Forecasting)
-  const [activeTab, setActiveTab] = useState<'reports' | 'automation' | 'budgets'>('reports');
+  // Active Page Section Tab ('reports' = Custom Dashboards, 'standard' = Standard PMS/POS Reports, 'automation' = Scheduled Reports, 'budgets' = Budgets & Forecasting)
+  const [activeTab, setActiveTab] = useState<'reports' | 'standard' | 'automation' | 'budgets'>('reports');
 
   // Active Dashboard Selection
   const [selectedDashboardId, setSelectedDashboardId] = useState<number | null>(null);
@@ -213,7 +219,9 @@ export const ReportingPage: React.FC = () => {
                 ? 'Report Automation'
                 : activeTab === 'budgets'
                   ? 'Budgets & Forecasting'
-                  : 'Custom Reports'}
+                  : activeTab === 'standard'
+                    ? 'Standard PMS & POS Reports'
+                    : 'Custom Reports'}
             </h1>
             <Sparkles className="w-4 h-4 text-amber-400" />
           </div>
@@ -222,7 +230,9 @@ export const ReportingPage: React.FC = () => {
               ? 'Schedule recurring Excel & CSV reports delivered via Email & WhatsApp'
               : activeTab === 'budgets'
                 ? 'Plan monthly occupancy, revenue, market segment & covers targets vs live actuals'
-                : 'Build custom multi-metric charts, reorder drag-and-drop boards & export data'}{' '}
+                : activeTab === 'standard'
+                  ? 'Run & export standard Front Desk, Cashiering, GST, Housekeeping, MIS & POS reports'
+                  : 'Build custom multi-metric charts, reorder drag-and-drop boards & export data'}{' '}
             • Property: {activeOutlet ? outletLabel(activeOutlet) : 'Active Property'}
           </p>
         </div>
@@ -241,6 +251,18 @@ export const ReportingPage: React.FC = () => {
             >
               <BarChart2 className="w-3.5 h-3.5" />
               <span>Custom Reports</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('standard')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === 'standard'
+                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-2xs'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Standard Reports</span>
             </button>
             <button
               type="button"
@@ -297,6 +319,14 @@ export const ReportingPage: React.FC = () => {
           }
         >
           <BudgetsTab />
+        </Suspense>
+      ) : activeTab === 'standard' ? (
+        <Suspense
+          fallback={
+            <div className="h-64 rounded-2xl bg-[var(--card)] border border-[var(--border)] animate-pulse" />
+          }
+        >
+          <StandardReportsTab />
         </Suspense>
       ) : (
         <>

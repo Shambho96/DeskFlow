@@ -32,6 +32,9 @@ interface Step3BillingSettleProps {
   subtotal: number;
   gstRatePct?: number;
   gstTax: number;
+  mealPlanName?: string;
+  mealPlanSubtotal?: number;
+  mealPlanTax?: number;
   grandTotal: number;
   specialRequests: string[];
   paymentMethod: PaymentMethod;
@@ -57,6 +60,9 @@ export const Step3BillingSettle: React.FC<Step3BillingSettleProps> = ({
   subtotal,
   gstRatePct,
   gstTax,
+  mealPlanName,
+  mealPlanSubtotal = 0,
+  mealPlanTax = 0,
   grandTotal,
   specialRequests,
   paymentMethod,
@@ -109,6 +115,14 @@ export const Step3BillingSettle: React.FC<Step3BillingSettleProps> = ({
           </span>
           <span>{formatCurrency(gstTax)}</span>
         </div>
+        {mealPlanName && (
+          <div className="flex justify-between">
+            <span className="text-[var(--muted-foreground)]">
+              Meal Plan ({mealPlanName} incl. tax {formatCurrency(mealPlanTax)}):
+            </span>
+            <span className="font-semibold">{formatCurrency(mealPlanSubtotal + mealPlanTax)}</span>
+          </div>
+        )}
         {specialRequests.length > 0 && (
           <div className="pt-2 border-t border-[var(--border)]">
             <span className="text-[11px] text-[var(--muted-foreground)] block mb-1 font-medium">

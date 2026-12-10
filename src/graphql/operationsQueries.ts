@@ -53,6 +53,8 @@ const RESERVATION_FULL_FIELDS = `
   registrationToken
   registrationCompletedAt
   isProfileComplete
+  mealPlanId
+  mealChargesTotal
   guest {
     ${GUEST_CORE_FIELDS}
   }
