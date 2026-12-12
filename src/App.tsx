@@ -69,6 +69,7 @@ export const App: React.FC = () => {
               {/* Guest Self-Ordering via In-Room QR or WhatsApp Link */}
               <Route path="/order" element={<GuestSelfOrderPage />} />
               <Route path="/order/:outletId" element={<GuestSelfOrderPage />} />
+              <Route path="/guest-order/:token" element={<GuestSelfOrderPage />} />
 
               {/* Protected App Shell (Root-level clean URLs: /dashboard, /operations, etc.) */}
               <Route element={<AppShell />}>

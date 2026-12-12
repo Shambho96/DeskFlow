@@ -17,8 +17,10 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { cn, formatCurrency } from '../../lib/utils';
+import { graphqlRequest } from '../../lib/graphql';
 import { diffNights } from '../../lib/bookingValidation';
 import {
   isTerminalStatus,
@@ -168,6 +170,7 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const [copiedOrderLinkId, setCopiedOrderLinkId] = useState<number | null>(null);
   const [visibleCols, setVisibleCols] = useState<Record<ReservationColumnKey, boolean>>(() => {
     try {
       const saved = localStorage.getItem(COLS_STORAGE_KEY);
@@ -647,19 +650,23 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                       <td className="py-3.5 px-3 max-w-[180px]">
                         <div className="space-y-0.5 min-w-0">
                           {tags.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
-                              {tags.slice(0, 2).map(tag => (
+                            <div className="flex items-center gap-1 min-w-0">
+                              {tags.slice(0, 1).map(tag => (
                                 <span
                                   key={tag}
-                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20"
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 max-w-[130px] truncate"
+                                  title={tag}
                                 >
-                                  <Tag className="w-2.5 h-2.5" />
-                                  {tag}
+                                  <Tag className="w-2.5 h-2.5 shrink-0" />
+                                  <span className="truncate">{tag}</span>
                                 </span>
                               ))}
-                              {tags.length > 2 && (
-                                <span className="text-[10px] text-[var(--muted-foreground)] font-semibold">
-                                  +{tags.length - 2}
+                              {tags.length > 1 && (
+                                <span
+                                  className="text-[10px] text-[var(--muted-foreground)] font-semibold shrink-0"
+                                  title={tags.slice(1).join(', ')}
+                                >
+                                  +{tags.length - 1} more
                                 </span>
                               )}
                             </div>
@@ -760,6 +767,42 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                               title="Edit Reservation"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {res.status === 'CHECKED_IN' && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                void (async () => {
+                                  let tok = res.registrationToken;
+                                  if (!tok) {
+                                    const data = await graphqlRequest<{ ensureGuestOrderToken: string }>(
+                                      `mutation EnsureGuestOrderToken($reservationId: Int!) { ensureGuestOrderToken(reservationId: $reservationId) }`,
+                                      { reservationId: res.id }
+                                    );
+                                    tok = data.ensureGuestOrderToken;
+                                  }
+                                  const url = `${window.location.origin}/guest-order/${tok}`;
+                                  navigator.clipboard?.writeText(url);
+                                  setCopiedOrderLinkId(res.id);
+                                  setTimeout(() => {
+                                    setCopiedOrderLinkId(prev => (prev === res.id ? null : prev));
+                                  }, 2000);
+                                })();
+                              }}
+                              className="p-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 cursor-pointer"
+                              title={
+                                copiedOrderLinkId === res.id
+                                  ? 'Copied Self-Order Link!'
+                                  : 'Copy Room Service Self-Order Link'
+                              }
+                            >
+                              {copiedOrderLinkId === res.id ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-500" />
+                              ) : (
+                                <UtensilsCrossed className="w-3.5 h-3.5" />
+                              )}
                             </button>
                           )}
                           <button

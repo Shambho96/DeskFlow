@@ -122,10 +122,12 @@ export interface PosOrder {
   // Context
   tableId?: number;
   tableNumber?: string;
+  reservationId?: number;
   roomNumber?: string;
   guestName?: string;
   guestPhone?: string;
   guestTags?: string[]; // e.g. ["VIP", "VEGAN", "ALLERGY: Nuts"]
+  seatedGuests?: number;
   serverName?: string;
   
   // Items
@@ -142,6 +144,7 @@ export interface PosOrder {
   paymentMethod?: PaymentMethod;
   folioId?: number;
   settledAt?: string;
+  guestReceivedAt?: string;
   
   notes?: string;
 }
@@ -163,11 +166,14 @@ export interface PosKotTicket {
   serverName?: string;
   
   items: Array<{
-    name: string;
+    id?: number;
+    itemName?: string;
+    name?: string;
     quantity: number;
+    specialInstructions?: string;
     notes?: string;
     itemType: DietaryType;
-    status: 'PENDING' | 'COOKING' | 'READY';
+    status: 'PENDING' | 'COOKING' | 'READY' | 'SERVED';
   }>;
   
   notes?: string;

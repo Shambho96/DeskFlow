@@ -15,10 +15,12 @@ import {
   Check,
   MessageCircle,
   ShieldAlert,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { cn, formatCurrency } from '../../lib/utils';
+import { graphqlRequest } from '../../lib/graphql';
 import { diffNights, getTodayIsoDate } from '../../lib/bookingValidation';
 import {
   isTerminalStatus,
@@ -77,6 +79,20 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
   const [history, setHistory] = useState<ReservationAuditEntry[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedOrderLink, setCopiedOrderLink] = useState(false);
+  const [generatedOrderToken, setGeneratedOrderToken] = useState<string | null>(null);
+
+  const resolveOrderToken = async (): Promise<string> => {
+    if (reservation?.registrationToken) return reservation.registrationToken;
+    if (generatedOrderToken) return generatedOrderToken;
+    if (!reservation) return '';
+    const data = await graphqlRequest<{ ensureGuestOrderToken: string }>(
+      `mutation EnsureGuestOrderToken($reservationId: Int!) { ensureGuestOrderToken(reservationId: $reservationId) }`,
+      { reservationId: reservation.id }
+    );
+    setGeneratedOrderToken(data.ensureGuestOrderToken);
+    return data.ensureGuestOrderToken;
+  };
 
   const [prevReservationId, setPrevReservationId] = useState<number | undefined>(reservation?.id);
   if (reservation?.id !== prevReservationId) {
@@ -84,6 +100,8 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
     setActionPanel('NONE');
     setReason('');
     setRetainedAmountInput('0');
+    setGeneratedOrderToken(null);
+    setCopiedOrderLink(false);
     setActionError(null);
     setShowHistory(false);
     setHistory([]);
@@ -253,6 +271,64 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
                     <MessageCircle className="w-3 h-3" />
                     <span>WhatsApp</span>
                   </a>
+                )}
+              </div>
+            </div>
+          )}
+
+          {reservation.status === 'CHECKED_IN' && (
+            <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <UtensilsCrossed className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-bold text-[var(--foreground)]">
+                    In-Room Dining Self-Order Link
+                  </div>
+                  <div className="text-[11px] text-[var(--muted-foreground)] truncate">
+                    Share this link so the guest can order room service directly to Kitchen KDS.
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    void (async () => {
+                      const tok = await resolveOrderToken();
+                      const url = `${window.location.origin}/guest-order/${tok}`;
+                      navigator.clipboard?.writeText(url);
+                      setCopiedOrderLink(true);
+                      setTimeout(() => setCopiedOrderLink(false), 2000);
+                    })();
+                  }}
+                  className="h-7 px-2.5 text-[11px] font-semibold rounded-lg gap-1 cursor-pointer"
+                >
+                  {copiedOrderLink ? (
+                    <Check className="w-3 h-3 text-emerald-500" />
+                  ) : (
+                    <Copy className="w-3 h-3" />
+                  )}
+                  <span>{copiedOrderLink ? 'Copied' : 'Copy Link'}</span>
+                </Button>
+                {reservation.guest.phone && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void (async () => {
+                        const tok = await resolveOrderToken();
+                        const waUrl = `https://wa.me/${reservation.guest.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                          `Hi ${reservation.guest.firstName}, order food & room service anytime during your stay${reservation.roomNumber ? ` (Room ${reservation.roomNumber})` : ''}: ${window.location.origin}/guest-order/${tok}`
+                        )}`;
+                        window.open(waUrl, '_blank', 'noopener,noreferrer');
+                      })();
+                    }}
+                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    <MessageCircle className="w-3 h-3" />
+                    <span>WhatsApp</span>
+                  </button>
                 )}
               </div>
             </div>

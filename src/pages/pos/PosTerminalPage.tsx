@@ -19,6 +19,7 @@ import {
 import { usePos } from '../../hooks/usePos';
 import { ThermalReceiptModal } from '../../components/pos/ThermalReceiptModal';
 import { SettleOrderModal } from '../../components/pos/SettleOrderModal';
+import { SearchableSelect } from '../../components/ui/SearchableSelect';
 import type { PosOrder, DietaryType } from '../../types/pos';
 
 // Dietary Dot Indicator
@@ -54,6 +55,7 @@ export const DietaryDot: React.FC<{ type: DietaryType }> = ({ type }) => {
 export const PosTerminalPage: React.FC = () => {
   const {
     kots,
+    orders,
     categories,
     menuItems,
     tables,
@@ -93,12 +95,29 @@ export const PosTerminalPage: React.FC = () => {
     return categories[0].id;
   }, [categories, activeCategoryId]);
 
-  // Modals
+  // Modals & Walk-in / In-House Table Guest State
   const [lastFiredOrder, setLastFiredOrder] = useState<PosOrder | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [isSettleModalOpen, setIsSettleModalOpen] = useState(false);
   const [orderToSettle, setOrderToSettle] = useState<PosOrder | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isFiring, setIsFiring] = useState(false);
+  const [walkInName, setWalkInName] = useState('');
+  const [walkInPhone, setWalkInPhone] = useState('');
+  const [seatedCovers, setSeatedCovers] = useState('2');
+  const [linkedRoomResId, setLinkedRoomResId] = useState<number | null>(null);
+
+  const openTableOrder = useMemo(() => {
+    if (orderChannel !== 'DINE_IN' || !selectedTableNumber) return null;
+    return (
+      orders.find(
+        o =>
+          o.tableNumber === selectedTableNumber &&
+          o.paymentStatus === 'UNPAID' &&
+          o.status !== 'CANCELLED'
+      ) ?? null
+    );
+  }, [orders, orderChannel, selectedTableNumber]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -122,24 +141,72 @@ export const PosTerminalPage: React.FC = () => {
     });
   }, [menuItems, effectiveCategoryId, dietaryFilter, searchQuery]);
 
+  const buildFireOptions = () => {
+    if (orderChannel === 'DINE_IN') {
+      const linkedGuest = linkedRoomResId
+        ? inHouseGuests.find(g => g.reservationId === linkedRoomResId)
+        : null;
+      return {
+        channel: orderChannel,
+        tableNumber: selectedTableNumber,
+        reservationId: linkedGuest?.reservationId,
+        roomNumber: linkedGuest?.roomNumber,
+        guestName: linkedGuest?.guestName || walkInName.trim() || undefined,
+        guestPhone: linkedGuest?.phone || walkInPhone.trim() || undefined,
+        seatedGuests: Math.max(1, parseInt(seatedCovers, 10) || 2),
+      };
+    }
+    if (orderChannel === 'TAKEAWAY') {
+      return {
+        channel: orderChannel,
+        guestName: walkInName.trim() || undefined,
+        guestPhone: walkInPhone.trim() || undefined,
+      };
+    }
+    return { channel: orderChannel, roomNumber: selectedRoomNumber };
+  };
+
   // Handle Fire KOT
-  const handleFireKot = () => {
-    if (cart.length === 0) return;
-    const order = fireKot();
-    if (order) {
-      setLastFiredOrder(order);
-      showToast(`🔥 Order #${order.orderNumber} fired to kitchen! KOT generated.`);
+  const handleFireKot = async () => {
+    if (cart.length === 0 || isFiring) return;
+    setIsFiring(true);
+    try {
+      const order = await fireKot(buildFireOptions());
+      if (order) {
+        setLastFiredOrder(order);
+        setWalkInName('');
+        setWalkInPhone('');
+        setLinkedRoomResId(null);
+        showToast(`Order #${order.orderNumber} fired to kitchen! KOT generated.`);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to fire KOT');
+    } finally {
+      setIsFiring(false);
     }
   };
 
-  // Handle Quick Settle
-  const handleOpenSettle = () => {
-    if (cart.length === 0) return;
-    // Create temporary unbilled order to pass into settlement modal
-    const order = fireKot();
-    if (order) {
-      setOrderToSettle(order);
+  // Handle Quick Settle (or settle running table order)
+  const handleOpenSettle = async () => {
+    if (isFiring) return;
+    if (cart.length === 0 && openTableOrder) {
+      setOrderToSettle(openTableOrder);
       setIsSettleModalOpen(true);
+      return;
+    }
+    if (cart.length === 0) return;
+    setIsFiring(true);
+    try {
+      const order = await fireKot(buildFireOptions());
+      if (order) {
+        setLastFiredOrder(order);
+        setOrderToSettle(order);
+        setIsSettleModalOpen(true);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to create order for settlement');
+    } finally {
+      setIsFiring(false);
     }
   };
 
@@ -221,44 +288,41 @@ export const PosTerminalPage: React.FC = () => {
 
           {/* Table Selector */}
           {orderChannel === 'DINE_IN' && (
-            <div className="flex items-center gap-1.5 bg-[var(--card)] px-2.5 py-1.5 rounded-xl border border-[var(--border)] shadow-xs">
-              <span className="text-xs font-semibold text-[var(--muted-foreground)]">Table:</span>
-              <select
-                value={selectedTableNumber}
-                onChange={e => setSelectedTableNumber(e.target.value)}
-                className="bg-[var(--card)] text-xs font-bold text-[var(--foreground)] outline-none cursor-pointer"
-              >
-                {tables.length === 0 ? (
-                  <option value="" className="bg-[var(--card)] text-[var(--muted-foreground)]">
-                    No tables added
-                  </option>
-                ) : (
-                  tables.map(tbl => (
-                    <option key={tbl.id} value={tbl.tableNumber} className="bg-[var(--card)] text-[var(--foreground)]">
-                      {tbl.tableNumber} ({tbl.sectionName} - {tbl.status})
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
+            <SearchableSelect
+              prefix="Table:"
+              value={selectedTableNumber}
+              onChange={setSelectedTableNumber}
+              placeholder="No tables added"
+              searchPlaceholder="Search table or floor..."
+              emptyText="No matching tables"
+              className="min-w-[210px]"
+              options={tables.map(tbl => ({
+                value: tbl.tableNumber,
+                label: tbl.tableNumber,
+                sublabel: `${tbl.sectionName} • ${tbl.status}`,
+                searchText: `${tbl.tableNumber} ${tbl.sectionName} ${tbl.status}`,
+              }))}
+            />
           )}
 
           {/* Room Selector */}
           {orderChannel === 'ROOM_SERVICE' && (
-            <div className="flex items-center gap-1.5 bg-purple-500/10 px-2.5 py-1.5 rounded-xl border border-purple-500/30 shadow-xs">
-              <span className="text-xs font-semibold text-purple-700 dark:text-purple-300">Room:</span>
-              <select
-                value={selectedRoomNumber}
-                onChange={e => setSelectedRoomNumber(e.target.value)}
-                className="bg-transparent text-xs font-bold text-purple-800 dark:text-purple-200 outline-none cursor-pointer"
-              >
-                {inHouseGuests.map(g => (
-                  <option key={g.roomNumber} value={g.roomNumber} className="bg-[var(--card)] text-[var(--foreground)]">
-                    Room {g.roomNumber} • {g.guestName}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              prefix="Room:"
+              variant="purple"
+              value={selectedRoomNumber}
+              onChange={setSelectedRoomNumber}
+              placeholder="No checked-in guests"
+              searchPlaceholder="Search room # or guest..."
+              emptyText="No checked-in guests found"
+              className="min-w-[235px]"
+              options={inHouseGuests.map(g => ({
+                value: g.roomNumber,
+                label: `Room ${g.roomNumber} • ${g.guestName}`,
+                sublabel: g.phone || `Stay ${g.checkInDate} → ${g.checkOutDate}`,
+                searchText: `${g.roomNumber} ${g.guestName} ${g.phone}`,
+              }))}
+            />
           )}
         </div>
       </div>
@@ -596,8 +660,77 @@ export const PosTerminalPage: React.FC = () => {
             )}
           </div>
 
-          {/* Cart Summary & Action Buttons */}
-          <div className="p-4 border-t border-[var(--border)] bg-[var(--card)] space-y-3 shrink-0">
+          {/* General Order Notes & Optional Walk-in / In-House Room Link */}
+          <div className="p-4 border-t border-[var(--border)] bg-[var(--card)] space-y-2.5 shrink-0">
+            {openTableOrder && (
+              <div className="px-2.5 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-blue-600 dark:text-blue-300">
+                  Running Bill #{openTableOrder.orderNumber}
+                </span>
+                <span className="font-black text-blue-600 dark:text-blue-300 tabular-nums">
+                  ₹{openTableOrder.grandTotal.toFixed(2)}
+                </span>
+              </div>
+            )}
+
+            {(orderChannel === 'DINE_IN' || orderChannel === 'TAKEAWAY') && (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input
+                    type="text"
+                    placeholder="Guest name (optional)"
+                    value={walkInName}
+                    onChange={e => setWalkInName(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[11px] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none"
+                  />
+                  <input
+                    type="tel"
+                    placeholder="Phone (optional)"
+                    value={walkInPhone}
+                    onChange={e => setWalkInPhone(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[11px] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] outline-none"
+                  />
+                </div>
+                {orderChannel === 'DINE_IN' && (
+                  <div className="grid grid-cols-[80px_1fr] gap-1.5">
+                    <input
+                      type="number"
+                      min="1"
+                      max="30"
+                      title="Seated covers"
+                      placeholder="Covers"
+                      value={seatedCovers}
+                      onChange={e => setSeatedCovers(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[11px] text-[var(--foreground)] outline-none tabular-nums"
+                    />
+                    <SearchableSelect
+                      value={linkedRoomResId ? String(linkedRoomResId) : ''}
+                      onChange={val => setLinkedRoomResId(val ? Number(val) : null)}
+                      placeholder="Walk-in Guest (Direct Pay)"
+                      searchPlaceholder="Search room # or guest..."
+                      emptyText="No checked-in guests"
+                      placement="top"
+                      className="w-full"
+                      menuClassName="w-64"
+                      options={[
+                        {
+                          value: '',
+                          label: 'Walk-in Guest (Direct Pay)',
+                          sublabel: 'Cash / Card / UPI settlement',
+                        },
+                        ...inHouseGuests.map(g => ({
+                          value: String(g.reservationId),
+                          label: `Room ${g.roomNumber} • ${g.guestName}`,
+                          sublabel: 'In-House (Eligible for Room Folio)',
+                          searchText: `${g.roomNumber} ${g.guestName} ${g.phone}`,
+                        })),
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* General Order Notes */}
             <input
               type="text"
@@ -627,22 +760,22 @@ export const PosTerminalPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                onClick={handleFireKot}
-                disabled={cart.length === 0}
-                className="flex items-center justify-center gap-1.5 py-3 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-md transition-all disabled:opacity-50 cursor-pointer"
+                onClick={() => void handleFireKot()}
+                disabled={cart.length === 0 || isFiring}
+                className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-md transition-all disabled:opacity-50 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
-                <span>Fire KOT (Kitchen)</span>
+                <span>{isFiring ? 'Firing...' : 'Fire KOT (Kitchen)'}</span>
               </button>
 
               <button
                 type="button"
-                onClick={handleOpenSettle}
-                disabled={cart.length === 0}
-                className="flex items-center justify-center gap-1.5 py-3 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-white shadow-md transition-all disabled:opacity-50 cursor-pointer"
+                onClick={() => void handleOpenSettle()}
+                disabled={(cart.length === 0 && !openTableOrder) || isFiring}
+                className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-white shadow-md transition-all disabled:opacity-50 cursor-pointer"
               >
                 <Receipt className="w-4 h-4" />
-                <span>Settle / Bill</span>
+                <span>{cart.length === 0 && openTableOrder ? 'Settle Table Bill' : 'Settle / Bill'}</span>
               </button>
             </div>
 

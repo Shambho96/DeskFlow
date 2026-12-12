@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
+import useSWR, { useSWRConfig } from 'swr';
 import {
   Search,
   Plus,
@@ -11,22 +12,96 @@ import {
   ArrowRight,
   BedDouble,
   X,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { usePos } from '../../hooks/usePos';
+import { usePosRealtime } from '../../hooks/usePosRealtime';
+import { graphqlRequest } from '../../lib/graphql';
+import {
+  CONFIRM_GUEST_QR_ORDER_RECEIVED_MUTATION,
+  GET_GUEST_QR_MENU_QUERY,
+  PLACE_GUEST_QR_ORDER_MUTATION,
+} from '../../lib/posGraphql';
+import type { PosMenuCategory, PosMenuItem, PosOrder } from '../../types/pos';
 import { DietaryDot } from './PosTerminalPage';
 
+interface GuestQrMenuResp {
+  guestQrMenu: {
+    outletId: number;
+    reservationId: number;
+    roomNumber: string;
+    guestName: string;
+    categories: PosMenuCategory[];
+    items: PosMenuItem[];
+    activeOrders: PosOrder[];
+  };
+}
+
+function getOrderTrackerStep(
+  status: string,
+  guestReceivedAt?: string
+): {
+  step: 1 | 2 | 3 | 4 | 5;
+  message: string;
+} {
+  if (guestReceivedAt) {
+    return {
+      step: 5,
+      message: 'Delivered & confirmed received. Enjoy your meal!',
+    };
+  }
+  if (status === 'PREPARING') {
+    return {
+      step: 2,
+      message: 'Kitchen accepted your order and is cooking now.',
+    };
+  }
+  if (status === 'READY') {
+    return {
+      step: 3,
+      message: 'Dishes are ready! Service runner is picking up your order.',
+    };
+  }
+  if (status === 'SERVED' || status === 'BILLED') {
+    return {
+      step: 4,
+      message: 'On the way to your room! Tap below once delivered.',
+    };
+  }
+  return {
+    step: 1,
+    message: 'Order sent to kitchen. Waiting for chef acceptance...',
+  };
+}
+
 export const GuestSelfOrderPage: React.FC = () => {
+  const { token } = useParams<{ token?: string }>();
   const [searchParams] = useSearchParams();
+  const { mutate } = useSWRConfig();
   const roomParam = searchParams.get('room') || '302';
   const tableParam = searchParams.get('table');
 
+  const { data: qrData } = useSWR<GuestQrMenuResp>(
+    token ? ['guest_qr_menu', token] : null,
+    () => graphqlRequest<GuestQrMenuResp>(GET_GUEST_QR_MENU_QUERY, { token }),
+    { revalidateOnFocus: true, refreshInterval: 15000 }
+  );
+
+  const qrOutletId = qrData?.guestQrMenu?.outletId ?? 0;
+  usePosRealtime(qrOutletId, Boolean(token && qrOutletId), () => {
+    if (token) {
+      void mutate(['guest_qr_menu', token]);
+    }
+  });
+
   const {
-    categories,
-    menuItems,
+    categories: posCategories,
+    menuItems: posMenuItems,
     inHouseGuests,
     cart,
     addToCart,
     updateCartItemQty,
+    clearCart,
     cartSubtotal,
     cartTax,
     cartGrandTotal,
@@ -36,23 +111,54 @@ export const GuestSelfOrderPage: React.FC = () => {
     setSelectedTableNumber,
   } = usePos();
 
-  const [activeCategoryId, setActiveCategoryId] = useState<number>(1);
+  const categories = useMemo(
+    () => (token ? (qrData?.guestQrMenu?.categories ?? []) : posCategories),
+    [token, qrData, posCategories]
+  );
+  const menuItems = useMemo(
+    () => (token ? (qrData?.guestQrMenu?.items ?? []) : posMenuItems),
+    [token, qrData, posMenuItems]
+  );
+  const displayRoom = token ? (qrData?.guestQrMenu?.roomNumber ?? 'Room') : roomParam;
+
+  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [dietaryFilter, setDietaryFilter] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [cookingNotes, setCookingNotes] = useState('');
-  const [placedOrderId, setPlacedOrderId] = useState<number | null>(null);
-  const [trackingStep, setTrackingStep] = useState<1 | 2 | 3>(1);
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [confirmReceiveOrder, setConfirmReceiveOrder] = useState<PosOrder | null>(null);
+  const [isConfirmingReceive, setIsConfirmingReceive] = useState(false);
+
+  const activeGuestOrders: PosOrder[] = useMemo(
+    () => (token ? (qrData?.guestQrMenu?.activeOrders ?? []) : []),
+    [token, qrData]
+  );
+
+  const effectiveCategoryId = useMemo(() => {
+    if (categories.length === 0) return 0;
+    if (activeCategoryId && categories.some(c => c.id === activeCategoryId)) {
+      return activeCategoryId;
+    }
+    return categories[0].id;
+  }, [categories, activeCategoryId]);
 
   // Match in-house guest profile if room specified
   const guestInfo = useMemo(() => {
+    if (token && qrData?.guestQrMenu) {
+      return {
+        guestName: qrData.guestQrMenu.guestName,
+        roomNumber: qrData.guestQrMenu.roomNumber,
+        tags: [] as string[],
+      };
+    }
     return inHouseGuests.find(g => g.roomNumber === roomParam) || null;
-  }, [inHouseGuests, roomParam]);
+  }, [inHouseGuests, roomParam, token, qrData]);
 
   const filteredItems = useMemo(() => {
     return menuItems.filter(item => {
       if (!item.isAvailable) return false; // Guests never see 86 items
-      if (activeCategoryId && item.categoryId !== activeCategoryId) return false;
+      if (effectiveCategoryId && item.categoryId !== effectiveCategoryId) return false;
       if (dietaryFilter === 'VEG' && item.itemType !== 'VEG') return false;
       if (dietaryFilter === 'NON_VEG' && item.itemType !== 'NON_VEG') return false;
       if (searchQuery.trim()) {
@@ -61,50 +167,68 @@ export const GuestSelfOrderPage: React.FC = () => {
       }
       return true;
     });
-  }, [menuItems, activeCategoryId, dietaryFilter, searchQuery]);
+  }, [menuItems, effectiveCategoryId, dietaryFilter, searchQuery]);
 
-  const trackingTimersRef = React.useRef<number[]>([]);
+  const handlePlaceOrder = async () => {
+    if (cart.length === 0 || isPlacingOrder) return;
+    setIsPlacingOrder(true);
+    try {
+      if (token) {
+        await graphqlRequest<{ placeGuestQrOrder: { id: number } }>(
+          PLACE_GUEST_QR_ORDER_MUTATION,
+          {
+            token,
+            items: cart.map(c => ({
+              menuItemId: c.menuItemId,
+              quantity: c.quantity,
+              notes: c.notes || null,
+            })),
+            notes: cookingNotes.trim() || null,
+          }
+        );
+        clearCart();
+        setCookingNotes('');
+        await mutate(['guest_qr_menu', token]);
+      } else {
+        if (tableParam) {
+          setOrderChannel('GUEST_QR');
+          setSelectedTableNumber(tableParam);
+        } else {
+          setOrderChannel('ROOM_SERVICE');
+          setSelectedRoomNumber(roomParam);
+        }
 
-  React.useEffect(() => {
-    return () => {
-      trackingTimersRef.current.forEach(id => window.clearTimeout(id));
-      trackingTimersRef.current = [];
-    };
-  }, []);
-
-  const handlePlaceOrder = () => {
-    if (cart.length === 0) return;
-
-    if (tableParam) {
-      setOrderChannel('GUEST_QR');
-      setSelectedTableNumber(tableParam);
-    } else {
-      setOrderChannel('ROOM_SERVICE');
-      setSelectedRoomNumber(roomParam);
-    }
-
-    const order = fireKot(
-      tableParam
-        ? { channel: 'GUEST_QR', tableNumber: tableParam }
-        : { channel: 'ROOM_SERVICE', roomNumber: roomParam }
-    );
-    if (order) {
-      setPlacedOrderId(order.id);
+        await fireKot(
+          tableParam
+            ? { channel: 'GUEST_QR', tableNumber: tableParam, notes: cookingNotes.trim() || undefined }
+            : { channel: 'ROOM_SERVICE', roomNumber: roomParam, notes: cookingNotes.trim() || undefined }
+        );
+      }
       setIsCheckoutModalOpen(false);
-      setTrackingStep(1);
+    } finally {
+      setIsPlacingOrder(false);
+    }
+  };
 
-      // Simulate live order status progression for guest experience
-      trackingTimersRef.current.push(
-        window.setTimeout(() => setTrackingStep(2), 3500),
-        window.setTimeout(() => setTrackingStep(3), 8000)
-      );
+  const handleConfirmOrderReceived = async () => {
+    if (!token || !confirmReceiveOrder || isConfirmingReceive) return;
+    setIsConfirmingReceive(true);
+    try {
+      await graphqlRequest(CONFIRM_GUEST_QR_ORDER_RECEIVED_MUTATION, {
+        token,
+        orderId: confirmReceiveOrder.id,
+      });
+      setConfirmReceiveOrder(null);
+      await mutate(['guest_qr_menu', token]);
+    } finally {
+      setIsConfirmingReceive(false);
     }
   };
 
   return (
     <div className="min-h-screen bg-zinc-950 text-white font-sans flex flex-col items-center">
-      {/* Mobile container max-w-md */}
-      <div className="w-full max-w-md bg-zinc-900 min-h-screen flex flex-col shadow-2xl relative border-x border-zinc-800 pb-24">
+      {/* Responsive Dining Container */}
+      <div className="w-full max-w-3xl bg-zinc-900 min-h-screen flex flex-col shadow-2xl relative border-x border-zinc-800 pb-24">
         {/* ─── BRAND HERO HEADER ────────────────────────────────────────────── */}
         <div className="p-5 bg-gradient-to-b from-zinc-800 to-zinc-900 border-b border-zinc-800 space-y-3">
           <div className="flex items-center justify-between">
@@ -127,7 +251,7 @@ export const GuestSelfOrderPage: React.FC = () => {
             {/* Room / Table Badge */}
             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 text-xs font-bold">
               <BedDouble className="w-3.5 h-3.5" />
-              <span>{tableParam ? `Table ${tableParam}` : `Room ${roomParam}`}</span>
+              <span>{tableParam ? `Table ${tableParam}` : `Room ${displayRoom}`}</span>
             </div>
           </div>
 
@@ -209,7 +333,7 @@ export const GuestSelfOrderPage: React.FC = () => {
               type="button"
               onClick={() => setActiveCategoryId(cat.id)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                activeCategoryId === cat.id
+                effectiveCategoryId === cat.id
                   ? 'bg-[var(--primary)] text-white shadow-md shadow-purple-950/40'
                   : 'bg-zinc-800 text-zinc-400 hover:text-white'
               }`}
@@ -219,105 +343,186 @@ export const GuestSelfOrderPage: React.FC = () => {
           ))}
         </div>
 
-        {/* ─── LIVE ORDER TRACKER (IF ORDER JUST PLACED) ───────────────────────── */}
-        {placedOrderId && (
-          <div className="m-4 p-4 rounded-2xl bg-gradient-to-r from-purple-950/80 to-zinc-900 border border-purple-500/40 space-y-3 animate-in fade-in">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-                <Flame className="w-4 h-4 text-purple-400 animate-bounce" />
-                Live Kitchen Order Tracker
-              </span>
-              <span className="text-[10px] text-zinc-400 font-mono">#{placedOrderId}</span>
-            </div>
+        {/* ─── LIVE KDS ORDER TRACKER (REAL STATUS & ORDERED ITEMS) ─────────── */}
+        {activeGuestOrders.length > 0 && (
+          <div className="px-4 pt-4 space-y-3">
+            {activeGuestOrders.map(ord => {
+              const tracker = getOrderTrackerStep(ord.status, ord.guestReceivedAt);
+              const canConfirmReceive =
+                Boolean(token) &&
+                !ord.guestReceivedAt &&
+                (ord.status === 'SERVED' || ord.status === 'BILLED');
+              return (
+                <div
+                  key={ord.id}
+                  className="p-4 rounded-xl bg-gradient-to-r from-purple-950/70 to-zinc-900 border border-purple-500/40 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+                      <Flame className="w-4 h-4 text-purple-400" />
+                      Order #{ord.orderNumber}
+                    </span>
+                    <span className="text-xs font-black text-white tabular-nums">
+                      ₹{ord.grandTotal.toFixed(2)}
+                    </span>
+                  </div>
 
-            {/* Stepper */}
-            <div className="grid grid-cols-3 gap-2 text-center text-[10px] font-bold">
-              <div
-                className={`p-2 rounded-xl border ${
-                  trackingStep >= 1
-                    ? 'bg-purple-500/20 text-purple-300 border-purple-500/50'
-                    : 'bg-zinc-800 text-zinc-500 border-zinc-700'
-                }`}
-              >
-                1. Received
-              </div>
-              <div
-                className={`p-2 rounded-xl border ${
-                  trackingStep >= 2
-                    ? 'bg-purple-500/30 text-purple-200 border-purple-500/60 animate-pulse'
-                    : 'bg-zinc-800 text-zinc-500 border-zinc-700'
-                }`}
-              >
-                2. Cooking
-              </div>
-              <div
-                className={`p-2 rounded-xl border ${
-                  trackingStep >= 3
-                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                    : 'bg-zinc-800 text-zinc-500 border-zinc-700'
-                }`}
-              >
-                3. Out for Delivery
-              </div>
-            </div>
+                  {/* Ordered Items List */}
+                  <div className="space-y-1 bg-black/25 rounded-lg p-2.5 border border-white/10 text-xs">
+                    {ord.items.map(it => (
+                      <div key={it.id} className="flex items-center justify-between gap-2 text-zinc-200">
+                        <span className="truncate font-semibold">
+                          {it.quantity}x {it.itemName}
+                        </span>
+                        <span className="text-[11px] text-zinc-400 tabular-nums shrink-0">
+                          ₹{it.totalAmount.toFixed(0)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
 
-            <p className="text-[11px] text-zinc-300 text-center font-medium">
-              {trackingStep === 1 && 'Order received at Kitchen station. Chef assigning tickets...'}
-              {trackingStep === 2 && 'Dishes sizzling in tandoor & pans. Fresh preparation in progress.'}
-              {trackingStep === 3 && `Order dispatched! Service runner is heading to Room ${roomParam}.`}
-            </p>
+                  {/* Real 5-Step KDS + Guest Confirmation Progress */}
+                  <div className="grid grid-cols-5 gap-1 text-center text-[10px] font-bold">
+                    <div
+                      className={`p-1.5 rounded-lg border ${
+                        tracker.step >= 1
+                          ? 'bg-purple-500/25 text-purple-200 border-purple-500/50'
+                          : 'bg-zinc-800 text-zinc-500 border-zinc-700'
+                      }`}
+                    >
+                      1. Placed
+                    </div>
+                    <div
+                      className={`p-1.5 rounded-lg border ${
+                        tracker.step >= 2
+                          ? 'bg-amber-500/25 text-amber-200 border-amber-500/50'
+                          : 'bg-zinc-800 text-zinc-500 border-zinc-700'
+                      }`}
+                    >
+                      2. Accepted
+                    </div>
+                    <div
+                      className={`p-1.5 rounded-lg border ${
+                        tracker.step >= 3
+                          ? 'bg-sky-500/25 text-sky-200 border-sky-500/50'
+                          : 'bg-zinc-800 text-zinc-500 border-zinc-700'
+                      }`}
+                    >
+                      3. Ready
+                    </div>
+                    <div
+                      className={`p-1.5 rounded-lg border ${
+                        tracker.step >= 4
+                          ? 'bg-indigo-500/25 text-indigo-200 border-indigo-500/50'
+                          : 'bg-zinc-800 text-zinc-500 border-zinc-700'
+                      }`}
+                    >
+                      4. On Way
+                    </div>
+                    <div
+                      className={`p-1.5 rounded-lg border ${
+                        tracker.step >= 5
+                          ? 'bg-emerald-500/25 text-emerald-200 border-emerald-500/50'
+                          : 'bg-zinc-800 text-zinc-500 border-zinc-700'
+                      }`}
+                    >
+                      5. Received
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-zinc-300 text-center font-medium">
+                    {tracker.message}
+                  </p>
+
+                  {canConfirmReceive && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReceiveOrder(ord)}
+                      className="w-full py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Confirm Order Received</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {/* ─── DISHES LIST ────────────────────────────────────────────────────── */}
-        <div className="p-4 space-y-3.5">
+        {/* ─── DISHES GRID (WITH PHOTOS) ────────────────────────────────────── */}
+        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {filteredItems.map(item => {
             const inCart = cart.find(c => c.menuItemId === item.id);
             return (
               <div
                 key={item.id}
-                className="p-3.5 rounded-2xl bg-zinc-850 border border-zinc-800 flex items-start justify-between gap-3 shadow-xs"
+                className="p-3.5 rounded-lg bg-zinc-950/60 border border-zinc-800 hover:border-zinc-700 transition-colors flex items-stretch justify-between gap-3.5 shadow-xs"
               >
-                <div className="flex-1 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <DietaryDot type={item.itemType} />
-                    <span className="text-[10px] text-zinc-400 font-semibold">{item.prepTimeMinutes}m</span>
+                <div className="flex-1 min-w-0 flex flex-col justify-between space-y-1.5">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <DietaryDot type={item.itemType} />
+                      <span className="text-[10px] text-zinc-400 font-semibold">{item.prepTimeMinutes}m</span>
+                    </div>
+
+                    <h3 className="text-sm font-bold text-white leading-snug line-clamp-2">
+                      {item.name}
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 line-clamp-2 leading-relaxed">
+                      {item.description}
+                    </p>
                   </div>
 
-                  <h3 className="text-sm font-bold text-white leading-tight">{item.name}</h3>
-                  <p className="text-[11px] text-zinc-400 line-clamp-2 leading-relaxed">
-                    {item.description}
-                  </p>
-                  <p className="text-sm font-black text-white pt-1">₹{item.price}</p>
+                  <p className="text-sm font-black text-white tabular-nums pt-1">₹{item.price}</p>
                 </div>
 
-                {/* Add / Stepper Button */}
-                <div className="shrink-0 self-center">
-                  {inCart ? (
-                    <div className="flex items-center gap-2 bg-[var(--primary)] text-white px-2 py-1 rounded-xl font-bold text-xs shadow-md">
+                {/* Dish Photo + Add / Stepper Overlay */}
+                <div className="relative w-28 shrink-0 flex flex-col items-center">
+                  <div className="w-28 h-24 rounded-lg overflow-hidden bg-zinc-800 border border-zinc-700/70">
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-zinc-600">
+                        <UtensilsCrossed className="w-6 h-6 opacity-50" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="-mt-3.5 z-10">
+                    {inCart ? (
+                      <div className="flex items-center gap-2 bg-[var(--primary)] text-white px-2.5 py-1 rounded-lg font-bold text-xs shadow-lg border border-white/15">
+                        <button
+                          type="button"
+                          onClick={() => updateCartItemQty(item.id, -1)}
+                          className="hover:scale-125 transition-transform cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-4 text-center tabular-nums">{inCart.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartItemQty(item.id, 1)}
+                          className="hover:scale-125 transition-transform cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
                       <button
-                        onClick={() => updateCartItemQty(item.id, -1)}
-                        className="hover:scale-125 transition-transform"
+                        type="button"
+                        onClick={() => addToCart(item)}
+                        className="px-4 py-1 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-[var(--primary)] text-purple-300 hover:text-white border border-[var(--primary)]/50 shadow-lg cursor-pointer active:scale-95 transition-all"
                       >
-                        <Minus className="w-3.5 h-3.5" />
+                        + Add
                       </button>
-                      <span className="w-4 text-center">{inCart.quantity}</span>
-                      <button
-                        onClick={() => updateCartItemQty(item.id, 1)}
-                        className="hover:scale-125 transition-transform"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => addToCart(item)}
-                      className="px-4 py-1.5 rounded-xl text-xs font-bold bg-[var(--primary)]/15 hover:bg-[var(--primary)] text-purple-300 hover:text-white border border-[var(--primary)]/40 shadow-xs cursor-pointer active:scale-95 transition-all"
-                    >
-                      + Add
-                    </button>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
             );
@@ -329,7 +534,7 @@ export const GuestSelfOrderPage: React.FC = () => {
           <div className="fixed bottom-4 left-0 right-0 z-40 px-4 flex justify-center">
             <div
               onClick={() => setIsCheckoutModalOpen(true)}
-              className="w-full max-w-md bg-[var(--primary)] text-white p-3.5 rounded-2xl shadow-2xl shadow-purple-950/60 flex items-center justify-between cursor-pointer active:scale-98 transition-transform font-bold text-xs"
+              className="w-full max-w-3xl bg-[var(--primary)] text-white p-3.5 rounded-2xl shadow-2xl shadow-purple-950/60 flex items-center justify-between cursor-pointer active:scale-98 transition-transform font-bold text-xs"
             >
               <div className="flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-black/25 text-white flex items-center justify-center text-xs font-black">
@@ -337,7 +542,7 @@ export const GuestSelfOrderPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="text-xs font-black uppercase tracking-wide">View Order Ticket</p>
-                  <p className="text-[10px] text-purple-100">₹{cartGrandTotal.toFixed(2)} total &bull; Room {roomParam}</p>
+                  <p className="text-[10px] text-purple-100">₹{cartGrandTotal.toFixed(2)} total &bull; Room {displayRoom}</p>
                 </div>
               </div>
 
@@ -372,7 +577,7 @@ export const GuestSelfOrderPage: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-purple-400" />
                     <div>
-                      <p className="font-bold text-white">Delivering to Room {roomParam}</p>
+                      <p className="font-bold text-white">Delivering to Room {displayRoom}</p>
                       <p className="text-[10px] text-purple-300">
                         {guestInfo ? guestInfo.guestName : 'Verified In-House Stay'}
                       </p>
@@ -452,6 +657,47 @@ export const GuestSelfOrderPage: React.FC = () => {
                 >
                   <Flame className="w-4 h-4" />
                   <span>Confirm &bull; Place Order Now (₹{cartGrandTotal.toFixed(2)})</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ─── CONFIRM ORDER RECEIVED DIALOG ──────────────────────────────────── */}
+        {confirmReceiveOrder && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Confirm Order Delivery</h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Order #{confirmReceiveOrder.orderNumber} &bull; Room {displayRoom}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-zinc-300 leading-relaxed">
+                Have you received all {confirmReceiveOrder.items.reduce((s, i) => s + i.quantity, 0)} item(s) at your room?
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmReceiveOrder(null)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:bg-zinc-800 cursor-pointer"
+                >
+                  Not Yet
+                </button>
+                <button
+                  type="button"
+                  disabled={isConfirmingReceive}
+                  onClick={() => void handleConfirmOrderReceived()}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md disabled:opacity-50 cursor-pointer"
+                >
+                  {isConfirmingReceive ? 'Confirming...' : 'Yes, Order Received'}
                 </button>
               </div>
             </div>

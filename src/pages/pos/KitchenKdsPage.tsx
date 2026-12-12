@@ -23,6 +23,28 @@ function formatElapsed(createdAt: string): { text: string; totalMinutes: number 
   };
 }
 
+function getKotLocationBadge(kot: {
+  orderChannel: string;
+  roomNumber?: string;
+  tableNumber?: string;
+}): { label: string; isInHouse: boolean } {
+  if (kot.orderChannel === 'ROOM_SERVICE' || kot.orderChannel === 'GUEST_QR') {
+    return {
+      label: kot.roomNumber ? `In-House • Room ${kot.roomNumber}` : 'In-House Room Service',
+      isInHouse: true,
+    };
+  }
+  if (kot.tableNumber) {
+    return {
+      label: kot.roomNumber
+        ? `Table ${kot.tableNumber} • In-House Rm ${kot.roomNumber}`
+        : `Dine-In • Table ${kot.tableNumber}`,
+      isInHouse: Boolean(kot.roomNumber),
+    };
+  }
+  return { label: 'Takeaway', isInHouse: false };
+}
+
 export const KitchenKdsPage: React.FC = () => {
   const { kots, updateKotStatus } = usePos();
 
@@ -133,6 +155,7 @@ export const KitchenKdsPage: React.FC = () => {
             ) : (
               newOrders.map(kot => {
                 const { text: elapsedText } = formatElapsed(kot.createdAt);
+                const loc = getKotLocationBadge(kot);
                 return (
                   <div
                     key={kot.id}
@@ -141,10 +164,16 @@ export const KitchenKdsPage: React.FC = () => {
                     {/* Header */}
                     <div className="flex items-start justify-between pb-2 border-b border-[var(--border)]/70">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-extrabold text-[var(--foreground)] tracking-tight">{kot.kotNumber}</span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-md font-semibold bg-[var(--muted)] text-[var(--foreground)] border border-[var(--border)] uppercase">
-                            {kot.orderChannel === 'ROOM_SERVICE' ? `Room ${kot.roomNumber}` : kot.tableNumber || 'Takeaway'}
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-md font-bold border uppercase ${
+                              loc.isInHouse
+                                ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30'
+                                : 'bg-[var(--muted)] text-[var(--foreground)] border-[var(--border)]'
+                            }`}
+                          >
+                            {loc.label}
                           </span>
                         </div>
                         {kot.guestName && (
@@ -183,11 +212,11 @@ export const KitchenKdsPage: React.FC = () => {
                             <DietaryDot type={item.itemType} />
                             <div>
                               <span className="font-bold text-[var(--foreground)] text-xs">
-                                {item.quantity}x {item.name}
+                                {item.quantity}x {item.itemName || item.name}
                               </span>
-                              {item.notes && (
+                              {(item.specialInstructions || item.notes) && (
                                 <p className="text-[11px] text-[var(--primary)] font-semibold italic mt-0.5">
-                                  Note: {item.notes}
+                                  Note: {item.specialInstructions || item.notes}
                                 </p>
                               )}
                             </div>
@@ -241,6 +270,7 @@ export const KitchenKdsPage: React.FC = () => {
             ) : (
               inProgressOrders.map(kot => {
                 const { text: elapsedText, totalMinutes } = formatElapsed(kot.createdAt);
+                const loc = getKotLocationBadge(kot);
                 const isOverdue = totalMinutes > 15;
                 return (
                   <div
@@ -253,10 +283,16 @@ export const KitchenKdsPage: React.FC = () => {
                   >
                     <div className="flex items-start justify-between pb-2 border-b border-[var(--border)]/70">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-extrabold text-[var(--foreground)] tracking-tight">{kot.kotNumber}</span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-md font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/25 uppercase">
-                            {kot.orderChannel === 'ROOM_SERVICE' ? `Room ${kot.roomNumber}` : kot.tableNumber || 'Takeaway'}
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-md font-bold border uppercase ${
+                              loc.isInHouse
+                                ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30'
+                                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/25'
+                            }`}
+                          >
+                            {loc.label}
                           </span>
                         </div>
                         {kot.guestName && (
@@ -285,11 +321,11 @@ export const KitchenKdsPage: React.FC = () => {
                             <DietaryDot type={item.itemType} />
                             <div>
                               <span className="font-bold text-[var(--foreground)] text-xs">
-                                {item.quantity}x {item.name}
+                                {item.quantity}x {item.itemName || item.name}
                               </span>
-                              {item.notes && (
+                              {(item.specialInstructions || item.notes) && (
                                 <p className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold italic mt-0.5">
-                                  Note: {item.notes}
+                                  Note: {item.specialInstructions || item.notes}
                                 </p>
                               )}
                             </div>
@@ -341,6 +377,7 @@ export const KitchenKdsPage: React.FC = () => {
             ) : (
               readyOrders.map(kot => {
                 const { text: elapsedText } = formatElapsed(kot.createdAt);
+                const loc = getKotLocationBadge(kot);
                 return (
                   <div
                     key={kot.id}
@@ -348,10 +385,16 @@ export const KitchenKdsPage: React.FC = () => {
                   >
                     <div className="flex items-start justify-between pb-2 border-b border-[var(--border)]/70">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-extrabold text-[var(--foreground)] tracking-tight">{kot.kotNumber}</span>
-                          <span className="text-[10px] px-2 py-0.5 rounded-md font-bold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 uppercase">
-                            {kot.orderChannel === 'ROOM_SERVICE' ? `Room ${kot.roomNumber}` : kot.tableNumber || 'Takeaway'}
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-md font-bold border uppercase ${
+                              loc.isInHouse
+                                ? 'bg-purple-500/15 text-purple-600 dark:text-purple-300 border-purple-500/30'
+                                : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/25'
+                            }`}
+                          >
+                            {loc.label}
                           </span>
                         </div>
                         {kot.guestName && (
@@ -372,7 +415,7 @@ export const KitchenKdsPage: React.FC = () => {
                         <div key={idx} className="flex items-center gap-2 text-xs">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           <span className="font-bold text-[var(--foreground)]">
-                            {item.quantity}x {item.name}
+                            {item.quantity}x {item.itemName || item.name}
                           </span>
                         </div>
                       ))}

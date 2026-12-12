@@ -15,14 +15,24 @@ interface SettleOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   order: PosOrder | null;
-  onSettle: (orderId: number, method: PaymentMethod, tableNumber?: string) => void;
+  onSettle: (
+    orderId: number,
+    method: PaymentMethod,
+    tableNumber?: string,
+    referenceNumber?: string
+  ) => Promise<PosOrder> | void;
   onShowReceipt: (order: PosOrder) => void;
 }
 
 interface SettleOrderModalContentProps {
   onClose: () => void;
   order: PosOrder;
-  onSettle: (orderId: number, method: PaymentMethod, tableNumber?: string) => void;
+  onSettle: (
+    orderId: number,
+    method: PaymentMethod,
+    tableNumber?: string,
+    referenceNumber?: string
+  ) => Promise<PosOrder> | void;
   onShowReceipt: (order: PosOrder) => void;
 }
 
@@ -32,29 +42,52 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
   onSettle,
   onShowReceipt,
 }) => {
-  const initialMethod: PaymentMethod =
-    order.channel === 'ROOM_SERVICE' || order.roomNumber ? 'ROOM_FOLIO' : 'UPI';
+  const canChargeRoom = Boolean(
+    order.reservationId ||
+      order.roomNumber ||
+      order.channel === 'ROOM_SERVICE' ||
+      order.channel === 'GUEST_QR'
+  );
+  const initialMethod: PaymentMethod = canChargeRoom ? 'ROOM_FOLIO' : 'UPI';
 
   const [method, setMethod] = useState<PaymentMethod>(initialMethod);
   const [cashTendered, setCashTendered] = useState<string>(String(Math.ceil(order.grandTotal / 100) * 100));
+  const [referenceNumber, setReferenceNumber] = useState('');
+  const [isSettling, setIsSettling] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
 
   const tenderedNum = parseFloat(cashTendered) || 0;
   const changeDue = Math.max(0, tenderedNum - order.grandTotal);
 
-  const handleConfirmPayment = () => {
-    onSettle(order.id, method, order.tableNumber);
-    setIsSuccess(true);
-    setTimeout(() => {
-      setIsSuccess(false);
-      onClose();
-      onShowReceipt({
-        ...order,
-        status: 'BILLED',
-        paymentStatus: method === 'ROOM_FOLIO' ? 'POSTED_TO_ROOM' : 'PAID',
-        paymentMethod: method,
-      });
-    }, 900);
+  const handleConfirmPayment = async () => {
+    setErrorMsg(null);
+    setIsSettling(true);
+    try {
+      const settled = await onSettle(
+        order.id,
+        method,
+        order.tableNumber,
+        referenceNumber.trim() || undefined
+      );
+      setIsSuccess(true);
+      setTimeout(() => {
+        setIsSuccess(false);
+        onClose();
+        onShowReceipt(
+          settled || {
+            ...order,
+            status: 'BILLED',
+            paymentStatus: method === 'ROOM_FOLIO' ? 'POSTED_TO_ROOM' : 'PAID',
+            paymentMethod: method,
+          }
+        );
+      }, 650);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Settlement failed');
+    } finally {
+      setIsSettling(false);
+    }
   };
 
   return (
@@ -117,20 +150,22 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
                 Select Settlement Mode
               </label>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {/* 1. Post to Room Folio */}
-                <button
-                  type="button"
-                  onClick={() => setMethod('ROOM_FOLIO')}
-                  className={`p-3 rounded-xl border flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer ${
-                    method === 'ROOM_FOLIO'
-                      ? 'bg-purple-500/15 border-purple-500 text-purple-600 dark:text-purple-400 font-bold shadow-xs'
-                      : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-purple-500/50'
-                  }`}
-                >
-                  <Building2 className="w-5 h-5" />
-                  <span className="text-xs">Room Folio</span>
-                </button>
+              <div className={`grid grid-cols-2 ${canChargeRoom ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2.5`}>
+                {/* 1. Post to Room Folio (Residential Only) */}
+                {canChargeRoom && (
+                  <button
+                    type="button"
+                    onClick={() => setMethod('ROOM_FOLIO')}
+                    className={`p-3 rounded-xl border flex flex-col items-center justify-center text-center gap-1.5 transition-all cursor-pointer ${
+                      method === 'ROOM_FOLIO'
+                        ? 'bg-purple-500/15 border-purple-500 text-purple-600 dark:text-purple-400 font-bold shadow-xs'
+                        : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-purple-500/50'
+                    }`}
+                  >
+                    <Building2 className="w-5 h-5" />
+                    <span className="text-xs">Room Folio</span>
+                  </button>
+                )}
 
                 {/* 2. UPI QR */}
                 <button
@@ -262,6 +297,27 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
               )}
             </div>
 
+            {errorMsg && (
+              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/25 text-xs text-rose-500">
+                {errorMsg}
+              </div>
+            )}
+
+            {(method === 'UPI' || method === 'CARD') && (
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
+                  Transaction / Approval Ref # (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. UPI-432198 / Auth Code"
+                  value={referenceNumber}
+                  onChange={e => setReferenceNumber(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] outline-none"
+                />
+              </div>
+            )}
+
             {/* Actions */}
             <div className="pt-2 flex items-center justify-end gap-3">
               <button
@@ -273,11 +329,12 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
               </button>
               <button
                 type="button"
-                onClick={handleConfirmPayment}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-white shadow-md hover:opacity-90 transition-opacity cursor-pointer"
+                disabled={isSettling}
+                onClick={() => void handleConfirmPayment()}
+                className="flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] text-white shadow-md hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                Confirm Settlement &bull; ₹{order.grandTotal.toFixed(2)}
+                <span>{isSettling ? 'Settling...' : `Confirm Settlement • ₹${order.grandTotal.toFixed(2)}`}</span>
               </button>
             </div>
           </div>

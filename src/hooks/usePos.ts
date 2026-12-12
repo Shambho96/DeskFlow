@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import type {
   PosFloor,
@@ -16,178 +16,29 @@ import type {
 import { audioAlert } from '../utils/audioAlert';
 import { graphqlRequest } from '../lib/graphql';
 import { getTodayIsoDate } from '../lib/bookingValidation';
-import { useUser } from './useUser';
 import {
-  IN_HOUSE_GUESTS,
-  buildSeedKotsForOutlet,
-} from '../data/posInitialData';
-
-const GET_POS_FLOOR_PLAN_QUERY = `
-  query GetPosFloorPlan {
-    posFloorPlan {
-      floors {
-        id
-        outletId
-        name
-        description
-        displayOrder
-        isActive
-      }
-      tables {
-        id
-        outletId
-        floorId
-        sectionName
-        tableNumber
-        capacity
-        status
-        currentOrderId
-        currentOrderNumber
-        seatedGuests
-        timeSeated
-        activeTotal
-        displayOrder
-      }
-    }
-  }
-`;
-
-const UPSERT_POS_FLOOR_MUTATION = `
-  mutation UpsertPosFloor($input: PosFloorInput!) {
-    upsertPosFloor(input: $input) {
-      id
-      name
-      description
-      displayOrder
-      isActive
-    }
-  }
-`;
-
-const DELETE_POS_FLOOR_MUTATION = `
-  mutation DeletePosFloor($floorId: Int!) {
-    deletePosFloor(floorId: $floorId)
-  }
-`;
-
-const UPSERT_POS_TABLE_MUTATION = `
-  mutation UpsertPosTable($input: PosTableInput!) {
-    upsertPosTable(input: $input) {
-      id
-      floorId
-      tableNumber
-      capacity
-      status
-      displayOrder
-    }
-  }
-`;
-
-const UPDATE_POS_TABLE_STATUS_MUTATION = `
-  mutation UpdatePosTableStatus($tableId: Int!, $status: String!, $seatedGuests: Int) {
-    updatePosTableStatus(tableId: $tableId, status: $status, seatedGuests: $seatedGuests) {
-      id
-      status
-    }
-  }
-`;
-
-const DELETE_POS_TABLE_MUTATION = `
-  mutation DeletePosTable($tableId: Int!) {
-    deletePosTable(tableId: $tableId)
-  }
-`;
-
-const GET_POS_MENU_QUERY = `
-  query GetPosMenu {
-    posMenu {
-      categories {
-        id
-        name
-        icon
-        displayOrder
-        isActive
-      }
-      items {
-        id
-        categoryId
-        categoryName
-        name
-        description
-        price
-        taxRate
-        itemType
-        station
-        prepTimeMinutes
-        isAvailable
-        imageUrl
-        displayOrder
-      }
-    }
-  }
-`;
-
-const CREATE_POS_MENU_IMAGE_UPLOAD_URL_MUTATION = `
-  mutation CreatePosMenuImageUploadUrl($filename: String!, $contentType: String!) {
-    createPosMenuImageUploadUrl(filename: $filename, contentType: $contentType) {
-      uploadUrl
-      publicUrl
-      objectKey
-    }
-  }
-`;
-
-const UPSERT_POS_CATEGORY_MUTATION = `
-  mutation UpsertPosCategory($input: PosMenuCategoryInput!) {
-    upsertPosCategory(input: $input) {
-      id
-      name
-      icon
-      displayOrder
-      isActive
-    }
-  }
-`;
-
-const DELETE_POS_CATEGORY_MUTATION = `
-  mutation DeletePosCategory($categoryId: Int!) {
-    deletePosCategory(categoryId: $categoryId)
-  }
-`;
-
-const UPSERT_POS_MENU_ITEM_MUTATION = `
-  mutation UpsertPosMenuItem($input: PosMenuItemInput!) {
-    upsertPosMenuItem(input: $input) {
-      id
-      categoryId
-      name
-      description
-      price
-      taxRate
-      itemType
-      station
-      prepTimeMinutes
-      isAvailable
-      imageUrl
-      displayOrder
-    }
-  }
-`;
-
-const TOGGLE_POS_MENU_ITEM_AVAILABILITY_MUTATION = `
-  mutation TogglePosMenuItemAvailability($itemId: Int!, $isAvailable: Boolean!) {
-    togglePosMenuItemAvailability(itemId: $itemId, isAvailable: $isAvailable) {
-      id
-      isAvailable
-    }
-  }
-`;
-
-const DELETE_POS_MENU_ITEM_MUTATION = `
-  mutation DeletePosMenuItem($itemId: Int!) {
-    deletePosMenuItem(itemId: $itemId)
-  }
-`;
+  GET_LIVE_IN_HOUSE_FOR_POS,
+  GET_POS_MENU_QUERY,
+  GET_POS_FLOOR_PLAN_QUERY,
+  GET_POS_ORDERS_QUERY,
+  GET_POS_KOTS_QUERY,
+  FIRE_POS_ORDER_MUTATION,
+  UPDATE_POS_KOT_STATUS_MUTATION,
+  SETTLE_POS_ORDER_MUTATION,
+  CREATE_POS_MENU_IMAGE_UPLOAD_URL_MUTATION,
+  UPSERT_POS_CATEGORY_MUTATION,
+  DELETE_POS_CATEGORY_MUTATION,
+  UPSERT_POS_MENU_ITEM_MUTATION,
+  TOGGLE_POS_MENU_ITEM_AVAILABILITY_MUTATION,
+  DELETE_POS_MENU_ITEM_MUTATION,
+  UPSERT_POS_FLOOR_MUTATION,
+  DELETE_POS_FLOOR_MUTATION,
+  UPSERT_POS_TABLE_MUTATION,
+  UPDATE_POS_TABLE_STATUS_MUTATION,
+  DELETE_POS_TABLE_MUTATION,
+} from '../lib/posGraphql';
+import { useUser } from './useUser';
+import { usePosRealtime } from './usePosRealtime';
 
 export interface UpsertMenuItemPayload {
   id?: number;
@@ -204,45 +55,16 @@ export interface UpsertMenuItemPayload {
   displayOrder?: number;
 }
 
-export { IN_HOUSE_GUESTS };
-
-const GET_LIVE_IN_HOUSE_FOR_POS = `
-  query GetLiveInHouseForPos($dateStr: String!) {
-    operationsKanban(dateStr: $dateStr) {
-      inHouse {
-        id
-        roomNumber
-        checkInDate
-        checkOutDate
-        specialRequests
-        guest {
-          fullName
-          phone
-          vipStatus
-        }
-      }
-    }
-  }
-`;
-
-const GET_FOLIO_ID_FOR_RESERVATION = `
-  query GetFolioIdForReservation($reservationId: Int!) {
-    guestFolio(reservationId: $reservationId) {
-      id
-    }
-  }
-`;
-
-const ADD_FOLIO_CHARGE_MUTATION = `
-  mutation AddFolioCharge($input: AddFolioChargeInput!) {
-    addFolioCharge(input: $input) {
-      id
-      chargeCategory
-      description
-      totalAmount
-    }
-  }
-`;
+export interface FireKotOptions {
+  channel?: OrderChannel;
+  tableNumber?: string;
+  roomNumber?: string;
+  reservationId?: number;
+  guestName?: string;
+  guestPhone?: string;
+  seatedGuests?: number;
+  notes?: string;
+}
 
 interface LiveKanbanInHouseResp {
   operationsKanban: {
@@ -257,33 +79,26 @@ interface LiveKanbanInHouseResp {
   };
 }
 
-// ─── HOOK IMPLEMENTATION ──────────────────────────────────────────────────────
-
-function safeParseJson<T>(key: string, fallback: T): T {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved ? (JSON.parse(saved) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
 export function usePos() {
   const { user } = useUser();
   const { mutate } = useSWRConfig();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : 1;
   const todayIso = getTodayIsoDate();
+  const hasOutlet = Boolean(user?.active_outlet_id);
 
-  // Live checked-in guests from PostgreSQL for the active outlet (interconnected with PMS Operations & Guests CRM!)
+  // Real-time WebSocket sync across POS Terminal, Tables, and Kitchen KDS
+  usePosRealtime(outletId, hasOutlet);
+
+  // Live checked-in hotel guests
   const { data: liveKanban } = useSWR<LiveKanbanInHouseResp>(
-    user?.active_outlet_id ? ['pos_in_house_guests', outletId, todayIso] : null,
+    hasOutlet ? ['pos_in_house_guests', outletId, todayIso] : null,
     () => graphqlRequest<LiveKanbanInHouseResp>(GET_LIVE_IN_HOUSE_FOR_POS, { dateStr: todayIso }),
     { revalidateOnFocus: false, dedupingInterval: 15000 }
   );
 
   const inHouseGuests: InHouseGuestSummary[] = useMemo(() => {
     const liveRows = liveKanban?.operationsKanban?.inHouse || [];
-    const mapped: InHouseGuestSummary[] = liveRows
+    return liveRows
       .filter(r => Boolean(r.roomNumber && r.guest?.fullName))
       .map(r => {
         const derivedTags: string[] = [];
@@ -305,80 +120,52 @@ export function usePos() {
         };
       })
       .sort((a, b) => a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true }));
-    return mapped.length > 0 ? mapped : IN_HOUSE_GUESTS;
   }, [liveKanban]);
 
-  const storageKey = useCallback((name: string) => `deskfloow_pos_${name}_v2_outlet_${outletId}`, [outletId]);
-
+  // Live Menu
   const { data: liveMenu, isLoading: isMenuLoading } = useSWR<{
-    posMenu: {
-      categories: PosMenuCategory[];
-      items: PosMenuItem[];
-    };
+    posMenu: { categories: PosMenuCategory[]; items: PosMenuItem[] };
   }>(
-    user?.active_outlet_id ? ['pos_menu', outletId] : null,
+    hasOutlet ? ['pos_menu', outletId] : null,
     () => graphqlRequest(GET_POS_MENU_QUERY),
     { revalidateOnFocus: false, dedupingInterval: 15000 }
   );
 
-  const categories: PosMenuCategory[] = useMemo(
-    () => liveMenu?.posMenu?.categories ?? [],
-    [liveMenu]
-  );
-  const menuItems: PosMenuItem[] = useMemo(
-    () => liveMenu?.posMenu?.items ?? [],
-    [liveMenu]
-  );
+  // Live Floors & Tables
   const { data: liveFloorPlan, isLoading: isFloorPlanLoading } = useSWR<{
-    posFloorPlan: {
-      floors: PosFloor[];
-      tables: PosTable[];
-    };
+    posFloorPlan: { floors: PosFloor[]; tables: PosTable[] };
   }>(
-    user?.active_outlet_id ? ['pos_floor_plan', outletId] : null,
+    hasOutlet ? ['pos_floor_plan', outletId] : null,
     () => graphqlRequest(GET_POS_FLOOR_PLAN_QUERY),
-    { revalidateOnFocus: false, dedupingInterval: 15000 }
+    { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
-  const floors: PosFloor[] = useMemo(
-    () => liveFloorPlan?.posFloorPlan?.floors ?? [],
-    [liveFloorPlan]
+  // Live Active Orders
+  const { data: liveOrdersData } = useSWR<{ posOrders: PosOrder[] }>(
+    hasOutlet ? ['pos_orders', outletId] : null,
+    () => graphqlRequest(GET_POS_ORDERS_QUERY, { includeSettled: false }),
+    { revalidateOnFocus: false, dedupingInterval: 5000 }
   );
-  const tables: PosTable[] = useMemo(
-    () => liveFloorPlan?.posFloorPlan?.tables ?? [],
-    [liveFloorPlan]
-  );
-  const [kots, setKots] = useState<PosKotTicket[]>(() =>
-    safeParseJson(`deskfloow_pos_kots_v2_outlet_${outletId}`, buildSeedKotsForOutlet(outletId, IN_HOUSE_GUESTS))
-  );
-  const [orders, setOrders] = useState<PosOrder[]>(() =>
-    safeParseJson(`deskfloow_pos_orders_v2_outlet_${outletId}`, [])
-  );
-  const [seededLiveOutletId, setSeededLiveOutletId] = useState<number | null>(null);
-  const [prevOutletId, setPrevOutletId] = useState<number>(outletId);
 
-  // Atomically switch outlet-scoped POS state during render (prevents cascading effect & stale-outlet localStorage overwrite!)
-  if (outletId !== prevOutletId) {
-    setPrevOutletId(outletId);
-    setKots(safeParseJson(storageKey('kots'), buildSeedKotsForOutlet(outletId, IN_HOUSE_GUESTS)));
-    setOrders(safeParseJson(storageKey('orders'), []));
-    setSeededLiveOutletId(null);
-  }
+  // Live Active KOTs
+  const { data: liveKotsData } = useSWR<{ posKots: PosKotTicket[] }>(
+    hasOutlet ? ['pos_kots', outletId] : null,
+    () => graphqlRequest(GET_POS_KOTS_QUERY, { includeDispatched: false }),
+    { revalidateOnFocus: false, dedupingInterval: 5000 }
+  );
 
-  // Once live DB checked-in guests load for an outlet without custom saved KOTs, hydrate Room Service KOTs with real guests
-  if (seededLiveOutletId !== outletId && liveKanban?.operationsKanban?.inHouse?.length) {
-    setSeededLiveOutletId(outletId);
-    const hasSavedKots = Boolean(localStorage.getItem(storageKey('kots')));
-    if (!hasSavedKots) {
-      setKots(buildSeedKotsForOutlet(outletId, inHouseGuests));
-    }
-  }
+  const categories: PosMenuCategory[] = useMemo(() => liveMenu?.posMenu?.categories ?? [], [liveMenu]);
+  const menuItems: PosMenuItem[] = useMemo(() => liveMenu?.posMenu?.items ?? [], [liveMenu]);
+  const floors: PosFloor[] = useMemo(() => liveFloorPlan?.posFloorPlan?.floors ?? [], [liveFloorPlan]);
+  const tables: PosTable[] = useMemo(() => liveFloorPlan?.posFloorPlan?.tables ?? [], [liveFloorPlan]);
+  const orders: PosOrder[] = useMemo(() => liveOrdersData?.posOrders ?? [], [liveOrdersData]);
+  const kots: PosKotTicket[] = useMemo(() => liveKotsData?.posKots ?? [], [liveKotsData]);
 
-  // Current Cart State for active terminal order
+  // Active Terminal Cart State
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [orderChannel, setOrderChannel] = useState<OrderChannel>('DINE_IN');
   const [rawSelectedTableNumber, setSelectedTableNumber] = useState<string>('');
-  const [rawSelectedRoomNumber, setSelectedRoomNumber] = useState<string>(() => inHouseGuests[0]?.roomNumber || '101');
+  const [rawSelectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
   const [orderNotes, setOrderNotes] = useState<string>('');
 
   const selectedTableNumber = useMemo(() => {
@@ -388,7 +175,6 @@ export function usePos() {
       : tables[0].tableNumber;
   }, [tables, rawSelectedTableNumber]);
 
-  // Derive active in-house room directly during render (no cascading setState-in-effect)
   const selectedRoomNumber = useMemo(() => {
     if (inHouseGuests.length === 0) return rawSelectedRoomNumber;
     return inHouseGuests.some(g => g.roomNumber === rawSelectedRoomNumber)
@@ -396,80 +182,69 @@ export function usePos() {
       : inHouseGuests[0].roomNumber;
   }, [inHouseGuests, rawSelectedRoomNumber]);
 
-  // Save changes to outlet-scoped localStorage for KOTs/orders (menu & tables are live in PostgreSQL)
-  useEffect(() => {
-    localStorage.setItem(storageKey('kots'), JSON.stringify(kots));
-  }, [kots, storageKey]);
+  const selectedGuest = useMemo(
+    () => inHouseGuests.find(g => g.roomNumber === selectedRoomNumber) || null,
+    [inHouseGuests, selectedRoomNumber]
+  );
 
-  useEffect(() => {
-    localStorage.setItem(storageKey('orders'), JSON.stringify(orders));
-  }, [orders, storageKey]);
+  // Cart Calculations (live preview; authoritative calculation happens on server)
+  const cartSubtotal = useMemo(
+    () => cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    [cart]
+  );
 
-  // Derived in-house guest info for Room Service
-  const selectedGuest = useMemo(() => {
-    return inHouseGuests.find(g => g.roomNumber === selectedRoomNumber) || null;
-  }, [inHouseGuests, selectedRoomNumber]);
+  const cartTax = useMemo(
+    () =>
+      Math.round(
+        cart.reduce((sum, item) => sum + (item.price * item.quantity * (item.taxRate || 5)) / 100, 0) * 100
+      ) / 100,
+    [cart]
+  );
 
-  // Cart Calculations
-  const cartSubtotal = useMemo(() => {
-    return cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  }, [cart]);
-
-  const cartTax = useMemo(() => {
-    // 5% standard GST
-    return Math.round(cartSubtotal * 0.05 * 100) / 100;
-  }, [cartSubtotal]);
-
-  const cartGrandTotal = useMemo(() => {
-    return Math.round((cartSubtotal + cartTax) * 100) / 100;
-  }, [cartSubtotal, cartTax]);
+  const cartGrandTotal = useMemo(
+    () => Math.round((cartSubtotal + cartTax) * 100) / 100,
+    [cartSubtotal, cartTax]
+  );
 
   // ─── CART ACTIONS ───────────────────────────────────────────────────────────
 
   const addToCart = useCallback((item: PosMenuItem) => {
+    if (!item.isAvailable) return;
     setCart(prev => {
-      const existing = prev.find(i => i.menuItemId === item.id);
+      const existing = prev.find(c => c.menuItemId === item.id);
       if (existing) {
-        return prev.map(i =>
-          i.menuItemId === item.id ? { ...i, quantity: i.quantity + 1 } : i
-        );
+        return prev.map(c => (c.menuItemId === item.id ? { ...c, quantity: c.quantity + 1 } : c));
       }
-      const newItem: PosCartItem = {
-        id: `cart-${item.id}-${Date.now()}`,
-        menuItemId: item.id,
-        name: item.name,
-        price: item.price,
-        quantity: 1,
-        taxRate: item.taxRate,
-        itemType: item.itemType,
-        station: item.station,
-      };
-      return [...prev, newItem];
+      return [
+        ...prev,
+        {
+          id: `${item.id}_${Date.now()}`,
+          menuItemId: item.id,
+          name: item.name,
+          price: item.price,
+          quantity: 1,
+          taxRate: item.taxRate,
+          itemType: item.itemType,
+          station: item.station,
+        },
+      ];
     });
   }, []);
 
   const updateCartItemQty = useCallback((menuItemId: number, delta: number) => {
-    setCart(prev => {
-      return prev
-        .map(i => {
-          if (i.menuItemId === menuItemId) {
-            const newQty = i.quantity + delta;
-            return newQty > 0 ? { ...i, quantity: newQty } : null;
-          }
-          return i;
-        })
-        .filter(Boolean) as PosCartItem[];
-    });
-  }, []);
-
-  const updateCartItemNotes = useCallback((menuItemId: number, notes: string) => {
     setCart(prev =>
-      prev.map(i => (i.menuItemId === menuItemId ? { ...i, notes } : i))
+      prev
+        .map(c => (c.menuItemId === menuItemId ? { ...c, quantity: c.quantity + delta } : c))
+        .filter(c => c.quantity > 0)
     );
   }, []);
 
+  const updateCartItemNotes = useCallback((menuItemId: number, notes: string) => {
+    setCart(prev => prev.map(c => (c.menuItemId === menuItemId ? { ...c, notes } : c)));
+  }, []);
+
   const removeFromCart = useCallback((menuItemId: number) => {
-    setCart(prev => prev.filter(i => i.menuItemId !== menuItemId));
+    setCart(prev => prev.filter(c => c.menuItemId !== menuItemId));
   }, []);
 
   const clearCart = useCallback(() => {
@@ -477,248 +252,117 @@ export function usePos() {
     setOrderNotes('');
   }, []);
 
-  // ─── ORDER & KOT DISPATCH ───────────────────────────────────────────────────
+  // ─── FIRE KOT TO BACKEND ────────────────────────────────────────────────────
 
-  const fireKot = useCallback((overrides?: {
-    channel?: OrderChannel;
-    tableNumber?: string;
-    roomNumber?: string;
-  }): PosOrder | null => {
-    if (cart.length === 0) return null;
+  const fireKot = useCallback(
+    async (options?: FireKotOptions): Promise<PosOrder | null> => {
+      if (cart.length === 0) return null;
 
-    const effectiveChannel = overrides?.channel ?? orderChannel;
-    const effectiveTableNumber = overrides?.tableNumber ?? selectedTableNumber;
-    const effectiveRoomNumber = overrides?.roomNumber ?? selectedRoomNumber;
+      const effectiveChannel = options?.channel ?? orderChannel;
+      const effectiveTableNumber = options?.tableNumber ?? selectedTableNumber;
+      const targetTable =
+        effectiveChannel === 'DINE_IN'
+          ? tables.find(t => t.tableNumber === effectiveTableNumber)
+          : undefined;
 
-    const orderSeq = Math.floor(100 + Math.random() * 900);
-    const orderNum = `ORD-${orderSeq}`;
-    const kotSeq = `KOT-${Math.floor(100 + Math.random() * 900)}`;
+      let reservationId = options?.reservationId ?? null;
+      let roomNumber = options?.roomNumber ?? null;
+      let guestName = options?.guestName ?? null;
+      let guestPhone = options?.guestPhone ?? null;
 
-    const orderItems = cart.map((c, idx) => ({
-      id: idx + 1,
-      orderId: orderSeq,
-      menuItemId: c.menuItemId,
-      itemName: c.name,
-      quantity: c.quantity,
-      unitPrice: c.price,
-      taxRate: c.taxRate,
-      totalAmount: c.price * c.quantity,
-      specialInstructions: c.notes,
-      itemType: c.itemType,
-      station: c.station,
-      status: 'PENDING' as const,
-      kotNumber: kotSeq,
-    }));
-
-    const newOrder: PosOrder = {
-      id: orderSeq,
-      orderNumber: orderNum,
-      channel: effectiveChannel,
-      status: 'NEW',
-      createdAt: new Date().toISOString(),
-      tableNumber: effectiveChannel === 'DINE_IN' || effectiveChannel === 'GUEST_QR' ? effectiveTableNumber : undefined,
-      roomNumber: effectiveChannel === 'ROOM_SERVICE' ? effectiveRoomNumber : undefined,
-      guestName: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.guestName : undefined,
-      guestPhone: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.phone : undefined,
-      guestTags: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.tags : undefined,
-      folioId: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.folioId : undefined,
-      serverName: 'Captain Terminal',
-      items: orderItems,
-      subtotal: cartSubtotal,
-      taxAmount: cartTax,
-      discountAmount: 0,
-      grandTotal: cartGrandTotal,
-      paymentStatus: 'UNPAID',
-      notes: orderNotes,
-    };
-
-    const newKot: PosKotTicket = {
-      id: Date.now(),
-      kotNumber: kotSeq,
-      orderId: orderSeq,
-      orderNumber: orderNum,
-      orderChannel: effectiveChannel,
-      station: 'KITCHEN',
-      status: 'NEW',
-      createdAt: new Date().toISOString(),
-      tableNumber: effectiveChannel === 'DINE_IN' || effectiveChannel === 'GUEST_QR' ? effectiveTableNumber : undefined,
-      roomNumber: effectiveChannel === 'ROOM_SERVICE' ? effectiveRoomNumber : undefined,
-      guestName: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.guestName : undefined,
-      guestTags: effectiveChannel === 'ROOM_SERVICE' ? selectedGuest?.tags : undefined,
-      serverName: 'Captain Terminal',
-      notes: orderNotes,
-      items: cart.map(c => ({
-        name: c.name,
-        quantity: c.quantity,
-        notes: c.notes,
-        itemType: c.itemType,
-        status: 'PENDING',
-      })),
-    };
-
-    // Update Table status in DB if Dine-in
-    if (effectiveChannel === 'DINE_IN' && effectiveTableNumber) {
-      const targetTable = tables.find(t => t.tableNumber === effectiveTableNumber);
-      if (targetTable) {
-        void (async () => {
-          try {
-            await graphqlRequest(UPDATE_POS_TABLE_STATUS_MUTATION, {
-              tableId: targetTable.id,
-              status: 'OCCUPIED',
-              seatedGuests: null,
-            });
-            await mutate(['pos_floor_plan', outletId]);
-          } catch (err) {
-            console.warn('[POS] Failed to mark table occupied:', err);
-          }
-        })();
+      if (effectiveChannel === 'ROOM_SERVICE') {
+        const roomNo = options?.roomNumber ?? selectedRoomNumber;
+        const guest = inHouseGuests.find(g => g.roomNumber === roomNo) || selectedGuest;
+        reservationId = reservationId ?? guest?.reservationId ?? null;
+        roomNumber = roomNo;
+        guestName = guestName ?? guest?.guestName ?? null;
+        guestPhone = guestPhone ?? guest?.phone ?? null;
       }
-    }
 
-    setOrders(prev => [newOrder, ...prev]);
-    setKots(prev => [newKot, ...prev]);
+      const res = await graphqlRequest<{ firePosOrder: PosOrder }>(FIRE_POS_ORDER_MUTATION, {
+        input: {
+          channel: effectiveChannel,
+          items: cart.map(c => ({
+            menuItemId: c.menuItemId,
+            quantity: c.quantity,
+            notes: c.notes || null,
+          })),
+          tableId: targetTable?.id ?? null,
+          reservationId,
+          roomNumber,
+          guestName,
+          guestPhone,
+          seatedGuests: options?.seatedGuests ?? null,
+          notes: options?.notes ?? (orderNotes.trim() || null),
+        },
+      });
 
-    // Play kitchen bell chime
-    audioAlert.playNewOrderChime();
-
-    // Clear active cart
-    clearCart();
-
-    return newOrder;
-  }, [
-    cart,
-    cartGrandTotal,
-    cartSubtotal,
-    cartTax,
-    clearCart,
-    mutate,
-    orderChannel,
-    orderNotes,
-    outletId,
-    selectedGuest,
-    selectedRoomNumber,
-    selectedTableNumber,
-    tables,
-  ]);
+      audioAlert.playNewOrderChime();
+      clearCart();
+      await Promise.all([
+        mutate(['pos_orders', outletId]),
+        mutate(['pos_kots', outletId]),
+        mutate(['pos_floor_plan', outletId]),
+      ]);
+      return res.firePosOrder;
+    },
+    [
+      cart,
+      clearCart,
+      inHouseGuests,
+      mutate,
+      orderChannel,
+      orderNotes,
+      outletId,
+      selectedGuest,
+      selectedRoomNumber,
+      selectedTableNumber,
+      tables,
+    ]
+  );
 
   // ─── KDS STATUS MANAGEMENT ──────────────────────────────────────────────────
 
-  const updateKotStatus = useCallback((kotId: number, nextStatus: KotStatus) => {
-    setKots(prev =>
-      prev.map(k => {
-        if (k.id === kotId) {
-          if (nextStatus === 'READY') {
-            audioAlert.playOrderReadyChime();
-          }
-          return {
-            ...k,
-            status: nextStatus,
-            items: k.items.map(item => ({
-              ...item,
-              status: nextStatus === 'IN_PROGRESS' ? 'COOKING' : nextStatus === 'READY' ? 'READY' : item.status,
-            })),
-          };
-        }
-        return k;
-      })
-    );
-  }, []);
+  const updateKotStatus = useCallback(
+    async (kotId: number, nextStatus: KotStatus) => {
+      await graphqlRequest(UPDATE_POS_KOT_STATUS_MUTATION, { kotId, status: nextStatus });
+      if (nextStatus === 'READY') {
+        audioAlert.playOrderReadyChime();
+      }
+      await Promise.all([mutate(['pos_kots', outletId]), mutate(['pos_orders', outletId])]);
+    },
+    [mutate, outletId]
+  );
 
   // ─── BILLING & SETTLEMENT ───────────────────────────────────────────────────
 
   const settleOrder = useCallback(
-    (orderId: number, method: PaymentMethod, tableNum?: string) => {
-      const targetOrder = orders.find(o => o.id === orderId);
-
-      setOrders(prev =>
-        prev.map(o =>
-          o.id === orderId
-            ? {
-                ...o,
-                status: 'BILLED',
-                paymentStatus: method === 'ROOM_FOLIO' ? 'POSTED_TO_ROOM' : 'PAID',
-                paymentMethod: method,
-                settledAt: new Date().toISOString(),
-              }
-            : o
-        )
-      );
-
-      // Interconnected PMS Folio Sync: when settling via ROOM_FOLIO, post live line item to DB GuestFolio!
-      if (method === 'ROOM_FOLIO' && targetOrder) {
-        const matchedGuest =
-          (targetOrder.roomNumber
-            ? inHouseGuests.find(g => g.roomNumber === targetOrder.roomNumber)
-            : null) || selectedGuest;
-        if (matchedGuest && matchedGuest.reservationId > 0 && targetOrder.subtotal > 0) {
-          const itemSummary = targetOrder.items
-            .map(i => `${i.quantity}x ${i.itemName}`)
-            .join(', ')
-            .slice(0, 140);
-          void (async () => {
-            try {
-              const folioResp = await graphqlRequest<{ guestFolio?: { id: number } | null }>(
-                GET_FOLIO_ID_FOR_RESERVATION,
-                { reservationId: matchedGuest.reservationId }
-              );
-              const targetFolioId = folioResp?.guestFolio?.id;
-              if (!targetFolioId) return;
-              await graphqlRequest(ADD_FOLIO_CHARGE_MUTATION, {
-                input: {
-                  folioId: targetFolioId,
-                  chargeCategory: 'FOOD_BEVERAGE',
-                  description: `POS ${targetOrder.channel === 'ROOM_SERVICE' ? 'Room Service' : 'Dining'} (#${targetOrder.orderNumber}): ${itemSummary}`,
-                  unitPrice: targetOrder.subtotal,
-                  quantity: 1,
-                  taxRate: 5.0,
-                  serviceRefId: targetOrder.orderNumber,
-                },
-              });
-              void mutate(key =>
-                Array.isArray(key) &&
-                [
-                  'operationsBoard',
-                  'operationsKanban',
-                  'operationsTapeChart',
-                  'operationsReservations',
-                  'operationsReservationsPage',
-                  'crm_guests',
-                  'crm_guest_stats',
-                  'crm_guest_stays',
-                  'dashboard-analytics',
-                  'report-execution',
-                ].includes(String(key[0]))
-              );
-            } catch (err) {
-              console.warn('[POS->Folio] Failed to post charge to guest folio:', err);
-            }
-          })();
-        }
-      }
-
-      // Release Table in DB
-      if (tableNum) {
-        const targetTable = tables.find(t => t.tableNumber === tableNum);
-        if (targetTable) {
-          void (async () => {
-            try {
-              await graphqlRequest(UPDATE_POS_TABLE_STATUS_MUTATION, {
-                tableId: targetTable.id,
-                status: 'CLEANING',
-                seatedGuests: null,
-              });
-              await mutate(['pos_floor_plan', outletId]);
-            } catch (err) {
-              console.warn('[POS] Failed to mark table cleaning:', err);
-            }
-          })();
-        }
-      }
+    async (
+      orderId: number,
+      method: PaymentMethod,
+      _tableNum?: string,
+      referenceNumber?: string,
+      discountAmount = 0
+    ): Promise<PosOrder> => {
+      const res = await graphqlRequest<{ settlePosOrder: PosOrder }>(SETTLE_POS_ORDER_MUTATION, {
+        input: {
+          orderId,
+          paymentMethod: method,
+          referenceNumber: referenceNumber || null,
+          discountAmount,
+        },
+      });
+      await Promise.all([
+        mutate(['pos_orders', outletId]),
+        mutate(['pos_floor_plan', outletId]),
+        mutate(['pos_in_house_guests', outletId, todayIso]),
+      ]);
+      return res.settlePosOrder;
     },
-    [orders, inHouseGuests, selectedGuest, mutate, tables, outletId]
+    [mutate, outletId, todayIso]
   );
 
-  // ─── MENU AVAILABILITY (86 TOGGLE) & LIVE MENU CRUD ────────────────────────
+  // ─── MENU CRUD & S3 IMAGE UPLOAD ────────────────────────────────────────────
 
   const toggleItemAvailability = useCallback(
     async (itemId: number) => {
@@ -735,9 +379,7 @@ export function usePos() {
 
   const convertImageToWebp = useCallback(
     async (file: File, maxDimension = 1024, quality = 0.82): Promise<File> => {
-      if (file.type === 'image/webp' && file.size <= 300 * 1024) {
-        return file;
-      }
+      if (file.type === 'image/webp' && file.size <= 300 * 1024) return file;
       const objectUrl = URL.createObjectURL(file);
       try {
         const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -765,9 +407,7 @@ export function usePos() {
         const webpBlob = await new Promise<Blob | null>(resolve =>
           canvas.toBlob(resolve, 'image/webp', quality)
         );
-        if (!webpBlob || webpBlob.type !== 'image/webp') {
-          return file;
-        }
+        if (!webpBlob || webpBlob.type !== 'image/webp') return file;
         const stem = file.name.replace(/\.[^.]+$/, '') || 'dish';
         return new File([webpBlob], `${stem}.webp`, { type: 'image/webp' });
       } finally {
@@ -789,14 +429,10 @@ export function usePos() {
       const { uploadUrl, publicUrl } = res.createPosMenuImageUploadUrl;
       const putResp = await fetch(uploadUrl, {
         method: 'PUT',
-        headers: {
-          'Content-Type': webpFile.type || 'image/webp',
-        },
+        headers: { 'Content-Type': webpFile.type || 'image/webp' },
         body: webpFile,
       });
-      if (!putResp.ok) {
-        throw new Error(`Image upload failed (${putResp.status})`);
-      }
+      if (!putResp.ok) throw new Error(`Image upload failed (${putResp.status})`);
       return publicUrl;
     },
     [convertImageToWebp]
