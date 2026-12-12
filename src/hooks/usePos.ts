@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import type {
+  PosFloor,
   PosTable,
   PosMenuCategory,
   PosMenuItem,
@@ -17,12 +18,191 @@ import { graphqlRequest } from '../lib/graphql';
 import { getTodayIsoDate } from '../lib/bookingValidation';
 import { useUser } from './useUser';
 import {
-  SEED_CATEGORIES,
-  SEED_MENU_ITEMS,
   IN_HOUSE_GUESTS,
-  getSeedTablesForOutlet,
   buildSeedKotsForOutlet,
 } from '../data/posInitialData';
+
+const GET_POS_FLOOR_PLAN_QUERY = `
+  query GetPosFloorPlan {
+    posFloorPlan {
+      floors {
+        id
+        outletId
+        name
+        description
+        displayOrder
+        isActive
+      }
+      tables {
+        id
+        outletId
+        floorId
+        sectionName
+        tableNumber
+        capacity
+        status
+        currentOrderId
+        currentOrderNumber
+        seatedGuests
+        timeSeated
+        activeTotal
+        displayOrder
+      }
+    }
+  }
+`;
+
+const UPSERT_POS_FLOOR_MUTATION = `
+  mutation UpsertPosFloor($input: PosFloorInput!) {
+    upsertPosFloor(input: $input) {
+      id
+      name
+      description
+      displayOrder
+      isActive
+    }
+  }
+`;
+
+const DELETE_POS_FLOOR_MUTATION = `
+  mutation DeletePosFloor($floorId: Int!) {
+    deletePosFloor(floorId: $floorId)
+  }
+`;
+
+const UPSERT_POS_TABLE_MUTATION = `
+  mutation UpsertPosTable($input: PosTableInput!) {
+    upsertPosTable(input: $input) {
+      id
+      floorId
+      tableNumber
+      capacity
+      status
+      displayOrder
+    }
+  }
+`;
+
+const UPDATE_POS_TABLE_STATUS_MUTATION = `
+  mutation UpdatePosTableStatus($tableId: Int!, $status: String!, $seatedGuests: Int) {
+    updatePosTableStatus(tableId: $tableId, status: $status, seatedGuests: $seatedGuests) {
+      id
+      status
+    }
+  }
+`;
+
+const DELETE_POS_TABLE_MUTATION = `
+  mutation DeletePosTable($tableId: Int!) {
+    deletePosTable(tableId: $tableId)
+  }
+`;
+
+const GET_POS_MENU_QUERY = `
+  query GetPosMenu {
+    posMenu {
+      categories {
+        id
+        name
+        icon
+        displayOrder
+        isActive
+      }
+      items {
+        id
+        categoryId
+        categoryName
+        name
+        description
+        price
+        taxRate
+        itemType
+        station
+        prepTimeMinutes
+        isAvailable
+        imageUrl
+        displayOrder
+      }
+    }
+  }
+`;
+
+const CREATE_POS_MENU_IMAGE_UPLOAD_URL_MUTATION = `
+  mutation CreatePosMenuImageUploadUrl($filename: String!, $contentType: String!) {
+    createPosMenuImageUploadUrl(filename: $filename, contentType: $contentType) {
+      uploadUrl
+      publicUrl
+      objectKey
+    }
+  }
+`;
+
+const UPSERT_POS_CATEGORY_MUTATION = `
+  mutation UpsertPosCategory($input: PosMenuCategoryInput!) {
+    upsertPosCategory(input: $input) {
+      id
+      name
+      icon
+      displayOrder
+      isActive
+    }
+  }
+`;
+
+const DELETE_POS_CATEGORY_MUTATION = `
+  mutation DeletePosCategory($categoryId: Int!) {
+    deletePosCategory(categoryId: $categoryId)
+  }
+`;
+
+const UPSERT_POS_MENU_ITEM_MUTATION = `
+  mutation UpsertPosMenuItem($input: PosMenuItemInput!) {
+    upsertPosMenuItem(input: $input) {
+      id
+      categoryId
+      name
+      description
+      price
+      taxRate
+      itemType
+      station
+      prepTimeMinutes
+      isAvailable
+      imageUrl
+      displayOrder
+    }
+  }
+`;
+
+const TOGGLE_POS_MENU_ITEM_AVAILABILITY_MUTATION = `
+  mutation TogglePosMenuItemAvailability($itemId: Int!, $isAvailable: Boolean!) {
+    togglePosMenuItemAvailability(itemId: $itemId, isAvailable: $isAvailable) {
+      id
+      isAvailable
+    }
+  }
+`;
+
+const DELETE_POS_MENU_ITEM_MUTATION = `
+  mutation DeletePosMenuItem($itemId: Int!) {
+    deletePosMenuItem(itemId: $itemId)
+  }
+`;
+
+export interface UpsertMenuItemPayload {
+  id?: number;
+  categoryId: number;
+  name: string;
+  description: string;
+  price: number;
+  taxRate: number;
+  itemType: PosMenuItem['itemType'];
+  station: PosMenuItem['station'];
+  prepTimeMinutes: number;
+  isAvailable?: boolean;
+  imageUrl?: string | null;
+  displayOrder?: number;
+}
 
 export { IN_HOUSE_GUESTS };
 
@@ -130,12 +310,43 @@ export function usePos() {
 
   const storageKey = useCallback((name: string) => `deskfloow_pos_${name}_v2_outlet_${outletId}`, [outletId]);
 
-  const [categories] = useState<PosMenuCategory[]>(SEED_CATEGORIES);
-  const [menuItems, setMenuItems] = useState<PosMenuItem[]>(() =>
-    safeParseJson(`deskfloow_pos_menu_items_v2_outlet_${outletId}`, SEED_MENU_ITEMS)
+  const { data: liveMenu, isLoading: isMenuLoading } = useSWR<{
+    posMenu: {
+      categories: PosMenuCategory[];
+      items: PosMenuItem[];
+    };
+  }>(
+    user?.active_outlet_id ? ['pos_menu', outletId] : null,
+    () => graphqlRequest(GET_POS_MENU_QUERY),
+    { revalidateOnFocus: false, dedupingInterval: 15000 }
   );
-  const [tables, setTables] = useState<PosTable[]>(() =>
-    safeParseJson(`deskfloow_pos_tables_v2_outlet_${outletId}`, getSeedTablesForOutlet(outletId))
+
+  const categories: PosMenuCategory[] = useMemo(
+    () => liveMenu?.posMenu?.categories ?? [],
+    [liveMenu]
+  );
+  const menuItems: PosMenuItem[] = useMemo(
+    () => liveMenu?.posMenu?.items ?? [],
+    [liveMenu]
+  );
+  const { data: liveFloorPlan, isLoading: isFloorPlanLoading } = useSWR<{
+    posFloorPlan: {
+      floors: PosFloor[];
+      tables: PosTable[];
+    };
+  }>(
+    user?.active_outlet_id ? ['pos_floor_plan', outletId] : null,
+    () => graphqlRequest(GET_POS_FLOOR_PLAN_QUERY),
+    { revalidateOnFocus: false, dedupingInterval: 15000 }
+  );
+
+  const floors: PosFloor[] = useMemo(
+    () => liveFloorPlan?.posFloorPlan?.floors ?? [],
+    [liveFloorPlan]
+  );
+  const tables: PosTable[] = useMemo(
+    () => liveFloorPlan?.posFloorPlan?.tables ?? [],
+    [liveFloorPlan]
   );
   const [kots, setKots] = useState<PosKotTicket[]>(() =>
     safeParseJson(`deskfloow_pos_kots_v2_outlet_${outletId}`, buildSeedKotsForOutlet(outletId, IN_HOUSE_GUESTS))
@@ -149,8 +360,6 @@ export function usePos() {
   // Atomically switch outlet-scoped POS state during render (prevents cascading effect & stale-outlet localStorage overwrite!)
   if (outletId !== prevOutletId) {
     setPrevOutletId(outletId);
-    setMenuItems(safeParseJson(storageKey('menu_items'), SEED_MENU_ITEMS));
-    setTables(safeParseJson(storageKey('tables'), getSeedTablesForOutlet(outletId)));
     setKots(safeParseJson(storageKey('kots'), buildSeedKotsForOutlet(outletId, IN_HOUSE_GUESTS)));
     setOrders(safeParseJson(storageKey('orders'), []));
     setSeededLiveOutletId(null);
@@ -168,9 +377,16 @@ export function usePos() {
   // Current Cart State for active terminal order
   const [cart, setCart] = useState<PosCartItem[]>([]);
   const [orderChannel, setOrderChannel] = useState<OrderChannel>('DINE_IN');
-  const [selectedTableNumber, setSelectedTableNumber] = useState<string>('T-01');
+  const [rawSelectedTableNumber, setSelectedTableNumber] = useState<string>('');
   const [rawSelectedRoomNumber, setSelectedRoomNumber] = useState<string>(() => inHouseGuests[0]?.roomNumber || '101');
   const [orderNotes, setOrderNotes] = useState<string>('');
+
+  const selectedTableNumber = useMemo(() => {
+    if (tables.length === 0) return rawSelectedTableNumber;
+    return tables.some(t => t.tableNumber === rawSelectedTableNumber)
+      ? rawSelectedTableNumber
+      : tables[0].tableNumber;
+  }, [tables, rawSelectedTableNumber]);
 
   // Derive active in-house room directly during render (no cascading setState-in-effect)
   const selectedRoomNumber = useMemo(() => {
@@ -180,15 +396,7 @@ export function usePos() {
       : inHouseGuests[0].roomNumber;
   }, [inHouseGuests, rawSelectedRoomNumber]);
 
-  // Save changes to outlet-scoped localStorage for persistent interactive demos
-  useEffect(() => {
-    localStorage.setItem(storageKey('menu_items'), JSON.stringify(menuItems));
-  }, [menuItems, storageKey]);
-
-  useEffect(() => {
-    localStorage.setItem(storageKey('tables'), JSON.stringify(tables));
-  }, [tables, storageKey]);
-
+  // Save changes to outlet-scoped localStorage for KOTs/orders (menu & tables are live in PostgreSQL)
   useEffect(() => {
     localStorage.setItem(storageKey('kots'), JSON.stringify(kots));
   }, [kots, storageKey]);
@@ -348,22 +556,23 @@ export function usePos() {
       })),
     };
 
-    // Update Tables if Dine-in
+    // Update Table status in DB if Dine-in
     if (effectiveChannel === 'DINE_IN' && effectiveTableNumber) {
-      setTables(prev =>
-        prev.map(t =>
-          t.tableNumber === effectiveTableNumber
-            ? {
-                ...t,
-                status: 'OCCUPIED',
-                currentOrderId: orderSeq,
-                currentOrderNumber: orderNum,
-                activeTotal: (t.activeTotal || 0) + cartGrandTotal,
-                timeSeated: t.timeSeated || new Date().toISOString(),
-              }
-            : t
-        )
-      );
+      const targetTable = tables.find(t => t.tableNumber === effectiveTableNumber);
+      if (targetTable) {
+        void (async () => {
+          try {
+            await graphqlRequest(UPDATE_POS_TABLE_STATUS_MUTATION, {
+              tableId: targetTable.id,
+              status: 'OCCUPIED',
+              seatedGuests: null,
+            });
+            await mutate(['pos_floor_plan', outletId]);
+          } catch (err) {
+            console.warn('[POS] Failed to mark table occupied:', err);
+          }
+        })();
+      }
     }
 
     setOrders(prev => [newOrder, ...prev]);
@@ -382,11 +591,14 @@ export function usePos() {
     cartSubtotal,
     cartTax,
     clearCart,
+    mutate,
     orderChannel,
     orderNotes,
+    outletId,
     selectedGuest,
     selectedRoomNumber,
     selectedTableNumber,
+    tables,
   ]);
 
   // ─── KDS STATUS MANAGEMENT ──────────────────────────────────────────────────
@@ -484,52 +696,271 @@ export function usePos() {
         }
       }
 
-      // Release Table
+      // Release Table in DB
       if (tableNum) {
-        setTables(prev =>
-          prev.map(t =>
-            t.tableNumber === tableNum
-              ? {
-                  ...t,
-                  status: 'CLEANING',
-                  currentOrderId: undefined,
-                  currentOrderNumber: undefined,
-                  activeTotal: undefined,
-                  timeSeated: undefined,
-                }
-              : t
-          )
-        );
+        const targetTable = tables.find(t => t.tableNumber === tableNum);
+        if (targetTable) {
+          void (async () => {
+            try {
+              await graphqlRequest(UPDATE_POS_TABLE_STATUS_MUTATION, {
+                tableId: targetTable.id,
+                status: 'CLEANING',
+                seatedGuests: null,
+              });
+              await mutate(['pos_floor_plan', outletId]);
+            } catch (err) {
+              console.warn('[POS] Failed to mark table cleaning:', err);
+            }
+          })();
+        }
       }
     },
-    [orders, inHouseGuests, selectedGuest, mutate]
+    [orders, inHouseGuests, selectedGuest, mutate, tables, outletId]
   );
 
-  // ─── MENU AVAILABILITY (86 TOGGLE) ──────────────────────────────────────────
+  // ─── MENU AVAILABILITY (86 TOGGLE) & LIVE MENU CRUD ────────────────────────
 
-  const toggleItemAvailability = useCallback((itemId: number) => {
-    setMenuItems(prev =>
-      prev.map(i => (i.id === itemId ? { ...i, isAvailable: !i.isAvailable } : i))
-    );
-  }, []);
+  const toggleItemAvailability = useCallback(
+    async (itemId: number) => {
+      const target = menuItems.find(i => i.id === itemId);
+      if (!target) return;
+      await graphqlRequest(TOGGLE_POS_MENU_ITEM_AVAILABILITY_MUTATION, {
+        itemId,
+        isAvailable: !target.isAvailable,
+      });
+      await mutate(['pos_menu', outletId]);
+    },
+    [menuItems, mutate, outletId]
+  );
 
-  // ─── TABLE STATUS UPDATE ────────────────────────────────────────────────────
+  const convertImageToWebp = useCallback(
+    async (file: File, maxDimension = 1024, quality = 0.82): Promise<File> => {
+      if (file.type === 'image/webp' && file.size <= 300 * 1024) {
+        return file;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Invalid image file'));
+          el.src = objectUrl;
+        });
 
-  const updateTableStatus = useCallback((tableId: number, status: PosTable['status']) => {
-    setTables(prev =>
-      prev.map(t => (t.id === tableId ? { ...t, status } : t))
-    );
-  }, []);
+        let targetW = img.naturalWidth || img.width;
+        let targetH = img.naturalHeight || img.height;
+        if (targetW > maxDimension || targetH > maxDimension) {
+          const ratio = Math.min(maxDimension / targetW, maxDimension / targetH);
+          targetW = Math.round(targetW * ratio);
+          targetH = Math.round(targetH * ratio);
+        }
 
-  const addMenuItem = useCallback((item: PosMenuItem) => {
-    setMenuItems(prev => [...prev, item]);
-  }, []);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, targetW);
+        canvas.height = Math.max(1, targetH);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return file;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const webpBlob = await new Promise<Blob | null>(resolve =>
+          canvas.toBlob(resolve, 'image/webp', quality)
+        );
+        if (!webpBlob || webpBlob.type !== 'image/webp') {
+          return file;
+        }
+        const stem = file.name.replace(/\.[^.]+$/, '') || 'dish';
+        return new File([webpBlob], `${stem}.webp`, { type: 'image/webp' });
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    },
+    []
+  );
+
+  const uploadMenuImage = useCallback(
+    async (file: File): Promise<string> => {
+      const webpFile = await convertImageToWebp(file);
+      const res = await graphqlRequest<{
+        createPosMenuImageUploadUrl: { uploadUrl: string; publicUrl: string };
+      }>(CREATE_POS_MENU_IMAGE_UPLOAD_URL_MUTATION, {
+        filename: webpFile.name,
+        contentType: webpFile.type || 'image/webp',
+      });
+      const { uploadUrl, publicUrl } = res.createPosMenuImageUploadUrl;
+      const putResp = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': webpFile.type || 'image/webp',
+        },
+        body: webpFile,
+      });
+      if (!putResp.ok) {
+        throw new Error(`Image upload failed (${putResp.status})`);
+      }
+      return publicUrl;
+    },
+    [convertImageToWebp]
+  );
+
+  const upsertMenuCategory = useCallback(
+    async (input: { id?: number; name: string; icon?: string; displayOrder?: number }) => {
+      await graphqlRequest(UPSERT_POS_CATEGORY_MUTATION, {
+        input: {
+          id: input.id ?? null,
+          name: input.name,
+          icon: input.icon ?? 'utensils',
+          displayOrder: input.displayOrder ?? null,
+          isActive: true,
+        },
+      });
+      await mutate(['pos_menu', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  const deleteMenuCategory = useCallback(
+    async (categoryId: number) => {
+      await graphqlRequest(DELETE_POS_CATEGORY_MUTATION, { categoryId });
+      await mutate(['pos_menu', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  const upsertMenuItem = useCallback(
+    async (payload: UpsertMenuItemPayload) => {
+      await graphqlRequest(UPSERT_POS_MENU_ITEM_MUTATION, {
+        input: {
+          id: payload.id ?? null,
+          categoryId: payload.categoryId,
+          name: payload.name,
+          description: payload.description,
+          price: payload.price,
+          taxRate: payload.taxRate,
+          itemType: payload.itemType,
+          station: payload.station,
+          prepTimeMinutes: payload.prepTimeMinutes,
+          isAvailable: payload.isAvailable ?? true,
+          imageUrl: payload.imageUrl ?? null,
+          displayOrder: payload.displayOrder ?? null,
+        },
+      });
+      await mutate(['pos_menu', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  const deleteMenuItem = useCallback(
+    async (itemId: number) => {
+      await graphqlRequest(DELETE_POS_MENU_ITEM_MUTATION, { itemId });
+      await mutate(['pos_menu', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  // ─── FLOORS & TABLES CRUD + STATUS ──────────────────────────────────────────
+
+  const upsertFloor = useCallback(
+    async (input: { id?: number; name: string; description?: string; displayOrder?: number }) => {
+      await graphqlRequest(UPSERT_POS_FLOOR_MUTATION, {
+        input: {
+          id: input.id ?? null,
+          name: input.name,
+          description: input.description ?? '',
+          displayOrder: input.displayOrder ?? null,
+          isActive: true,
+        },
+      });
+      await mutate(['pos_floor_plan', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  const deleteFloor = useCallback(
+    async (floorId: number) => {
+      await graphqlRequest(DELETE_POS_FLOOR_MUTATION, { floorId });
+      await mutate(['pos_floor_plan', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  const upsertTable = useCallback(
+    async (input: {
+      id?: number;
+      floorId: number;
+      tableNumber: string;
+      capacity: number;
+      displayOrder?: number;
+    }) => {
+      await graphqlRequest(UPSERT_POS_TABLE_MUTATION, {
+        input: {
+          id: input.id ?? null,
+          floorId: input.floorId,
+          tableNumber: input.tableNumber,
+          capacity: input.capacity,
+          displayOrder: input.displayOrder ?? null,
+        },
+      });
+      await mutate(['pos_floor_plan', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  const updateTableStatus = useCallback(
+    async (tableId: number, status: PosTable['status'], seatedGuests?: number) => {
+      await graphqlRequest(UPDATE_POS_TABLE_STATUS_MUTATION, {
+        tableId,
+        status,
+        seatedGuests: seatedGuests ?? null,
+      });
+      await mutate(['pos_floor_plan', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  const deleteTable = useCallback(
+    async (tableId: number) => {
+      await graphqlRequest(DELETE_POS_TABLE_MUTATION, { tableId });
+      await mutate(['pos_floor_plan', outletId]);
+    },
+    [mutate, outletId]
+  );
+
+  const addMenuItem = useCallback(
+    async (item: PosMenuItem) => {
+      await upsertMenuItem({
+        categoryId: item.categoryId,
+        name: item.name,
+        description: item.description,
+        price: item.price,
+        taxRate: item.taxRate,
+        itemType: item.itemType,
+        station: item.station,
+        prepTimeMinutes: item.prepTimeMinutes,
+        isAvailable: item.isAvailable,
+        imageUrl: item.imageUrl ?? null,
+        displayOrder: item.displayOrder,
+      });
+    },
+    [upsertMenuItem]
+  );
 
   return {
     categories,
     menuItems,
+    isMenuLoading,
     addMenuItem,
+    upsertMenuItem,
+    deleteMenuItem,
+    upsertMenuCategory,
+    deleteMenuCategory,
+    uploadMenuImage,
+    floors,
     tables,
+    isFloorPlanLoading,
+    upsertFloor,
+    deleteFloor,
+    upsertTable,
+    deleteTable,
     kots,
     orders,
     inHouseGuests,

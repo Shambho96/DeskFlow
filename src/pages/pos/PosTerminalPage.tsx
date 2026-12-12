@@ -80,10 +80,18 @@ export const PosTerminalPage: React.FC = () => {
     settleOrder,
   } = usePos();
 
-  const [activeCategoryId, setActiveCategoryId] = useState<number>(1);
+  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [dietaryFilter, setDietaryFilter] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
   const activeKotsCount = kots.filter(k => k.status !== 'DISPATCHED').length;
+
+  const effectiveCategoryId = useMemo(() => {
+    if (categories.length === 0) return 0;
+    if (activeCategoryId && categories.some(c => c.id === activeCategoryId)) {
+      return activeCategoryId;
+    }
+    return categories[0].id;
+  }, [categories, activeCategoryId]);
 
   // Modals
   const [lastFiredOrder, setLastFiredOrder] = useState<PosOrder | null>(null);
@@ -101,7 +109,7 @@ export const PosTerminalPage: React.FC = () => {
   const filteredItems = useMemo(() => {
     return menuItems.filter(item => {
       // Category filter
-      if (activeCategoryId && item.categoryId !== activeCategoryId) return false;
+      if (effectiveCategoryId && item.categoryId !== effectiveCategoryId) return false;
       // Dietary filter
       if (dietaryFilter === 'VEG' && item.itemType !== 'VEG') return false;
       if (dietaryFilter === 'NON_VEG' && item.itemType !== 'NON_VEG') return false;
@@ -112,7 +120,7 @@ export const PosTerminalPage: React.FC = () => {
       }
       return true;
     });
-  }, [menuItems, activeCategoryId, dietaryFilter, searchQuery]);
+  }, [menuItems, effectiveCategoryId, dietaryFilter, searchQuery]);
 
   // Handle Fire KOT
   const handleFireKot = () => {
@@ -136,12 +144,12 @@ export const PosTerminalPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4 text-left pb-8">
+    <div className="space-y-3 text-left pb-2">
       {/* ─── TOP CONTEXT & ORDER BAR ────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--foreground)]">
               Point of Sale (POS)
             </h1>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
@@ -153,45 +161,28 @@ export const PosTerminalPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Quick KOT / Kitchen & Views Navigation Links */}
+        {/* Dynamic Context Selector (Table vs Room), Channels & KDS */}
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/kds"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold transition-all shadow-xs cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold transition-all shadow-xs cursor-pointer"
             title="Open Live Kitchen Order Tickets (KOTs)"
           >
             <ChefHat className="w-3.5 h-3.5" />
-            <span>KOT &amp; Kitchen</span>
+            <span>KDS</span>
             {activeKotsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-mono font-black animate-pulse">
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-mono font-black">
                 {activeKotsCount}
               </span>
             )}
           </Link>
 
-          <Link
-            to="/pos/tables"
-            className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--muted)] text-[var(--foreground)] text-xs font-semibold transition-all shadow-xs cursor-pointer"
-          >
-            <span>Tables</span>
-          </Link>
-
-          <Link
-            to="/pos/menu"
-            className="hidden sm:flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--muted)] text-[var(--foreground)] text-xs font-semibold transition-all shadow-xs cursor-pointer"
-          >
-            <span>Menu</span>
-          </Link>
-        </div>
-
-        {/* Dynamic Context Selector (Table vs Room) & Channels */}
-        <div className="flex flex-wrap items-center gap-2.5">
           {/* Channel Segmented Buttons */}
           <div className="flex items-center gap-1 bg-[var(--muted)] p-1 rounded-xl border border-[var(--border)] text-xs">
             <button
               type="button"
               onClick={() => setOrderChannel('DINE_IN')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 orderChannel === 'DINE_IN'
                   ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -204,7 +195,7 @@ export const PosTerminalPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setOrderChannel('ROOM_SERVICE')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 orderChannel === 'ROOM_SERVICE'
                   ? 'bg-purple-600 text-white shadow-xs'
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -217,7 +208,7 @@ export const PosTerminalPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setOrderChannel('TAKEAWAY')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 orderChannel === 'TAKEAWAY'
                   ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -230,25 +221,31 @@ export const PosTerminalPage: React.FC = () => {
 
           {/* Table Selector */}
           {orderChannel === 'DINE_IN' && (
-            <div className="flex items-center gap-2 bg-[var(--card)] px-3 py-1.5 rounded-xl border border-[var(--border)] shadow-xs">
+            <div className="flex items-center gap-1.5 bg-[var(--card)] px-2.5 py-1.5 rounded-xl border border-[var(--border)] shadow-xs">
               <span className="text-xs font-semibold text-[var(--muted-foreground)]">Table:</span>
               <select
                 value={selectedTableNumber}
                 onChange={e => setSelectedTableNumber(e.target.value)}
-                className="bg-transparent text-xs font-bold text-[var(--foreground)] outline-none cursor-pointer"
+                className="bg-[var(--card)] text-xs font-bold text-[var(--foreground)] outline-none cursor-pointer"
               >
-                {tables.map(tbl => (
-                  <option key={tbl.id} value={tbl.tableNumber}>
-                    {tbl.tableNumber} ({tbl.sectionName} - {tbl.status})
+                {tables.length === 0 ? (
+                  <option value="" className="bg-[var(--card)] text-[var(--muted-foreground)]">
+                    No tables added
                   </option>
-                ))}
+                ) : (
+                  tables.map(tbl => (
+                    <option key={tbl.id} value={tbl.tableNumber} className="bg-[var(--card)] text-[var(--foreground)]">
+                      {tbl.tableNumber} ({tbl.sectionName} - {tbl.status})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           )}
 
           {/* Room Selector */}
           {orderChannel === 'ROOM_SERVICE' && (
-            <div className="flex items-center gap-2 bg-purple-500/10 px-3 py-1.5 rounded-xl border border-purple-500/30 shadow-xs">
+            <div className="flex items-center gap-1.5 bg-purple-500/10 px-2.5 py-1.5 rounded-xl border border-purple-500/30 shadow-xs">
               <span className="text-xs font-semibold text-purple-700 dark:text-purple-300">Room:</span>
               <select
                 value={selectedRoomNumber}
@@ -256,7 +253,7 @@ export const PosTerminalPage: React.FC = () => {
                 className="bg-transparent text-xs font-bold text-purple-800 dark:text-purple-200 outline-none cursor-pointer"
               >
                 {inHouseGuests.map(g => (
-                  <option key={g.roomNumber} value={g.roomNumber}>
+                  <option key={g.roomNumber} value={g.roomNumber} className="bg-[var(--card)] text-[var(--foreground)]">
                     Room {g.roomNumber} • {g.guestName}
                   </option>
                 ))}
@@ -306,7 +303,7 @@ export const PosTerminalPage: React.FC = () => {
       )}
 
       {/* ─── MAIN 2-COLUMN WORKSPACE: MENU CATALOG (LEFT) + LIVE CART (RIGHT) ───── */}
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs flex flex-col lg:flex-row h-[calc(100vh-14rem)] min-h-[580px]">
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs flex flex-col lg:flex-row lg:h-[calc(100vh-12rem)] min-h-[480px]">
         {/* LEFT COLUMN: CATEGORIES + SEARCH + DISHES GRID */}
         <div className="flex-1 flex flex-col min-w-0 border-r border-[var(--border)] overflow-hidden">
           {/* Category Tabs & Dietary Filter */}
@@ -375,7 +372,7 @@ export const PosTerminalPage: React.FC = () => {
             {/* Category Pills */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
               {categories.map(cat => {
-                const isActive = activeCategoryId === cat.id;
+                const isActive = effectiveCategoryId === cat.id;
                 return (
                   <button
                     key={cat.id}
@@ -403,39 +400,61 @@ export const PosTerminalPage: React.FC = () => {
                 <p className="text-xs mt-1">Try clearing search filters or selecting another category.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 content-start">
                 {filteredItems.map(item => {
                   const inCart = cart.find(c => c.menuItemId === item.id);
                   return (
                     <div
                       key={item.id}
                       onClick={() => item.isAvailable && addToCart(item)}
-                      className={`group relative p-3.5 rounded-2xl border transition-all duration-150 flex flex-col justify-between text-left select-none ${
+                      className={`group relative rounded-lg border overflow-hidden transition-all duration-150 flex flex-col justify-between text-left select-none ${
                         !item.isAvailable
                           ? 'opacity-50 bg-[var(--muted)]/40 border-[var(--border)] cursor-not-allowed'
                           : 'bg-[var(--card)] border-[var(--border)] hover:border-[var(--primary)]/60 hover:shadow-md cursor-pointer'
                       }`}
                     >
-                      <div>
-                        {/* Top: Dietary & Price */}
-                        <div className="flex items-center justify-between mb-1.5">
-                          <DietaryDot type={item.itemType} />
-                          <span className="text-xs font-black text-[var(--foreground)]">
+                      {item.imageUrl ? (
+                        <div className="relative h-32 w-full bg-[var(--muted)] overflow-hidden">
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
+                          <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[11px] font-black bg-black/70 text-white border border-white/15 tabular-nums">
                             ₹{item.price}
                           </span>
+                          <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center gap-1.5">
+                            <div className="bg-white/95 rounded-sm p-0.5 shrink-0">
+                              <DietaryDot type={item.itemType} />
+                            </div>
+                            <h4 className="text-xs font-bold text-white leading-snug line-clamp-2 drop-shadow-sm">
+                              {item.name}
+                            </h4>
+                          </div>
                         </div>
+                      ) : (
+                        <div className="px-3.5 pt-3.5">
+                          <div className="flex items-center justify-between mb-1.5">
+                            <DietaryDot type={item.itemType} />
+                            <span className="text-xs font-black text-[var(--foreground)] tabular-nums">
+                              ₹{item.price}
+                            </span>
+                          </div>
+                          <h4 className="text-xs font-bold text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-snug line-clamp-1">
+                            {item.name}
+                          </h4>
+                        </div>
+                      )}
 
-                        {/* Name & Desc */}
-                        <h4 className="text-xs font-bold text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors leading-snug line-clamp-1">
-                          {item.name}
-                        </h4>
-                        <p className="text-[11px] text-[var(--muted-foreground)] line-clamp-2 mt-1 leading-relaxed">
+                      <div className="p-3.5 pt-2 flex-1 flex flex-col justify-between">
+                        <p className="text-[11px] text-[var(--muted-foreground)] line-clamp-2 leading-relaxed">
                           {item.description}
                         </p>
-                      </div>
 
-                      {/* Bottom Footer: Prep Time & Add Stepper */}
-                      <div className="pt-3 mt-2 border-t border-[var(--border)]/60 flex items-center justify-between">
+                        {/* Bottom Footer: Prep Time & Add Stepper */}
+                        <div className="pt-2.5 mt-2 border-t border-[var(--border)]/60 flex items-center justify-between">
                         <span className="text-[10px] text-[var(--muted-foreground)] flex items-center gap-1">
                           <Clock className="w-3 h-3 opacity-60" />
                           {item.prepTimeMinutes}m
@@ -472,6 +491,7 @@ export const PosTerminalPage: React.FC = () => {
                             + Add
                           </button>
                         )}
+                      </div>
                       </div>
                     </div>
                   );
