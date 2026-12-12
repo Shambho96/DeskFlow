@@ -35,9 +35,19 @@ export type PaymentMethod =
   | 'ROOM_FOLIO'
   | 'COMPLIMENTARY';
 
+export interface PosFloor {
+  id: number;
+  outletId: number;
+  name: string;
+  description: string;
+  displayOrder: number;
+  isActive: boolean;
+}
+
 export interface PosTable {
   id: number;
   outletId: number;
+  floorId?: number;
   sectionName: string; // e.g. "Main Dining", "Rooftop Garden", "Poolside Bar"
   tableNumber: string; // e.g. "T-01", "T-02"
   capacity: number;
@@ -47,6 +57,7 @@ export interface PosTable {
   seatedGuests?: number;
   timeSeated?: string; // ISO string
   activeTotal?: number;
+  displayOrder?: number;
 }
 
 export interface PosMenuCategory {
