@@ -22,6 +22,7 @@ import {
   Menu,
   X,
   Building2,
+  History,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useUser } from '../../hooks/useUser';
@@ -100,6 +101,7 @@ const DINING_SUB_ITEMS = [
   { to: '/kds', label: 'KOT & Kitchen (KDS)', icon: ChefHat },
   { to: '/pos/tables', label: 'Tables & Floors', icon: LayoutGrid },
   { to: '/pos/menu', label: 'Menu & Pricing', icon: BookOpen },
+  { to: '/pos/history', label: 'Food History', icon: History },
 ];
 
 const HeaderClock: React.FC = () => {

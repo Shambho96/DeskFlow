@@ -45,6 +45,9 @@ const TablesManagementPage = lazy(() =>
 const MenuManagementPage = lazy(() =>
   import('./pages/pos/MenuManagementPage').then(m => ({ default: m.MenuManagementPage }))
 );
+const FoodHistoryPage = lazy(() =>
+  import('./pages/pos/FoodHistoryPage').then(m => ({ default: m.FoodHistoryPage }))
+);
 const GuestSelfOrderPage = lazy(() =>
   import('./pages/pos/GuestSelfOrderPage').then(m => ({ default: m.GuestSelfOrderPage }))
 );
@@ -81,6 +84,7 @@ export const App: React.FC = () => {
                 <Route path="/kds" element={<KitchenKdsPage />} />
                 <Route path="/pos/tables" element={<TablesManagementPage />} />
                 <Route path="/pos/menu" element={<MenuManagementPage />} />
+                <Route path="/pos/history" element={<FoodHistoryPage />} />
                 <Route path="/reports" element={<ReportingPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Route>

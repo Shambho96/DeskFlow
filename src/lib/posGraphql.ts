@@ -101,6 +101,7 @@ export const GET_POS_ORDERS_QUERY = `
       paymentMethod
       folioId
       settledAt
+      guestReceivedAt
       notes
       items {
         id
@@ -116,6 +117,81 @@ export const GET_POS_ORDERS_QUERY = `
         station
         status
         kotNumber
+      }
+    }
+  }
+`;
+
+export const GET_POS_ORDER_HISTORY_QUERY = `
+  query GetPosOrderHistory(
+    $fromDate: String
+    $toDate: String
+    $channel: String
+    $status: String
+    $paymentMethod: String
+    $search: String
+    $limit: Int!
+    $offset: Int!
+  ) {
+    posOrderHistory(
+      fromDate: $fromDate
+      toDate: $toDate
+      channel: $channel
+      status: $status
+      paymentMethod: $paymentMethod
+      search: $search
+      limit: $limit
+      offset: $offset
+    ) {
+      totalCount
+      hasMore
+      summary {
+        totalOrders
+        totalRevenue
+        roomFolioTotal
+        directPaidTotal
+        unpaidAmount
+      }
+      orders {
+        id
+        orderNumber
+        channel
+        status
+        createdAt
+        tableId
+        tableNumber
+        reservationId
+        roomNumber
+        guestName
+        guestPhone
+        guestTags
+        seatedGuests
+        serverName
+        subtotal
+        taxAmount
+        discountAmount
+        grandTotal
+        paymentStatus
+        paymentMethod
+        folioId
+        settledAt
+        guestReceivedAt
+        notes
+        items {
+          id
+          orderId
+          menuItemId
+          itemName
+          quantity
+          unitPrice
+          taxRate
+          totalAmount
+          specialInstructions
+          itemType
+          station
+          status
+          kotNumber
+        }
       }
     }
   }

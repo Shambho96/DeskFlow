@@ -7,6 +7,7 @@ import {
   BookOpen,
   Store,
   ChevronRight,
+  History,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { usePos } from '../../hooks/usePos';
@@ -45,6 +46,12 @@ const DINING_NAV_ITEMS: DiningNavItem[] = [
     label: 'Menu & Pricing',
     icon: BookOpen,
     description: 'Catalog & Categories',
+  },
+  {
+    to: '/pos/history',
+    label: 'Food History',
+    icon: History,
+    description: 'Orders & Settlements',
   },
 ];
 

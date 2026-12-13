@@ -49,6 +49,9 @@ export function usePosRealtime(
             void mutate(['pos_kots', outletId]);
             void mutate(['pos_orders', outletId]);
             void mutate(['pos_floor_plan', outletId]);
+            void mutate(
+              key => Array.isArray(key) && key[0] === 'pos_order_history' && key[1] === outletId
+            );
           } else {
             onEventRef.current();
           }
