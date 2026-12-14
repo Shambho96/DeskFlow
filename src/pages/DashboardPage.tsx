@@ -378,9 +378,9 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* ─── CHARTS & ANALYTICS GRID ────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+      <div className="grid grid-cols-12 gap-4 sm:gap-5">
         {/* 7-DAY REVENUE & OCCUPANCY TREND CHART (col-span-12 lg:col-span-8) */}
-        <Card className="col-span-12 lg:col-span-8 hover:border-[var(--primary)]/40 transition-all shadow-xs">
+        <Card className="col-span-12 lg:col-span-8 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs">
           <CardHeader className="p-5 pb-3 border-b border-[var(--border)]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -394,7 +394,7 @@ export const DashboardPage: React.FC = () => {
               </div>
 
               {/* Chart Options Selector Pills */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <div className="bg-[var(--muted)] p-0.5 rounded-xl flex items-center text-xs border border-[var(--border)]/40">
                   <button
                     onClick={() => setChartType('combo')}
@@ -460,8 +460,8 @@ export const DashboardPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* BOOKING CHANNELS MIX DONUT (col-span-12 lg:col-span-4) */}
-        <Card className="col-span-12 lg:col-span-4 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
+        {/* BOOKING CHANNELS MIX DONUT (col-span-12 md:col-span-6 lg:col-span-4) */}
+        <Card className="col-span-12 md:col-span-6 lg:col-span-4 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <PieChartIcon className="w-4 h-4 text-[var(--primary)]" />
@@ -497,7 +497,7 @@ export const DashboardPage: React.FC = () => {
         </Card>
 
         {/* LIVE HOUSEKEEPING & ROOM READINESS (col-span-12 lg:col-span-7) */}
-        <Card className="col-span-12 lg:col-span-7 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
+        <Card className="col-span-12 lg:col-span-7 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[var(--primary)]" />
@@ -509,7 +509,7 @@ export const DashboardPage: React.FC = () => {
           </CardHeader>
           <CardContent className="p-5 space-y-4">
             {/* Status Indicator Badges */}
-            <div className="grid grid-cols-4 gap-2 text-center text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
               <div className="p-3 rounded-xl bg-[var(--muted)]/50 border border-[var(--border)]">
                 <p className="text-[var(--foreground)] font-black text-xl tabular-nums">
                   {housekeeping.cleanCount}
@@ -577,7 +577,7 @@ export const DashboardPage: React.FC = () => {
         </Card>
 
         {/* ROOM CATEGORY PERFORMANCE & ADR (col-span-12 lg:col-span-5) */}
-        <Card className="col-span-12 lg:col-span-5 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
+        <Card className="col-span-12 lg:col-span-5 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-[var(--primary)]" />
@@ -600,8 +600,8 @@ export const DashboardPage: React.FC = () => {
           </CardContent>
         </Card>
 
-        {/* NEW VS REPEAT GUESTS DONUT (col-span-12 lg:col-span-4) */}
-        <Card className="col-span-12 lg:col-span-4 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
+        {/* NEW VS REPEAT GUESTS DONUT (col-span-12 md:col-span-6 lg:col-span-4) */}
+        <Card className="col-span-12 md:col-span-6 lg:col-span-4 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-[var(--primary)]" />
@@ -657,7 +657,7 @@ export const DashboardPage: React.FC = () => {
         </Card>
 
         {/* DAILY OPERATIONS & COMPLAINT CALENDAR HEATMAP (col-span-12 lg:col-span-8) */}
-        <Card className="col-span-12 lg:col-span-8 hover:border-[var(--primary)]/40 transition-all shadow-xs">
+        <Card className="col-span-12 lg:col-span-8 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[var(--primary)]" />

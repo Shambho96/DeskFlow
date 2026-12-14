@@ -31,9 +31,6 @@ export interface ReportingChartProps {
   showFooterLegend?: boolean;
 }
 
-const defaultMargin = { top: 18, right: 28, bottom: 48, left: 62 };
-
-/* ─── TIME SERIES & CATEGORICAL INNER CHART ─── */
 const CartesianChartInner: React.FC<{
   chartType: 'bar' | 'line' | 'area';
   rows: Array<Record<string, any>>;
@@ -52,9 +49,16 @@ const CartesianChartInner: React.FC<{
   formatTooltipLabel = val => String(val),
 }) => {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const isCompact = width < 460;
+  const margin = {
+    top: 20,
+    right: isCompact ? 16 : 32,
+    bottom: 52,
+    left: isCompact ? 54 : 72,
+  };
 
-  const xMax = Math.max(0, width - defaultMargin.left - defaultMargin.right);
-  const yMax = Math.max(0, height - defaultMargin.top - defaultMargin.bottom);
+  const xMax = Math.max(0, width - margin.left - margin.right);
+  const yMax = Math.max(0, height - margin.top - margin.bottom);
 
   // X scale across time periods
   const xScale = useMemo(
@@ -107,14 +111,14 @@ const CartesianChartInner: React.FC<{
     (event: React.PointerEvent<SVGRectElement>) => {
       const point = localPoint(event);
       if (!point) return;
-      const x = point.x - defaultMargin.left;
+      const x = point.x - margin.left;
       const step = xScale.step();
       const index = Math.floor(x / step);
       if (index >= 0 && index < rows.length) {
         setHoverIndex(prev => (prev === index ? prev : index));
       }
     },
-    [rows.length, xScale]
+    [rows.length, xScale, margin.left]
   );
 
   const handlePointerLeave = useCallback(() => {
@@ -126,8 +130,8 @@ const CartesianChartInner: React.FC<{
   // Uniform, consistent integer stride X-axis ticks (never non-integer step jitter)
   const xTicks = useMemo(() => {
     if (rows.length === 0) return [];
-    // Ensure at least 80px between tick labels for enhanced readability
-    const maxTicks = Math.max(2, Math.floor(xMax / 80));
+    // Ensure at least 90px between tick labels for enhanced readability
+    const maxTicks = Math.max(2, Math.floor(xMax / 90));
     if (rows.length <= maxTicks) {
       return rows.map((r, i) => ({ row: r, index: i }));
     }
@@ -161,9 +165,9 @@ const CartesianChartInner: React.FC<{
   // Clamped X coordinate for date pill to ensure it never overflows chart bounds
   const pillX = Math.max(40, Math.min(xMax - 40, activeX));
 
-  const tooltipX = Math.min(
-    width - 190,
-    Math.max(10, defaultMargin.left + activeX - 85)
+  const tooltipX = Math.max(
+    8,
+    Math.min(width - 190, margin.left + activeX - 85)
   );
 
   return (
@@ -185,7 +189,7 @@ const CartesianChartInner: React.FC<{
           ))}
         </defs>
 
-        <Group left={defaultMargin.left} top={defaultMargin.top}>
+        <Group left={margin.left} top={margin.top}>
           {/* Subtle Grid Rows */}
           <GridRows
             scale={yScale}
@@ -215,7 +219,7 @@ const CartesianChartInner: React.FC<{
                 x={-12}
                 y={y + 4}
                 fill="var(--muted-foreground)"
-                fontSize={12}
+                fontSize={13}
                 fontWeight={500}
                 textAnchor="end"
                 className="font-mono"
@@ -229,15 +233,15 @@ const CartesianChartInner: React.FC<{
           {xTicks.map(({ row: r, index: i }) => {
             const x = (xScale(String(r.period)) || 0) + bandWidth / 2;
             const isCoveredByPill =
-              activeRow != null && Math.abs(x - pillX) < 38;
+              activeRow != null && Math.abs(x - pillX) < 44;
 
             return (
               <text
                 key={`x-label-${r.period}-${i}`}
                 x={x}
-                y={yMax + 20}
+                y={yMax + 22}
                 fill={isCoveredByPill ? 'transparent' : 'var(--muted-foreground)'}
-                fontSize={12}
+                fontSize={13}
                 fontWeight={500}
                 textAnchor="middle"
                 className="transition-opacity duration-150 select-none"
@@ -390,19 +394,19 @@ const CartesianChartInner: React.FC<{
               pointerEvents="none"
             >
               <rect
-                x={-38}
+                x={-44}
                 y={yMax + 4}
-                width={76}
-                height={24}
+                width={88}
+                height={26}
                 rx={6}
                 fill="var(--foreground)"
               />
               <text
                 x={0}
-                y={yMax + 20}
+                y={yMax + 22}
                 textAnchor="middle"
                 fill="var(--background)"
-                fontSize={11.5}
+                fontSize={12}
                 fontWeight={700}
                 className="font-mono select-none"
               >
@@ -442,12 +446,12 @@ const CartesianChartInner: React.FC<{
               scale: { duration: 0.15 },
             }}
             style={{
-              top: defaultMargin.top + 6,
+              top: margin.top + 6,
               position: 'absolute',
             }}
-            className="pointer-events-none z-20 bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] p-3 rounded-xl shadow-xl text-xs space-y-1.5 min-w-40 backdrop-blur-md"
+            className="pointer-events-none z-20 bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] p-3.5 rounded-xl shadow-xl text-sm space-y-1.5 min-w-44 backdrop-blur-md"
           >
-            <p className="font-bold border-b border-[var(--border)] pb-1 mb-1 text-xs sm:text-[13px] text-[var(--foreground)]">
+            <p className="font-bold border-b border-[var(--border)] pb-1 mb-1 text-sm text-[var(--foreground)]">
               {formatTooltipLabel(activeRow.period, activeRow)}
             </p>
             {series.map(s => {
@@ -460,16 +464,16 @@ const CartesianChartInner: React.FC<{
               return (
                 <div
                   key={`tip-${s.metric_key}`}
-                  className="flex items-center justify-between gap-3 text-xs sm:text-[13px] font-semibold"
+                  className="flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold"
                 >
                   <span className="flex items-center gap-1.5 text-[var(--muted-foreground)]">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: s.color }}
                     />
-                    <span className="truncate max-w-32">{s.name}:</span>
+                    <span className="truncate max-w-36">{s.name}:</span>
                   </span>
-                  <span className="font-mono text-[var(--foreground)] inline-flex items-baseline font-bold text-xs sm:text-[13px]">
+                  <span className="font-mono text-[var(--foreground)] inline-flex items-baseline font-bold text-xs sm:text-sm">
                     {isRev && <span className="mr-0.5">₹</span>}
                     <NumberFlow
                       value={val}
@@ -762,13 +766,13 @@ const PieDonutChartInner: React.FC<{
             )}
           </div>
           <span
-            className="text-xs text-[var(--muted-foreground)] font-bold uppercase tracking-wider truncate max-w-44 mt-0.5 transition-all duration-200 ease-out"
+            className="text-xs text-[var(--muted-foreground)] font-bold uppercase tracking-wider truncate max-w-32 sm:max-w-44 mt-0.5 transition-all duration-200 ease-out"
             title={displayLabel}
           >
             {displayLabel}
           </span>
           {areMetricsIncompatible && effectiveIdx === null && (
-            <span className="text-[10px] text-[var(--primary)] font-semibold tracking-normal mt-0.5 opacity-80 transition-opacity duration-200">
+            <span className="text-xs text-[var(--primary)] font-semibold tracking-normal mt-0.5 opacity-80 transition-opacity duration-200">
               Hover slices or legends to inspect
             </span>
           )}
@@ -788,7 +792,7 @@ const PieDonutChartInner: React.FC<{
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.96 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
-            className="absolute top-1 pointer-events-none z-10 px-3.5 py-1.5 rounded-full bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] shadow-lg text-xs sm:text-[13px] font-semibold flex items-center gap-2 backdrop-blur-md"
+            className="absolute top-1 pointer-events-none z-10 px-3.5 py-1.5 rounded-full bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-2 backdrop-blur-md"
           >
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0 transition-colors duration-200"

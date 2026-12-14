@@ -20,17 +20,22 @@ export interface VisxHorizontalBarChartProps {
   className?: string;
 }
 
-const defaultMargin = { top: 10, right: 30, bottom: 26, left: 100 };
-
 const HorizontalBarInner: React.FC<{
   data: CategoryPerformanceItem[];
   width: number;
   height: number;
 }> = ({ data, width, height }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const isCompact = width < 420;
+  const margin = {
+    top: 10,
+    right: isCompact ? 32 : 38,
+    bottom: 28,
+    left: isCompact ? 82 : 108,
+  };
 
-  const xMax = Math.max(0, width - defaultMargin.left - defaultMargin.right);
-  const yMax = Math.max(0, height - defaultMargin.top - defaultMargin.bottom);
+  const xMax = Math.max(0, width - margin.left - margin.right);
+  const yMax = Math.max(0, height - margin.top - margin.bottom);
 
   const yScale = useMemo(
     () =>
@@ -63,7 +68,7 @@ const HorizontalBarInner: React.FC<{
 
   const targetY =
     activeItem != null
-      ? (yScale(activeItem.category) || 0) + defaultMargin.top - 20
+      ? Math.max(4, Math.min(height - 90, (yScale(activeItem.category) || 0) + margin.top - 20))
       : 0;
 
   return (
@@ -72,7 +77,7 @@ const HorizontalBarInner: React.FC<{
       className="relative w-full h-full select-none"
     >
       <svg width={width} height={height} className="overflow-visible">
-        <Group left={defaultMargin.left} top={defaultMargin.top}>
+        <Group left={margin.left} top={margin.top}>
           {/* Subtle Vertical Grid Lines */}
           <GridColumns
             scale={xScale}
@@ -90,9 +95,9 @@ const HorizontalBarInner: React.FC<{
               <text
                 key={`x-tick-${pct}`}
                 x={x}
-                y={yMax + 15}
+                y={yMax + 17}
                 fill="var(--muted-foreground)"
-                fontSize={10}
+                fontSize={12}
                 textAnchor="middle"
                 className="font-mono"
               >
@@ -115,12 +120,14 @@ const HorizontalBarInner: React.FC<{
                   x={-10}
                   y={y + barHeight / 2 + 3.5}
                   fill={isHovered ? 'var(--primary)' : 'var(--foreground)'}
-                  fontSize={11}
+                  fontSize={12}
                   fontWeight={isHovered ? 700 : 500}
                   textAnchor="end"
                   className="transition-colors duration-150 truncate"
                 >
-                  {d.category.length > 14 ? `${d.category.slice(0, 13)}…` : d.category}
+                  {d.category.length > (isCompact ? 10 : 14)
+                    ? `${d.category.slice(0, isCompact ? 9 : 13)}…`
+                    : d.category}
                 </text>
 
                 {/* Background Full Track (100%) */}
@@ -159,7 +166,7 @@ const HorizontalBarInner: React.FC<{
                   x={Math.min(xMax - 2, barWidth + 6)}
                   y={y + barHeight / 2 + 3.5}
                   fill="var(--foreground)"
-                  fontSize={10}
+                  fontSize={12}
                   fontWeight={600}
                   className="font-mono"
                 >
@@ -188,22 +195,22 @@ const HorizontalBarInner: React.FC<{
               scale: { duration: 0.15 },
             }}
             style={{
-              left: Math.min(width - 150, defaultMargin.left + 20),
+              left: Math.max(8, Math.min(width - 172, margin.left + 12)),
               position: 'absolute',
             }}
-            className="pointer-events-none z-20 bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] p-2.5 rounded-xl shadow-xl text-xs space-y-1 min-w-36 backdrop-blur-md"
+            className="pointer-events-none z-20 bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] p-3 rounded-xl shadow-xl text-sm space-y-1.5 min-w-40 backdrop-blur-md"
           >
-            <p className="font-bold border-b border-[var(--border)] pb-1 text-[var(--foreground)]">
+            <p className="font-bold border-b border-[var(--border)] pb-1 text-sm text-[var(--foreground)]">
               {activeItem.category}
             </p>
-            <div className="flex items-center justify-between gap-3 text-[11px]">
+            <div className="flex items-center justify-between gap-3 text-xs sm:text-sm">
               <span className="text-[var(--muted-foreground)]">Occupancy:</span>
               <span className="font-bold font-mono text-[var(--primary)]">
                 {activeItem.occupancy.toFixed(1)}%
               </span>
             </div>
             {activeItem.adr !== undefined && (
-              <div className="flex items-center justify-between gap-3 text-[11px]">
+              <div className="flex items-center justify-between gap-3 text-xs sm:text-sm">
                 <span className="text-[var(--muted-foreground)]">ADR:</span>
                 <span className="font-mono text-[var(--foreground)]">
                   ₹{Math.round(activeItem.adr).toLocaleString('en-IN')}

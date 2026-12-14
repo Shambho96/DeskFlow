@@ -382,7 +382,7 @@ export const GuestSelfOrderPage: React.FC = () => {
                   </div>
 
                   {/* Real 5-Step KDS + Guest Confirmation Progress */}
-                  <div className="grid grid-cols-5 gap-1 text-center text-[10px] font-bold">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-center text-[11px] font-bold">
                     <div
                       className={`p-1.5 rounded-lg border ${
                         tracker.step >= 1

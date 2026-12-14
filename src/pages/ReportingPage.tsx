@@ -239,7 +239,7 @@ export const ReportingPage: React.FC = () => {
 
         {/* Top-Level Tab Switcher + Add Chart Button */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center p-1 rounded-xl bg-[var(--muted)] border border-[var(--border)]">
+          <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--muted)] border border-[var(--border)] max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab('reports')}

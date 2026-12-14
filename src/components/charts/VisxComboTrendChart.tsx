@@ -24,8 +24,6 @@ export interface VisxComboTrendChartProps {
   showStatBanner?: boolean;
 }
 
-const defaultMargin = { top: 16, right: 38, bottom: 44, left: 52 };
-
 const ChartInner: React.FC<{
   data: TrendDataPoint[];
   chartType: 'combo' | 'bar' | 'area';
@@ -34,12 +32,19 @@ const ChartInner: React.FC<{
   showStatBanner?: boolean;
 }> = ({ data, chartType, width, height, showStatBanner = true }) => {
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const isCompact = width < 460;
+  const margin = {
+    top: 16,
+    right: isCompact ? 36 : 44,
+    bottom: 46,
+    left: isCompact ? 46 : 58,
+  };
 
-  const bannerHeight = showStatBanner ? 38 : 0;
+  const bannerHeight = showStatBanner ? (isCompact ? 48 : 38) : 0;
   const svgHeight = Math.max(120, height - bannerHeight);
 
-  const xMax = Math.max(0, width - defaultMargin.left - defaultMargin.right);
-  const yMax = Math.max(0, svgHeight - defaultMargin.top - defaultMargin.bottom);
+  const xMax = Math.max(0, width - margin.left - margin.right);
+  const yMax = Math.max(0, svgHeight - margin.top - margin.bottom);
 
   // Scales
   const xScale = useMemo(
@@ -86,15 +91,26 @@ const ChartInner: React.FC<{
     (event: React.PointerEvent<SVGRectElement>) => {
       const point = localPoint(event);
       if (!point) return;
-      const x = point.x - defaultMargin.left;
+      const x = point.x - margin.left;
       const step = xScale.step();
       const index = Math.floor(x / step);
       if (index >= 0 && index < data.length) {
         setHoverIndex(prev => (prev === index ? prev : index));
       }
     },
-    [data.length, xScale]
+    [data.length, xScale, margin.left]
   );
+
+  // Responsive X-axis tick striding so day labels never overlap on mobile/iPad
+  const visibleDaySet = useMemo(() => {
+    const maxTicks = Math.max(3, Math.floor(xMax / (isCompact ? 54 : 62)));
+    if (data.length <= maxTicks) return new Set(data.map((_, i) => i));
+    const stride = Math.max(1, Math.ceil(data.length / maxTicks));
+    const indices = new Set<number>();
+    for (let i = 0; i < data.length; i += stride) indices.add(i);
+    indices.add(data.length - 1);
+    return indices;
+  }, [data, xMax, isCompact]);
 
   const handlePointerLeave = useCallback(() => {
     setHoverIndex(null);
@@ -129,9 +145,9 @@ const ChartInner: React.FC<{
   // Clamped X coordinate for date pill to ensure it never overflows chart bounds
   const pillX = Math.max(30, Math.min(xMax - 30, activeX));
 
-  const tooltipTargetX = Math.min(
-    width - 165,
-    Math.max(10, defaultMargin.left + activeX - 70)
+  const tooltipTargetX = Math.max(
+    8,
+    Math.min(width - 184, margin.left + activeX - 75)
   );
 
   return (
@@ -141,7 +157,7 @@ const ChartInner: React.FC<{
     >
       {/* Dynamic Hover Stat Ticker Banner */}
       {showStatBanner && (
-        <div className="flex items-center justify-between pb-2 mb-1 px-1 border-b border-[var(--border)]/40 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-2 mb-1 px-1 border-b border-[var(--border)]/40 text-xs">
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">
               {activeItem ? `${activeItem.day}'s Metrics:` : '7-Day Summary:'}
@@ -204,7 +220,7 @@ const ChartInner: React.FC<{
             />
           </defs>
 
-          <Group left={defaultMargin.left} top={defaultMargin.top}>
+          <Group left={margin.left} top={margin.top}>
             {/* Subtle Grid Lines */}
             <GridRows
               scale={yRevScale}
@@ -234,7 +250,7 @@ const ChartInner: React.FC<{
                   x={-10}
                   y={y + 3}
                   fill="var(--muted-foreground)"
-                  fontSize={10}
+                  fontSize={12}
                   textAnchor="end"
                   className="font-mono"
                 >
@@ -252,7 +268,7 @@ const ChartInner: React.FC<{
                   x={xMax + 10}
                   y={y + 3}
                   fill="var(--muted-foreground)"
-                  fontSize={10}
+                  fontSize={12}
                   textAnchor="start"
                   className="font-mono"
                 >
@@ -262,17 +278,18 @@ const ChartInner: React.FC<{
             })}
 
             {/* X-Axis Day Labels (Hidden when date pill is over it) */}
-            {data.map(d => {
+            {data.map((d, i) => {
+              if (!visibleDaySet.has(i)) return null;
               const x = (xScale(d.day) || 0) + bandWidth / 2;
               const isCoveredByPill =
-                activeItem != null && Math.abs(x - pillX) < 26;
+                activeItem != null && Math.abs(x - pillX) < 30;
               return (
                 <text
                   key={`day-${d.day}`}
                   x={x}
                   y={yMax + 18}
                   fill={isCoveredByPill ? 'transparent' : 'var(--muted-foreground)'}
-                  fontSize={11}
+                  fontSize={12}
                   textAnchor="middle"
                   fontWeight={500}
                 >
@@ -460,7 +477,7 @@ const ChartInner: React.FC<{
                   y={yMax + 18}
                   textAnchor="middle"
                   fill="var(--background)"
-                  fontSize={10}
+                  fontSize={12}
                   fontWeight={700}
                   className="font-mono select-none"
                 >
@@ -500,15 +517,15 @@ const ChartInner: React.FC<{
                 opacity: { duration: 0.15 },
               }}
               style={{
-                top: defaultMargin.top + 6,
+                top: margin.top + 6,
                 position: 'absolute',
               }}
-              className="pointer-events-none z-20 bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] p-3 rounded-xl shadow-xl text-xs space-y-1.5 min-w-36 backdrop-blur-md"
+              className="pointer-events-none z-20 bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] p-3.5 rounded-xl shadow-xl text-sm space-y-1.5 min-w-44 backdrop-blur-md"
             >
-              <p className="font-bold border-b border-[var(--border)] pb-1 mb-1 text-[var(--foreground)]">
+              <p className="font-bold border-b border-[var(--border)] pb-1 mb-1 text-sm text-[var(--foreground)]">
                 {activeItem.day}
               </p>
-              <div className="flex items-center justify-between gap-3 text-[11px] font-semibold">
+              <div className="flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold">
                 <span className="flex items-center gap-1.5 text-[var(--primary)]">
                   <span className="w-2 h-2 rounded-sm bg-[var(--primary)]" />
                   Revenue:
@@ -521,7 +538,7 @@ const ChartInner: React.FC<{
                   />
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3 text-[11px] font-semibold">
+              <div className="flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold">
                 <span className="flex items-center gap-1.5 text-[var(--chart-1)]">
                   <span className="w-2 h-2 rounded-full bg-[var(--chart-1)]" />
                   Occupancy:

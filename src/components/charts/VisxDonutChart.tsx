@@ -126,7 +126,7 @@ const DonutInner: React.FC<{
             transformTiming={{ duration: 350, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
           />
         </div>
-        <span className="text-[10px] text-[var(--muted-foreground)] font-semibold uppercase tracking-wider">
+        <span className="text-xs text-[var(--muted-foreground)] font-semibold uppercase tracking-wider">
           {activeItem ? activeItem.name : centerLabel}
         </span>
       </div>
@@ -139,7 +139,7 @@ const DonutInner: React.FC<{
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 500, damping: 28 }}
-            className="absolute top-1 pointer-events-none z-10 px-3 py-1 rounded-full bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] shadow-lg text-[11px] font-semibold flex items-center gap-1.5 backdrop-blur-md"
+            className="absolute top-1 pointer-events-none z-10 px-3.5 py-1.5 rounded-full bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] shadow-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 backdrop-blur-md"
           >
             <span
               className="w-2 h-2 rounded-full shrink-0"

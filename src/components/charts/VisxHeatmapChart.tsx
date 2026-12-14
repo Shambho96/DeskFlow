@@ -22,8 +22,6 @@ export interface VisxHeatmapChartProps {
   className?: string;
 }
 
-const defaultMargin = { top: 22, right: 20, bottom: 20, left: 85 };
-
 const HeatmapInner: React.FC<{
   data: HeatmapColumn[];
   width: number;
@@ -36,12 +34,19 @@ const HeatmapInner: React.FC<{
     x: number;
     y: number;
   } | null>(null);
+  const isCompact = width < 460;
+  const margin = {
+    top: 24,
+    right: isCompact ? 10 : 20,
+    bottom: 20,
+    left: isCompact ? 74 : 96,
+  };
 
-  const footerHeight = 36;
+  const footerHeight = isCompact ? 48 : 36;
   const svgHeight = Math.max(80, height - footerHeight);
 
-  const xMax = Math.max(0, width - defaultMargin.left - defaultMargin.right);
-  const yMax = Math.max(0, svgHeight - defaultMargin.top - defaultMargin.bottom);
+  const xMax = Math.max(0, width - margin.left - margin.right);
+  const yMax = Math.max(0, svgHeight - margin.top - margin.bottom);
 
   const columnLabels = useMemo(() => data.map(d => d.column), [data]);
   const rowLabels = useMemo(() => {
@@ -100,7 +105,7 @@ const HeatmapInner: React.FC<{
   const binHeight = yScale.bandwidth();
 
   const tooltipTargetX = hoveredCell
-    ? Math.min(width - 150, Math.max(10, hoveredCell.x - 70))
+    ? Math.max(8, Math.min(width - 175, hoveredCell.x - 70))
     : 0;
   const tooltipTargetY = hoveredCell ? Math.max(0, hoveredCell.y - 48) : 0;
 
@@ -110,23 +115,24 @@ const HeatmapInner: React.FC<{
       className="relative w-full h-full select-none flex flex-col justify-between"
     >
       <svg width={width} height={svgHeight} className="overflow-visible">
-        <Group left={defaultMargin.left} top={defaultMargin.top}>
+        <Group left={margin.left} top={margin.top}>
           {/* Top X-Axis Headers */}
           {columnLabels.map(col => {
             const x = (xScale(col) || 0) + binWidth / 2;
             const isColHovered = hoveredCell?.column === col;
+            const displayCol = binWidth < 36 && col.length > 3 ? col.slice(0, 3) : col;
             return (
               <text
                 key={`header-${col}`}
                 x={x}
                 y={-8}
                 fill={isColHovered ? 'var(--foreground)' : 'var(--muted-foreground)'}
-                fontSize={10}
+                fontSize={isCompact ? 11 : 12}
                 fontWeight={isColHovered ? 700 : 600}
                 textAnchor="middle"
                 className="transition-colors duration-150"
               >
-                {col}
+                {displayCol}
               </text>
             );
           })}
@@ -135,18 +141,19 @@ const HeatmapInner: React.FC<{
           {rowLabels.map(row => {
             const y = (yScale(row) || 0) + binHeight / 2 + 3.5;
             const isRowHovered = hoveredCell?.row === row;
+            const maxChars = isCompact ? 9 : 12;
             return (
               <text
                 key={`row-label-${row}`}
                 x={-8}
                 y={y}
                 fill={isRowHovered ? 'var(--primary)' : 'var(--foreground)'}
-                fontSize={10}
+                fontSize={isCompact ? 11 : 12}
                 fontWeight={isRowHovered ? 700 : 500}
                 textAnchor="end"
                 className="transition-colors duration-150"
               >
-                {row.length > 12 ? `${row.slice(0, 11)}…` : row}
+                {row.length > maxChars ? `${row.slice(0, maxChars - 1)}…` : row}
               </text>
             );
           })}
@@ -191,8 +198,8 @@ const HeatmapInner: React.FC<{
                           column: colName,
                           row: rowName,
                           count,
-                          x: defaultMargin.left + cell.x + cell.width / 2,
-                          y: defaultMargin.top + cell.y,
+                          x: margin.left + cell.x + cell.width / 2,
+                          y: margin.top + cell.y,
                         })
                       }
                     />
@@ -227,12 +234,12 @@ const HeatmapInner: React.FC<{
               top: 0,
               left: 0,
             }}
-            className="pointer-events-none z-20 bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] px-2.5 py-1.5 rounded-xl shadow-xl text-xs space-y-0.5 backdrop-blur-md"
+            className="pointer-events-none z-20 bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] px-3 py-2 rounded-xl shadow-xl text-sm space-y-1 backdrop-blur-md"
           >
-            <div className="font-semibold text-[11px] text-[var(--foreground)]">
+            <div className="font-semibold text-xs sm:text-sm text-[var(--foreground)]">
               {hoveredCell.row} • {hoveredCell.column}
             </div>
-            <div className="text-[10px] text-[var(--muted-foreground)] flex items-center gap-1.5">
+            <div className="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5">
               <span>Incidents/Complaints:</span>
               <span className="font-bold text-[var(--foreground)] font-mono">
                 {hoveredCell.count}
@@ -243,14 +250,14 @@ const HeatmapInner: React.FC<{
       </AnimatePresence>
 
       {/* Heatmap Intensity Footer Legend */}
-      <div className="flex items-center justify-between text-[11px] text-[var(--muted-foreground)] font-medium pt-2.5 mt-1 border-t border-[var(--border)]/40 select-none">
-        <span className="text-[10px] uppercase tracking-wider font-semibold">Incident Density</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] font-medium pt-2.5 mt-1 border-t border-[var(--border)]/40 select-none">
+        <span className="text-xs uppercase tracking-wider font-semibold">Incident Density</span>
         <div className="flex items-center gap-1.5">
-          <span className="text-[10px]">Low (0)</span>
+          <span className="text-xs">Low (0)</span>
           <span className="w-3 h-3 rounded-xs bg-[var(--muted)] opacity-50 border border-[var(--border)]" />
           <span className="w-3 h-3 rounded-xs bg-[#f59e0b] opacity-80" />
           <span className="w-3 h-3 rounded-xs bg-[#ef4444]" />
-          <span className="text-[10px]">High ({maxCount}+)</span>
+          <span className="text-xs">High ({maxCount}+)</span>
         </div>
       </div>
     </div>

@@ -779,7 +779,7 @@ export const MenuManagementPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold text-[var(--foreground)] mb-1">Category *</label>
                   <select
@@ -822,7 +822,7 @@ export const MenuManagementPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block font-semibold text-[var(--foreground)] mb-1">Type</label>
                   <select
