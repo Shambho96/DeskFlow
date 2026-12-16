@@ -71,6 +71,7 @@ export const NewReservationModal: React.FC = () => {
   const [selectedCategoryId, setSelectedCategoryId] = useState<number>(() => activeCategories[0]?.id || 1);
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
   const [assignAtCheckIn, setAssignAtCheckIn] = useState<boolean>(true);
+  const [isSharedBooking, setIsSharedBooking] = useState<boolean>(false);
   const [reservationNotes, setReservationNotes] = useState<string>('');
 
   // Guest Details
@@ -118,7 +119,8 @@ export const NewReservationModal: React.FC = () => {
     checkOut,
     undefined,
     editingReservation?.id,
-    needsAvailability
+    needsAvailability,
+    isSharedBooking
   );
   const { createReservation, updateReservation, lookupGuestByPhone } = useOperations(
     checkIn,
@@ -645,6 +647,7 @@ export const NewReservationModal: React.FC = () => {
         bookingSource,
         adultsCount: adults,
         childrenCount: children,
+        isSharedBooking,
         ratePerNight: nightlyRate,
         advancePayment: paidDeposit,
         paymentMethod,
@@ -835,6 +838,11 @@ export const NewReservationModal: React.FC = () => {
               categoryAvailability={categoryAvailability}
               assignAtCheckIn={assignAtCheckIn}
               onToggleAssignAtCheckIn={setAssignAtCheckIn}
+              isSharedBooking={isSharedBooking}
+              onToggleSharedBooking={val => {
+                setIsSharedBooking(val);
+                setSelectedRoomNumber('');
+              }}
               reservationNotes={reservationNotes}
               onReservationNotesChange={setReservationNotes}
               availableRooms={availableRooms}

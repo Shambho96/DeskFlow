@@ -44,6 +44,8 @@ interface Step2StayRoomSelectProps {
   mealPlans?: MealPlanDto[];
   selectedMealPlanId?: number | null;
   onSelectMealPlanId?: (id: number | null) => void;
+  isSharedBooking?: boolean;
+  onToggleSharedBooking?: (val: boolean) => void;
 }
 
 export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
@@ -73,6 +75,8 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
   mealPlans = [],
   selectedMealPlanId = null,
   onSelectMealPlanId,
+  isSharedBooking = false,
+  onToggleSharedBooking,
 }) => {
   const selectedCategory = activeCategories.find(c => c.id === selectedCategoryId);
   const occupancyExceeded =
@@ -229,6 +233,48 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
         </div>
       </div>
 
+      {/* Room Sharing Preference */}
+      {onToggleSharedBooking && (
+        <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <span className="block text-xs font-bold text-[var(--foreground)]">
+              Room Sharing Preference
+            </span>
+            <span className="block text-[11px] text-[var(--muted-foreground)]">
+              {isSharedBooking
+                ? 'Guest accepts a shared room (individual bed & separate bill)'
+                : 'Private room only — locks the entire room for this guest'}
+            </span>
+          </div>
+          <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--muted)]/60 p-0.5 text-[11px] shrink-0 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => onToggleSharedBooking(false)}
+              className={cn(
+                'px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer',
+                !isSharedBooking
+                  ? 'bg-[var(--card)] text-[var(--foreground)] shadow-2xs'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              )}
+            >
+              Private Room
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleSharedBooking(true)}
+              className={cn(
+                'px-2.5 py-1 rounded-md font-semibold transition-all cursor-pointer',
+                isSharedBooking
+                  ? 'bg-violet-600 text-white shadow-2xs'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              )}
+            >
+              Shared Room OK
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Room Allotment Mode */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -280,6 +326,9 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
             {displayRooms.map(rm => {
               const isSelected = selectedRoomNumber === rm.roomNumber;
               const isMatchCat = rm.categoryId === selectedCategoryId;
+              const cap = rm.bedCapacity ?? 1;
+              const used = rm.activeOccupancyCount ?? 0;
+              const bedsLeft = Math.max(0, cap - used);
 
               return (
                 <button
@@ -306,8 +355,20 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
                       {formatCurrency(rm.effectivePrice)}
                     </span>
                   </div>
-                  <div className={cn('text-[9px] truncate', isSelected ? 'text-white/80' : 'text-[var(--muted-foreground)]')}>
-                    {rm.categoryName}
+                  <div className={cn('text-[9px] truncate flex items-center justify-between gap-1', isSelected ? 'text-white/80' : 'text-[var(--muted-foreground)]')}>
+                    <span className="truncate">{rm.categoryName}</span>
+                    {rm.isSharedRoom && (
+                      <span className={cn(
+                        'px-1.5 py-0.5 rounded font-bold shrink-0',
+                        isSelected
+                          ? 'bg-white/20 text-white'
+                          : bedsLeft > 0
+                            ? 'bg-violet-500/15 text-violet-600 dark:text-violet-300'
+                            : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                      )}>
+                        {bedsLeft}/{cap} left
+                      </span>
+                    )}
                   </div>
                   <div className="text-[10px] font-semibold mt-1">
                     {rm.isAvailable ? (
@@ -320,7 +381,11 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
                               : 'text-amber-600 dark:text-amber-400'
                         }
                       >
-                        {rm.isReady ? `✓ Available (${nights}N)` : `⚠ ${rm.reason}`}
+                        {rm.isReady
+                          ? rm.isSharedRoom
+                            ? `✓ ${bedsLeft}/${cap} beds left (${nights}N)`
+                            : `✓ Available (${nights}N)`
+                          : `⚠ ${rm.reason}`}
                       </span>
                     ) : (
                       <span className="text-[var(--destructive)] truncate">✕ {rm.reason}</span>

@@ -63,6 +63,8 @@ export interface CreateRoomInput {
   customName?: string | null;
   customPrice?: number | null;
   customAmenities?: string[];
+  isSharedRoom?: boolean;
+  bedCapacity?: number;
 }
 
 export interface CreateBulkRoomsInput {
@@ -83,6 +85,8 @@ export interface UpdateRoomInput {
   customAmenities?: string[] | null;
   status?: LiveRoomStatus;
   isActive?: boolean;
+  isSharedRoom?: boolean;
+  bedCapacity?: number;
 }
 
 export interface CreateUtilityInput {
@@ -163,6 +167,8 @@ export const GET_CAMPUS_DATA_QUERY = `
             customPrice
             customAmenities
             isActive
+            isSharedRoom
+            bedCapacity
           }
           utilities {
             id
@@ -359,6 +365,8 @@ export const CREATE_ROOM_MUTATION = `
       customPrice
       customAmenities
       isActive
+      isSharedRoom
+      bedCapacity
     }
   }
 `;
@@ -401,6 +409,8 @@ export const UPDATE_ROOM_MUTATION = `
       customPrice
       customAmenities
       isActive
+      isSharedRoom
+      bedCapacity
     }
   }
 `;

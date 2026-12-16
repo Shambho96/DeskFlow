@@ -63,6 +63,8 @@ export interface BackendRoom {
   customPrice?: number | null;
   customAmenities?: string[];
   isActive: boolean;
+  isSharedRoom?: boolean;
+  bedCapacity?: number;
 }
 
 export interface BackendFloor {

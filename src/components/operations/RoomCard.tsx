@@ -113,6 +113,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({
           <span className={cn('px-1.5 py-0.5 text-[9px] font-bold rounded-md uppercase border leading-none', statusTheme.badgeBg)}>
             {statusTheme.badgeText}
           </span>
+          {room.isSharedRoom && (
+            <span className="px-1.5 py-0.5 text-[9px] font-bold rounded-md bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30 leading-none">
+              Shared {room.activeOccupancyCount ?? (res ? 1 : 0)}/{room.bedCapacity ?? 1}
+            </span>
+          )}
           {res?.isOverstay && (
             <span className="px-1.5 py-0.5 text-[8px] font-bold rounded-md bg-rose-600 text-white uppercase leading-none">
               OVERSTAY
@@ -238,6 +243,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({
           <span className={cn('px-2 py-0.5 text-[10px] font-bold rounded-full uppercase border tracking-wider shrink-0', statusTheme.badgeBg)}>
             {statusTheme.badgeText}
           </span>
+          {room.isSharedRoom && (
+            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30 tracking-wider shrink-0">
+              Shared {room.activeOccupancyCount ?? (res ? 1 : 0)}/{room.bedCapacity ?? 1}
+            </span>
+          )}
           {res?.isOverstay && (
             <span className="px-2 py-0.5 text-[9px] font-bold rounded-full bg-rose-600 text-white uppercase tracking-wider shrink-0">
               OVERSTAY

@@ -42,6 +42,10 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
   const [customAmenities, setCustomAmenities] = useState<string[]>([]);
   const [newAmenityInput, setNewAmenityInput] = useState('');
 
+  // Shared room / bed-sharing configuration
+  const [isSharedRoom, setIsSharedRoom] = useState(false);
+  const [bedCapacity, setBedCapacity] = useState(3);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [prevDefaultFloorId, setPrevDefaultFloorId] = useState(defaultFloorId);
@@ -103,7 +107,9 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
         await onSubmit({
           floorId,
           categoryId,
-          roomNumber: roomNumber.trim()
+          roomNumber: roomNumber.trim(),
+          isSharedRoom,
+          bedCapacity: isSharedRoom ? bedCapacity : 1,
         });
       } else {
         await onSubmit({
@@ -112,7 +118,9 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
           categoryId: null,
           customName: customName.trim() || undefined,
           customPrice: Number(customPrice),
-          customAmenities: customAmenities.length > 0 ? customAmenities : undefined
+          customAmenities: customAmenities.length > 0 ? customAmenities : undefined,
+          isSharedRoom,
+          bedCapacity: isSharedRoom ? bedCapacity : 1,
         });
       }
       setRoomNumber('');
@@ -358,6 +366,42 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Shared Room / Multi-Guest Separate Booking Config */}
+            <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 space-y-2.5">
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <div>
+                  <span className="block text-xs font-bold text-[var(--foreground)]">
+                    Allow Shared Room (Multi-Guest Bookings)
+                  </span>
+                  <span className="block text-[11px] text-[var(--muted-foreground)]">
+                    Let separate guests book individual beds/slots with separate bills in this room
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={isSharedRoom}
+                  onChange={e => setIsSharedRoom(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--primary)] cursor-pointer shrink-0"
+                />
+              </label>
+
+              {isSharedRoom && (
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border)]/60">
+                  <label className="text-xs font-semibold text-[var(--foreground)]">
+                    Bed / Slot Capacity
+                  </label>
+                  <Input
+                    type="number"
+                    min={2}
+                    max={12}
+                    value={bedCapacity}
+                    onChange={e => setBedCapacity(Math.max(2, Math.min(12, Number(e.target.value) || 2)))}
+                    className="w-20 h-8 text-xs font-bold text-center rounded-lg"
+                  />
+                </div>
+              )}
+            </div>
           </form>
         </CardContent>
 

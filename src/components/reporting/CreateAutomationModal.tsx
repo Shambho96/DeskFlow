@@ -191,8 +191,7 @@ export const CreateAutomationModal: React.FC<CreateAutomationModalProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveClick = async () => {
     setErrorMsg(null);
 
     if (!emailEnabled && !whatsappEnabled) {
@@ -303,7 +302,7 @@ export const CreateAutomationModal: React.FC<CreateAutomationModalProps> = ({
         </div>
 
         {/* ─── BODY ──────────────────────────────────────────────────────────── */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+        <form onSubmit={e => e.preventDefault()} className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
           {errorMsg && (
             <div className="bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 p-3 rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -772,6 +771,7 @@ export const CreateAutomationModal: React.FC<CreateAutomationModalProps> = ({
 
               {step < 3 ? (
                 <button
+                  key="btn-next"
                   type="button"
                   onClick={handleNext}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-white hover:opacity-90 flex items-center gap-1.5 cursor-pointer"
@@ -781,7 +781,9 @@ export const CreateAutomationModal: React.FC<CreateAutomationModalProps> = ({
                 </button>
               ) : (
                 <button
-                  type="submit"
+                  key="btn-save"
+                  type="button"
+                  onClick={handleSaveClick}
                   disabled={isSaving}
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-white hover:opacity-90 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                 >

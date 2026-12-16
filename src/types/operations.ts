@@ -93,6 +93,7 @@ export interface ReservationRecord {
   isProfileComplete?: boolean;
   mealPlanId?: number;
   mealChargesTotal?: number;
+  isSharedBooking?: boolean;
 }
 
 export interface OperationsBoardRoom {
@@ -105,6 +106,9 @@ export interface OperationsBoardRoom {
   computedStatus: 'AVAILABLE' | 'RESERVED' | 'OCCUPIED' | 'OOO';
   roomStatus?: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE';
   activeReservation?: ReservationRecord;
+  isSharedRoom?: boolean;
+  bedCapacity?: number;
+  activeOccupancyCount?: number;
 }
 
 export interface OccupancySummary {
@@ -233,6 +237,7 @@ export interface CreateReservationInput {
   instantCheckIn?: boolean;
   blacklistOverrideReason?: string;
   mealPlanId?: number;
+  isSharedBooking?: boolean;
 }
 
 export interface SettlePaymentInput {
@@ -265,6 +270,9 @@ export interface AvailableRoom {
   isAvailable: boolean;
   isReady: boolean;
   reason: string;
+  isSharedRoom?: boolean;
+  bedCapacity?: number;
+  activeOccupancyCount?: number;
 }
 
 export interface RoomChangeQuote {

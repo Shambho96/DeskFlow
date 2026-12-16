@@ -55,6 +55,7 @@ const RESERVATION_FULL_FIELDS = `
   isProfileComplete
   mealPlanId
   mealChargesTotal
+  isSharedBooking
   guest {
     ${GUEST_CORE_FIELDS}
   }
@@ -108,6 +109,9 @@ export const GET_OPERATIONS_BOARD = `
         effectivePrice
         computedStatus
         roomStatus
+        isSharedRoom
+        bedCapacity
+        activeOccupancyCount
         activeReservation {
           ${RESERVATION_FULL_FIELDS}
         }
@@ -250,12 +254,14 @@ export const GET_AVAILABLE_ROOMS = `
     $checkOutDate: String!
     $categoryId: Int
     $excludeReservationId: Int
+    $isSharedBooking: Boolean
   ) {
     availableRooms(
       checkInDate: $checkInDate
       checkOutDate: $checkOutDate
       categoryId: $categoryId
       excludeReservationId: $excludeReservationId
+      isSharedBooking: $isSharedBooking
     ) {
       roomId
       roomNumber
@@ -267,6 +273,9 @@ export const GET_AVAILABLE_ROOMS = `
       isAvailable
       isReady
       reason
+      isSharedRoom
+      bedCapacity
+      activeOccupancyCount
     }
   }
 `;

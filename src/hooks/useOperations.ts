@@ -512,7 +512,8 @@ export const useAvailableRooms = (
   checkOutDate: string,
   categoryId?: number,
   excludeReservationId?: number,
-  enabled: boolean = true
+  enabled: boolean = true,
+  isSharedBooking: boolean = false
 ) => {
   const { user } = useUser();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
@@ -525,6 +526,7 @@ export const useAvailableRooms = (
           checkOutDate,
           categoryId ?? 'ALL',
           excludeReservationId ?? 'NONE',
+          isSharedBooking ? 'SHARED' : 'PRIVATE',
         ]
       : null;
 
@@ -536,6 +538,7 @@ export const useAvailableRooms = (
         checkOutDate,
         categoryId: categoryId ?? null,
         excludeReservationId: excludeReservationId ?? null,
+        isSharedBooking,
       }),
     { revalidateOnFocus: false, dedupingInterval: 3000 }
   );

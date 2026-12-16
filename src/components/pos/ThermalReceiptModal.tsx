@@ -100,7 +100,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
 
             <div className="pt-2 space-y-2">
               {isKot &&
-                kot?.items.map((it, idx) => (
+                (kot?.items ?? []).map((it, idx) => (
                   <div key={idx} className="flex items-start justify-between text-xs">
                     <span className="w-8 font-bold">{it.quantity}x</span>
                     <div className="flex-1">
@@ -113,7 +113,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                 ))}
 
               {!isKot &&
-                order?.items.map((it, idx) => (
+                (order?.items ?? []).map((it, idx) => (
                   <div key={idx} className="flex items-start justify-between text-xs">
                     <span className="w-8 font-bold">{it.quantity}x</span>
                     <div className="flex-1">
@@ -122,7 +122,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                         <p className="text-[10px] text-zinc-500 italic">{it.specialInstructions}</p>
                       )}
                     </div>
-                    <span className="w-16 text-right font-semibold">₹{it.totalAmount.toFixed(2)}</span>
+                    <span className="w-16 text-right font-semibold">₹{Number(it.totalAmount || 0).toFixed(2)}</span>
                   </div>
                 ))}
             </div>
@@ -133,19 +133,19 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
             <div className="py-2.5 border-b border-dashed border-zinc-400 space-y-1 text-xs">
               <div className="flex justify-between text-zinc-600">
                 <span>Subtotal:</span>
-                <span>₹{order.subtotal.toFixed(2)}</span>
+                <span>₹{Number(order.subtotal || 0).toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-zinc-600">
                 <span>CGST (2.5%):</span>
-                <span>₹{(order.taxAmount / 2).toFixed(2)}</span>
+                <span>₹{(Number(order.taxAmount || 0) / 2).toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-zinc-600">
                 <span>SGST (2.5%):</span>
-                <span>₹{(order.taxAmount / 2).toFixed(2)}</span>
+                <span>₹{(Number(order.taxAmount || 0) / 2).toFixed(2)}</span>
               </div>
               <div className="flex justify-between font-black text-sm pt-1 border-t border-zinc-300 text-zinc-950">
                 <span>GRAND TOTAL:</span>
-                <span>₹{order.grandTotal.toFixed(2)}</span>
+                <span>₹{Number(order.grandTotal || 0).toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-[11px] pt-1 text-zinc-700">
                 <span>Settlement:</span>

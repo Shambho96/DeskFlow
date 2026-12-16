@@ -292,12 +292,37 @@ export const SETTLE_POS_ORDER_MUTATION = `
     settlePosOrder(input: $input) {
       id
       orderNumber
+      channel
       status
+      tableId
+      tableNumber
+      reservationId
+      roomNumber
+      guestName
+      guestPhone
+      subtotal
+      taxAmount
+      discountAmount
+      grandTotal
       paymentStatus
       paymentMethod
       folioId
       settledAt
-      grandTotal
+      createdAt
+      items {
+        id
+        menuItemId
+        itemName
+        quantity
+        unitPrice
+        taxRate
+        totalAmount
+        specialInstructions
+        itemType
+        station
+        status
+        kotNumber
+      }
     }
   }
 `;

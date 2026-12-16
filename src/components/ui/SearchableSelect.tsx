@@ -59,19 +59,24 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     };
   }, [open]);
 
+  const safeOptions = useMemo(
+    () => (Array.isArray(options) ? options : []),
+    [options]
+  );
+
   const selected = useMemo(
-    () => options.find(opt => opt.value === value) || null,
-    [options, value]
+    () => safeOptions.find(opt => opt.value === value) || null,
+    [safeOptions, value]
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter(opt => {
+    if (!q) return safeOptions;
+    return safeOptions.filter(opt => {
       const hay = `${opt.label} ${opt.sublabel || ''} ${opt.searchText || ''}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [options, query]);
+  }, [safeOptions, query]);
 
   const handleToggle = () => {
     setOpen(prev => {
