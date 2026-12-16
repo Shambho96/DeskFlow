@@ -1,869 +1,1104 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Grid,
-  Printer,
-  Lock,
+  BedDouble,
+  ClipboardList,
+  Kanban,
+  Calendar,
+  Sparkles,
+  CheckCircle2,
+  AlertCircle,
+  Search,
+  X,
+  Layers,
+  Filter,
   Maximize2,
   Minimize2,
   Plus,
-  CheckCircle2,
-  Clock,
-  User,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Coffee,
-  SunMedium,
-  MoonStar,
-  Smartphone,
-  Info,
-  FileText
+  Zap
 } from 'lucide-react';
-import { useHotel } from '../context/HotelContext';
+import { useOperations, useOperationsReservationsPage } from '../hooks/useOperations';
+import { useRooms } from '../hooks/useRooms';
 import { useModal } from '../context/ModalContext';
-import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
+import { addDaysToIsoDate, getTodayIsoDate, parseLocalIsoDate } from '../lib/bookingValidation';
+
+const diffSignedDays = (fromIso: string, toIso: string): number => {
+  const s = parseLocalIsoDate(fromIso);
+  const e = parseLocalIsoDate(toIso);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return 0;
+  return Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
+};
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/Tabs';
 import { Button } from '../components/ui/Button';
-import { Badge } from '../components/ui/Badge';
-import { Tabs, TabsContent } from '../components/ui/Tabs';
-import { cn, formatCurrency } from '../lib/utils';
-import type { RoomStatus } from '../types/hotel';
-import { DatePicker } from '../components/ui/DatePicker';
+import { Input } from '../components/ui/Input';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../components/ui/Select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/Dialog';
+import { cn } from '../lib/utils';
+import {
+  RoomReservationBoard,
+  FrontDeskKanban,
+  TapeChart,
+  HousekeepingHub,
+  ReservationListTab,
+  AssignRoomModal
+} from '../components/operations';
+import { InstantBookingModal } from '../components/modals/InstantBookingModal';
+import {
+  OperationsFilterBar,
+  OperationsDateFilterBar,
+  type BoardRoomStatusFilter,
+} from '../components/operations/OperationsHeader';
+import type { HousekeepingStatusFilter } from '../components/operations/HousekeepingHub';
+import type { ReservationStatusFilter } from '../components/operations/ReservationListTab';
+import type { OperationsBoardRoom, ReservationRecord } from '../types/operations';
 
 export const OperationsPage: React.FC = () => {
-  const {
-    rooms,
-    floors,
-    roomTypes,
-    reservations,
-    checkInGuest,
-    updateRoomStatus,
-    cashRegister,
-    reassignReservation
-  } = useHotel();
+  // Current active operational date (defaults to today)
+  const [selectedDate, setSelectedDate] = useState(() => getTodayIsoDate());
+  const [tapeViewMode, setTapeViewMode] = useState<'hourly' | 'daily' | 'weekly' | 'monthly'>('weekly');
+  const [tapeFromDate, setTapeFromDate] = useState(() => getTodayIsoDate());
+  const [tapeToDate, setTapeToDate] = useState(() => addDaysToIsoDate(getTodayIsoDate(), 6));
 
-  const { openFolio, openNewReservation, openShiftClose } = useModal();
+  const handleTapeViewModeChange = (mode: 'hourly' | 'daily' | 'weekly' | 'monthly') => {
+    setTapeViewMode(mode);
+    const base = selectedDate;
+    if (mode === 'hourly' || mode === 'daily') {
+      setTapeFromDate(base);
+      setTapeToDate(base);
+    } else if (mode === 'weekly') {
+      setTapeFromDate(base);
+      setTapeToDate(addDaysToIsoDate(base, 6));
+    } else {
+      setTapeFromDate(base);
+      setTapeToDate(addDaysToIsoDate(base, 29));
+    }
+  };
 
-  const [selectedDate, setSelectedDate] = useState('2026-09-24');
-  const [activeSubTab, setActiveSubTab] = useState('schedule');
-  const [isOpsExpanded, setIsOpsExpanded] = useState(false);
-  const [housekeepingFloorFilter, setHousekeepingFloorFilter] = useState<string>('ALL');
-  const [selectedFloor, setSelectedFloor] = useState<string>('ALL');
-  const [statusPillFilter, setStatusPillFilter] = useState<string>('ALL');
+  const tapeDaysCount = useMemo(() => {
+    const diff = diffSignedDays(tapeFromDate, tapeToDate);
+    return Math.max(1, Math.min(60, diff + 1));
+  }, [tapeFromDate, tapeToDate]);
 
-  const [expandedShiftSections, setExpandedShiftSections] = useState<Record<string, boolean>>({
-    breakfast: true,
-    lunch: false,
-    dinner: false
-  });
+  const handleGlobalDateChange = (nextDate: string) => {
+    setSelectedDate(nextDate);
+    const currentSpan = Math.max(0, tapeDaysCount - 1);
+    setTapeFromDate(nextDate);
+    setTapeToDate(addDaysToIsoDate(nextDate, currentSpan));
+    setResPage(1);
+    setBoardLimit(12);
+  };
 
-  // Inline success notification state
-  const [checkInSuccess, setCheckInSuccess] = useState<string | null>(null);
+  const handleTapeRangeChange = (nextFrom: string, nextTo: string) => {
+    if (!nextFrom) return;
+    let safeTo = nextTo || nextFrom;
+    const diff = diffSignedDays(nextFrom, safeTo);
+    if (diff < 0) {
+      safeTo = nextFrom;
+    } else if (diff > 59) {
+      safeTo = addDaysToIsoDate(nextFrom, 59);
+    }
+    setTapeFromDate(nextFrom);
+    setTapeToDate(safeTo);
+  };
 
-  const getRoomTypeName = (typeId: string) => roomTypes.find(rt => rt.id === typeId)?.name || 'Standard';
+  const [activeMainTab, setActiveMainTab] = useState<'tapechart' | 'rooms' | 'reservations' | 'kanban' | 'housekeeping'>('tapechart');
+  const [isInstantBookingOpen, setIsInstantBookingOpen] = useState(false);
+  const [housekeepingStatusFilter, setHousekeepingStatusFilter] = useState<HousekeepingStatusFilter>('ALL');
+  const [hkSearchQuery, setHkSearchQuery] = useState('');
+  const [kanbanSearchQuery, setKanbanSearchQuery] = useState('');
+  const [pendingActionConfirm, setPendingActionConfirm] = useState<{
+    type: 'CHECK_IN' | 'CHECK_OUT' | 'REVERT_CHECK_OUT' | 'MARK_CLEANING';
+    reservationId?: number;
+    roomId?: number;
+    guestName?: string;
+    roomNumber?: string;
+    reservationCode?: string;
+    balanceDue?: number;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [resPage, setResPage] = useState(1);
+  const [resPageSize, setResPageSize] = useState(10);
+  const [resStatusFilter, setResStatusFilter] = useState<ReservationStatusFilter>('ALL');
+  const [resSourceFilter, setResSourceFilter] = useState('ALL');
+  const [resSearch, setResSearch] = useState('');
+  const [debouncedResSearch, setDebouncedResSearch] = useState('');
 
-  // Live clock — only ticks when expanded to avoid unnecessary renders
-  const [liveTime, setLiveTime] = useState<Date>(new Date());
   useEffect(() => {
-    if (!isOpsExpanded) return;
-    const tick = setInterval(() => setLiveTime(new Date()), 1000);
-    return () => clearInterval(tick);
-  }, [isOpsExpanded]);
-
-  const formattedTime = liveTime.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true
+    if (resSearch === debouncedResSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedResSearch(resSearch);
+      setResPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [resSearch, debouncedResSearch]);
+  const [assignModalState, setAssignModalState] = useState<{
+    isOpen: boolean;
+    mode: 'ASSIGN' | 'CHECK_IN';
+    reservation: ReservationRecord | null;
+  }>({
+    isOpen: false,
+    mode: 'ASSIGN',
+    reservation: null,
   });
-  const formattedDate = liveTime.toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric'
+  const [selectedBuildingId, setSelectedBuildingId] = useState<string>('ALL');
+  const [selectedFloorId, setSelectedFloorId] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedBoardSearch, setDebouncedBoardSearch] = useState('');
+  const [cardSize, setCardSize] = useState<'compact' | 'mini'>('mini');
+  const [boardStatusFilter, setBoardStatusFilter] = useState<BoardRoomStatusFilter>('ALL');
+  const [boardLimit, setBoardLimit] = useState<number>(12);
+
+  useEffect(() => {
+    if (searchQuery === debouncedBoardSearch) return;
+    const timer = setTimeout(() => {
+      setDebouncedBoardSearch(searchQuery);
+      setBoardLimit(12);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery, debouncedBoardSearch]);
+  const [isOpsExpanded, setIsOpsExpanded] = useState(false);
+  const operationsContainerRef = useRef<HTMLDivElement>(null);
+
+  // Notification state
+  const [notification, setNotification] = useState<{ message: string; type: 'success' | 'warning' } | null>(null);
+  const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
+    };
+  }, []);
+
+  const showNotification = (message: string, type: 'success' | 'warning' = 'success') => {
+    if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
+    setNotification({ message, type });
+    notificationTimerRef.current = setTimeout(() => setNotification(null), 3500);
+  };
+
+  // Modals
+  const { openNewReservation, openEditReservation, openFolio, isNewReservationOpen, isFolioOpen } = useModal();
+
+  // Hotel rooms & buildings metadata (shares SWR cache with HotelProvider)
+  const { buildings, floors } = useRooms();
+
+  const visibleFloorsForBuilding = useMemo(() => {
+    if (selectedBuildingId === 'ALL') return floors;
+    const bId = Number(selectedBuildingId);
+    return floors.filter(f => f.buildingId === bId);
+  }, [floors, selectedBuildingId]);
+
+  const handleBuildingFilterChange = (bId: string) => {
+    setSelectedBuildingId(bId);
+    if (bId !== 'ALL' && selectedFloorId !== 'ALL') {
+      const numB = Number(bId);
+      const stillValid = floors.some(f => String(f.id) === selectedFloorId && f.buildingId === numB);
+      if (!stillValid) setSelectedFloorId('ALL');
+    }
+  };
+
+  // Backend Operations GraphQL Hook — lazy-fetches ONLY the currently active PMS tab!
+  const {
+    board,
+    kanban,
+    tapeChart,
+    housekeeping,
+    isBoardLoading,
+    isKanbanLoading,
+    isTapeLoading,
+    isHousekeepingLoading,
+    checkInGuest,
+    checkOutGuest,
+    revertCheckOut,
+    reassignRoom,
+    cancelReservation,
+    markNoShow,
+    fetchRoomChangeQuote,
+    fetchReservationHistory,
+    updateHousekeepingTask,
+    markRoomForCleaning
+  } = useOperations(
+    selectedDate,
+    selectedBuildingId,
+    selectedFloorId,
+    true,
+    tapeFromDate,
+    tapeDaysCount,
+    activeMainTab,
+    housekeepingStatusFilter,
+    boardStatusFilter,
+    debouncedBoardSearch,
+    boardLimit
+  );
+
+  const {
+    reservations: allReservations,
+    totalCount: resTotalCount,
+    page: resCurrentPage,
+    pageSize: resCurrentPageSize,
+    totalPages: resTotalPages,
+    stats: resStats,
+    error: reservationsError,
+    isLoading: isReservationsLoading,
+    fetchAllMatchingReservations,
+  } = useOperationsReservationsPage({
+    enabled: activeMainTab === 'reservations',
+    dateStr: selectedDate,
+    statusFilter: resStatusFilter,
+    bookingSource: resSourceFilter,
+    search: debouncedResSearch,
+    page: resPage,
+    pageSize: resPageSize,
   });
 
-  // Native browser fullscreen sync
+  const isSelectedDateToday = selectedDate === getTodayIsoDate();
+
+  const pendingAllotmentCount = activeMainTab === 'reservations'
+    ? resStats.unassigned
+    : kanban
+      ? kanban.arrivals.filter(r => !r.roomId && r.status === 'RESERVED').length
+      : (tapeChart?.reservations || []).filter(
+          r => !r.roomId && r.status === 'RESERVED' && r.checkInDate === selectedDate
+        ).length;
+
+  // Fullscreen & Expanded Mode handling
   useEffect(() => {
     const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
-        setIsOpsExpanded(false);
-      } else {
-        setIsOpsExpanded(true);
-      }
+      // Sync state if user pressed F11, Escape, or browser exited native fullscreen
+      setIsOpsExpanded(!!document.fullscreenElement);
     };
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, []);
 
-  // ESC key handler for CSS-fallback expand mode
+  // Pressing Escape exits expanded mode unless a modal is open
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpsExpanded && !document.fullscreenElement) {
+      if (e.key === 'Escape' && isOpsExpanded) {
+        if (isNewReservationOpen || isFolioOpen) return;
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
         setIsOpsExpanded(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpsExpanded]);
+  }, [isOpsExpanded, isNewReservationOpen, isFolioOpen]);
 
-  const toggleOpsExpand = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {
-        setIsOpsExpanded(prev => !prev);
-      });
-      setIsOpsExpanded(true);
-    } else {
-      document.exitFullscreen().catch(() => {});
-      setIsOpsExpanded(false);
+  const toggleOpsExpand = async () => {
+    try {
+      if (!isOpsExpanded && !document.fullscreenElement) {
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+        setIsOpsExpanded(true);
+      } else {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+        setIsOpsExpanded(false);
+      }
+    } catch (err) {
+      console.warn('Native fullscreen request error (falling back to CSS fullscreen):', err);
+      setIsOpsExpanded(prev => !prev);
     }
   };
 
-  const setQuickDate = (type: 'yesterday' | 'today' | 'tomorrow') => {
-    const base = new Date('2026-09-24');
-    if (type === 'yesterday') base.setDate(base.getDate() - 1);
-    if (type === 'tomorrow') base.setDate(base.getDate() + 1);
-    setSelectedDate(base.toISOString().split('T')[0]);
-  };
-
-  const handleExportExcel = () => {
-    // Filter bookings relevant for selected date
-    const dayBookings = reservations.filter(
-      r => r.checkIn === selectedDate || r.checkOut === selectedDate || (r.checkIn <= selectedDate && selectedDate <= r.checkOut)
-    );
-    const targetBookings = dayBookings.length > 0 ? dayBookings : reservations;
-
-    // Calculate totals for summary header
-    const totalRevenue = targetBookings.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
-    const totalPaid = targetBookings.reduce((sum, r) => sum + (r.paidAmount || 0), 0);
-    const totalOutstanding = totalRevenue - totalPaid;
-
-    const checkedInCount = targetBookings.filter(r => r.status === 'CHECKED_IN').length;
-    const reservedCount = targetBookings.filter(r => r.status === 'RESERVED').length;
-    const checkedOutCount = targetBookings.filter(r => r.status === 'CHECKED_OUT').length;
-
-    // Build CSV formatted spreadsheet
-    const headers = [
-      'Reservation ID',
-      'Guest Name',
-      'Phone Number',
-      'Email',
-      'Room Number',
-      'Room Category',
-      'Check-In Date',
-      'Check-Out Date',
-      'Nights',
-      'Adults',
-      'Children',
-      'Status',
-      'Total Amount ($)',
-      'Paid Amount ($)',
-      'Outstanding ($)',
-      'Booking Source',
-      'Special Requests'
-    ];
-
-    const rows = targetBookings.map(r => {
-      const d1 = new Date(r.checkIn);
-      const d2 = new Date(r.checkOut);
-      const nights = Math.max(1, Math.round((d2.getTime() - d1.getTime()) / (1000 * 3600 * 24)));
-      const outstanding = (r.totalAmount || 0) - (r.paidAmount || 0);
-
-      return [
-        `"${r.id}"`,
-        `"${(r.guestName || '').replace(/"/g, '""')}"`,
-        `"${(r.phone || '').replace(/"/g, '""')}"`,
-        `"${(r.email || '').replace(/"/g, '""')}"`,
-        `"${r.roomNumber}"`,
-        `"${r.roomType}"`,
-        `"${r.checkIn}"`,
-        `"${r.checkOut}"`,
-        nights,
-        r.adults || 1,
-        r.children || 0,
-        `"${r.status}"`,
-        r.totalAmount || 0,
-        r.paidAmount || 0,
-        outstanding,
-        `"${(r.source || 'Direct').replace(/"/g, '""')}"`,
-        `"${(Array.isArray(r.specialRequests) ? r.specialRequests.join('; ') : r.specialRequests || '').replace(/"/g, '""')}"`
-      ].join(',');
+  // Quick action handlers (local ISO calendar math, RISK-04)
+  const handleQuickBook = (roomNumber: string) => {
+    openNewReservation({
+      roomNumber,
+      checkIn: selectedDate,
+      checkOut: addDaysToIsoDate(selectedDate, 1),
     });
+  };
 
-    const summaryRows = [
-      `"DAILY OPERATIONS & BOOKINGS EXCEL REPORT"`,
-      `"Selected Report Date:","${selectedDate}"`,
-      `"Total Day Bookings:","${targetBookings.length}"`,
-      `"Checked In (In-House):","${checkedInCount}"`,
-      `"Expected Arrivals:","${reservedCount}"`,
-      `"Checked Out:","${checkedOutCount}"`,
-      `"Total Day Revenue:","${totalRevenue}"`,
-      `"Total Amount Paid:","${totalPaid}"`,
-      `"Total Outstanding Balance:","${totalOutstanding}"`,
-      `""`
+  const handleTapeChartSlotClick = (roomNumber: string, checkInDate: string) => {
+    openNewReservation({
+      roomNumber,
+      checkIn: checkInDate,
+      checkOut: addDaysToIsoDate(checkInDate, 1),
+    });
+  };
+
+  const findReservationById = (reservationId: number): ReservationRecord | undefined => {
+    const boardMatch = (board?.rooms || []).find(rm => rm.activeReservation?.id === reservationId)?.activeReservation;
+    if (boardMatch) return boardMatch;
+    const kanbanAll = [
+      ...(kanban?.arrivals || []),
+      ...(kanban?.inHouse || []),
+      ...(kanban?.departures || []),
+      ...(kanban?.settled || []),
     ];
-
-    const totalRow = [
-      `"TOTALS"`,
-      `""`,
-      `""`,
-      `""`,
-      `""`,
-      `""`,
-      `""`,
-      `""`,
-      `""`,
-      `""`,
-      `""`,
-      `""`,
-      totalRevenue,
-      totalPaid,
-      totalOutstanding,
-      `""`,
-      `""`
-    ].join(',');
-
-    const csvContent = '\uFEFF' + [
-      ...summaryRows,
-      headers.join(','),
-      ...rows,
-      totalRow
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `Operations_Daily_Report_${selectedDate}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    return (
+      kanbanAll.find(r => r.id === reservationId) ||
+      allReservations.find(r => r.id === reservationId) ||
+      (tapeChart?.reservations || []).find(r => r.id === reservationId)
+    );
   };
 
-  const matchesStatusPill = (res: (typeof reservations)[0]) => {
-    if (statusPillFilter === 'ALL') return true;
-    if (statusPillFilter === 'ARRIVALS') return res.status === 'RESERVED';
-    if (statusPillFilter === 'IN_HOUSE') return res.status === 'CHECKED_IN';
-    if (statusPillFilter === 'DEPARTURES') return res.status === 'CHECKED_OUT';
-    if (statusPillFilter === 'CANCELLED') return res.status === 'CANCELLED';
-    if (statusPillFilter === 'DIRTY') {
-      const rm = rooms.find(r => r.roomNumber === res.roomNumber);
-      return rm?.status === 'DIRTY' || rm?.status === 'IN_PROGRESS';
+  const requestCheckInConfirm = (reservationId: number, resObj?: ReservationRecord) => {
+    const res = resObj || findReservationById(reservationId);
+    if (res && (!res.roomId || res.guest.isBlacklisted)) {
+      handleOpenAssignModal(res, 'CHECK_IN');
+      return;
     }
-    if (statusPillFilter === 'OOO') {
-      const rm = rooms.find(r => r.roomNumber === res.roomNumber);
-      return rm?.status === 'OOO';
-    }
-    return true;
+    setPendingActionConfirm({
+      type: 'CHECK_IN',
+      reservationId,
+      guestName: res?.guest.fullName || 'Guest',
+      roomNumber: res?.roomNumber,
+      reservationCode: res?.reservationCode,
+    });
   };
 
-  const handleCheckIn = (resId: string, isDirty: boolean, guestName: string, roomNumber: string) => {
-    checkInGuest(resId);
-    setCheckInSuccess(`Checked-In ${guestName} to Room ${roomNumber}${isDirty ? ' (Room is DIRTY)' : ''}`);
-    setTimeout(() => setCheckInSuccess(null), 3000);
+  const requestCheckOutConfirm = (reservationId: number, resObj?: ReservationRecord) => {
+    const res = resObj || findReservationById(reservationId);
+    setPendingActionConfirm({
+      type: 'CHECK_OUT',
+      reservationId,
+      guestName: res?.guest.fullName || 'Guest',
+      roomNumber: res?.roomNumber,
+      reservationCode: res?.reservationCode,
+      balanceDue: res?.balanceDue,
+    });
+  };
+
+  const requestRevertCheckOutConfirm = (reservation: ReservationRecord) => {
+    setPendingActionConfirm({
+      type: 'REVERT_CHECK_OUT',
+      reservationId: reservation.id,
+      guestName: reservation.guest.fullName,
+      roomNumber: reservation.roomNumber,
+      reservationCode: reservation.reservationCode,
+    });
+  };
+
+  const requestMarkCleaningConfirm = (room: OperationsBoardRoom) => {
+    setPendingActionConfirm({
+      type: 'MARK_CLEANING',
+      roomId: room.id,
+      roomNumber: room.roomNumber,
+    });
+  };
+
+  const executeConfirmedAction = async () => {
+    if (!pendingActionConfirm) return;
+    setConfirmBusy(true);
+    try {
+      if (pendingActionConfirm.type === 'CHECK_IN' && pendingActionConfirm.reservationId) {
+        await checkInGuest(pendingActionConfirm.reservationId);
+        showNotification(
+          `Checked in ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` into Room ${pendingActionConfirm.roomNumber}` : ''}! Room marked OCCUPIED.`,
+          'success'
+        );
+      } else if (pendingActionConfirm.type === 'CHECK_OUT' && pendingActionConfirm.reservationId) {
+        await checkOutGuest(pendingActionConfirm.reservationId);
+        showNotification(
+          `Checked out ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` from Room ${pendingActionConfirm.roomNumber}` : ''}! Room marked CLEANING for housekeeping.`,
+          'success'
+        );
+      } else if (pendingActionConfirm.type === 'REVERT_CHECK_OUT' && pendingActionConfirm.reservationId) {
+        await revertCheckOut(pendingActionConfirm.reservationId);
+        showNotification(
+          `Moved ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` (Room ${pendingActionConfirm.roomNumber})` : ''} back to In-House (CHECKED_IN)! Room marked OCCUPIED.`,
+          'success'
+        );
+      } else if (pendingActionConfirm.type === 'MARK_CLEANING' && pendingActionConfirm.roomId) {
+        await markRoomForCleaning(pendingActionConfirm.roomId);
+        showNotification(
+          `Room ${pendingActionConfirm.roomNumber || ''} sent back to Housekeeping cleaning queue (CLEANING).`,
+          'success'
+        );
+      }
+      setPendingActionConfirm(null);
+    } catch (err: any) {
+      console.error('Status transition error:', err);
+      showNotification(err.message || 'Action failed. Please check room status.', 'warning');
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
+
+  const handleUpdateTask = async (taskId: number, status: string, notes?: string) => {
+    try {
+      await updateHousekeepingTask(taskId, status, notes);
+      showNotification(`Housekeeping task updated to ${status.replace('_', ' ')}.`, 'success');
+    } catch (err: any) {
+      console.error('Housekeeping update error:', err);
+      showNotification(err.message || 'Failed to update housekeeping task.', 'warning');
+    }
+  };
+
+  const handleOpenAssignModal = (reservation: ReservationRecord, mode: 'ASSIGN' | 'CHECK_IN') => {
+    setAssignModalState({ isOpen: true, mode, reservation });
+  };
+
+  const handleCloseAssignModal = () => {
+    setAssignModalState({ isOpen: false, mode: 'ASSIGN', reservation: null });
+  };
+
+  const handleConfirmRoomAssignment = async (
+    reservationId: number,
+    roomId: number,
+    mode: 'ASSIGN' | 'CHECK_IN',
+    options?: { confirmPriceChange?: boolean; blacklistOverrideReason?: string }
+  ) => {
+    try {
+      if (mode === 'CHECK_IN') {
+        await checkInGuest(reservationId, roomId, options?.blacklistOverrideReason);
+        showNotification('Room assigned and guest checked in successfully!', 'success');
+      } else {
+        await reassignRoom(reservationId, roomId, Boolean(options?.confirmPriceChange));
+        showNotification('Room allotted to reservation successfully!', 'success');
+      }
+    } catch (err: any) {
+      console.error('Room assignment error:', err);
+      showNotification(err.message || 'Failed to allot room.', 'warning');
+      throw err;
+    }
+  };
+
+  const handleCancelReservation = async (
+    reservationId: number,
+    reason: string,
+    retainedAmount?: number
+  ) => {
+    await cancelReservation({ reservationId, reason, retainedAmount });
+    showNotification('Reservation cancelled and room inventory released.', 'success');
+  };
+
+  const handleMarkNoShow = async (
+    reservationId: number,
+    reason?: string,
+    retainedAmount?: number
+  ) => {
+    await markNoShow({ reservationId, reason, retainedAmount });
+    showNotification('Reservation marked as No-Show and room inventory released.', 'success');
+  };
+
+  const handleListCheckIn = (reservation: ReservationRecord) => {
+    requestCheckInConfirm(reservation.id, reservation);
+  };
+
+  const handleListCheckOut = (reservation: ReservationRecord) => {
+    requestCheckOutConfirm(reservation.id, reservation);
   };
 
   return (
     <div
-      className={cn(
-        'space-y-4 sm:space-y-5 text-left transition-all duration-300',
-        isOpsExpanded && 'fixed inset-0 z-[9999] w-screen h-screen bg-[var(--background)] px-3 sm:px-6 pb-3 sm:pb-6 overflow-y-auto'
-      )}
+      ref={operationsContainerRef}
+      className={isOpsExpanded
+        ? 'fixed inset-0 z-[100] w-screen h-screen overflow-y-auto bg-[var(--background)] p-4 sm:p-6 lg:p-8 space-y-4'
+        : 'space-y-4'
+      }
     >
-      {/* TOP COMMAND HEADER BAR {} */}
-      <div className={cn(
-        'p-3.5 bg-[var(--card)] border border-[var(--border)] flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-xs sticky top-0 z-30 backdrop-blur-md',
-        isOpsExpanded
-          ? 'rounded-none border-x-0 border-t-0 -mx-3 sm:-mx-6 px-3 sm:px-6 py-2 sm:py-2.5'
-          : 'rounded-2xl'
-      )}>
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* View Mode Icon Toggles */}
-          <div className="flex items-center gap-1 bg-[var(--muted)]/60 border border-[var(--border)] rounded-xl p-1 text-xs">
-            <button
-              onClick={() => setActiveSubTab('schedule')}
-              className={cn('p-1.5 rounded-lg transition-all', activeSubTab === 'schedule' ? 'bg-[var(--card)] text-[var(--primary)] shadow-xs font-bold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
-              title="Today's Timeline View"
-            >
-              <Clock className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setActiveSubTab('tapechart')}
-              className={cn('p-1.5 rounded-lg transition-all', activeSubTab === 'tapechart' ? 'bg-[var(--card)] text-[var(--primary)] shadow-xs font-bold' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
-              title="Tape Chart Grid View"
-            >
-              <Grid className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Floor Filter Dropdown */}
-          <div className="relative">
-            <select
-              value={selectedFloor}
-              onChange={e => setSelectedFloor(e.target.value)}
-              className="h-9 px-3 pr-8 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-bold text-[var(--foreground)] appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
-            >
-              <option value="ALL">All Floors</option>
-              <option value="fl-1">Floor 1 (101 - 105)</option>
-              <option value="fl-2">Floor 2 (201 - 205)</option>
-              <option value="fl-3">Floor 3 (301 - 305)</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute right-2.5 top-3 pointer-events-none" />
-          </div>
-
-          {/* Live Date & Clock — visible in expanded mode */}
-          {isOpsExpanded && (
-            <div className="ml-2 pl-3 border-l border-[var(--border)] flex flex-col justify-center">
-              <div className="text-xl font-mono font-extrabold text-[var(--primary)] leading-none tracking-tight tabular-nums">
-                {formattedTime}
-              </div>
-              <div className="text-[10px] text-[var(--muted-foreground)] font-medium mt-0.5">
-                {formattedDate}
-              </div>
-            </div>
+      {/* Toast Notification Banner */}
+      {notification && (
+        <div
+          className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold border transition-all animate-in fade-in slide-in-from-top-2 bg-[var(--card)] text-[var(--foreground)] ${
+            notification.type === 'success'
+              ? 'border-[var(--primary)] shadow-[var(--primary)]/10'
+              : 'border-[var(--destructive)] shadow-[var(--destructive)]/10'
+          }`}
+        >
+          {notification.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 text-[var(--destructive)] shrink-0" />
           )}
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap justify-end">
-          <DatePicker value={selectedDate} onChange={setSelectedDate} />
-
-          <Button
-            size="sm"
-            onClick={() => openNewReservation()}
-            className="h-9 bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] font-bold text-xs gap-1.5 shadow-md shadow-[var(--primary)]/25 rounded-xl px-4"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Booking</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={toggleOpsExpand}
-            className="h-9 w-9 rounded-xl border-[var(--border)] shrink-0 hover:bg-[var(--muted)]"
-            title="Fullscreen Command View"
-          >
-            {isOpsExpanded ? (
-              <Minimize2 className="w-4 h-4 text-[var(--primary)]" />
-            ) : (
-              <Maximize2 className="w-4 h-4 text-[var(--foreground)]" />
-            )}
-          </Button>
-        </div>
-      </div>
-
-      {checkInSuccess && (
-        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-sm font-semibold shadow-xs">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {checkInSuccess}
+          <span>{notification.message}</span>
         </div>
       )}
 
-      {/* TIMELINE SECTION TITLE & STATUS FILTER PILLS STRIP (EXACT MATCHING SCREENSHOT) */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
-          <div>
-            <h2 className="text-lg font-extrabold text-[var(--foreground)] tracking-tight flex items-center gap-2">
-              Today's Timeline
-              <span className="text-xs font-bold text-[var(--muted-foreground)] font-mono bg-[var(--muted)] px-2.5 py-0.5 rounded-full border border-[var(--border)]">
-                {reservations.length} Bookings · {reservations.length * 2} Covers / Guests
-              </span>
-            </h2>
-          </div>
+      {/* Zone 1: Clean Underlined 5-Tab Workspace Navigation + Quick Actions */}
+      <Tabs
+        value={activeMainTab}
+        onValueChange={(val: string) => setActiveMainTab(val as any)}
+        className="w-full"
+      >
+        <div className="border-b border-[var(--border)] flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+          <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 flex-1 bg-transparent p-0 h-auto gap-0 rounded-none">
+            <TabsTrigger
+              value="tapechart"
+              className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+            >
+              <Calendar className="w-4 h-4 shrink-0" />
+              <span>Tape Chart</span>
+            </TabsTrigger>
 
-          <div className="flex items-center gap-2 text-xs">
+            <TabsTrigger
+              value="rooms"
+              className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+            >
+              <BedDouble className="w-4 h-4 shrink-0" />
+              <span>Room Board</span>
+            </TabsTrigger>
+
+            <TabsTrigger
+              value="reservations"
+              className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+            >
+              <ClipboardList className="w-4 h-4 shrink-0" />
+              <span>Reservations</span>
+              {pendingAllotmentCount > 0 && (
+                <span className="ml-0.5 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  {pendingAllotmentCount}
+                </span>
+              )}
+            </TabsTrigger>
+
+            <TabsTrigger
+              value="kanban"
+              className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+            >
+              <Kanban className="w-4 h-4 shrink-0" />
+              <span>Front-Desk Kanban</span>
+            </TabsTrigger>
+
+            <TabsTrigger
+              value="housekeeping"
+              className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Housekeeping Hub</span>
+            </TabsTrigger>
+          </TabsList>
+
+          <div className="flex items-center gap-2 pb-1.5 lg:pb-0 shrink-0 justify-end">
             <Button
               variant="outline"
               size="sm"
-              className="h-8 text-xs font-bold rounded-xl border-[var(--border)] px-3"
-              onClick={() => setExpandedShiftSections({ breakfast: true, lunch: true, dinner: true })}
+              onClick={toggleOpsExpand}
+              className="h-8 w-8 p-0 rounded-xl cursor-pointer"
+              title={isOpsExpanded ? 'Exit Fullscreen' : 'Enter Fullscreen Command Mode'}
+              aria-label={isOpsExpanded ? 'Exit Fullscreen' : 'Enter Fullscreen Command Mode'}
             >
-              Expand All
+              {isOpsExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </Button>
+
             <Button
               variant="outline"
               size="sm"
-              className="h-8 text-xs font-bold rounded-xl border-[var(--border)] gap-1.5 px-3 cursor-pointer shadow-xs hover:border-emerald-500/50"
-              onClick={handleExportExcel}
-              title="Download Excel spreadsheet report for this day"
+              onClick={() => setIsInstantBookingOpen(true)}
+              className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Export Excel</span>
+              <Zap className="w-3.5 h-3.5" />
+              <span>Instant Booking</span>
             </Button>
-            <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--muted)]/60 p-0.5 font-semibold">
-              <button onClick={() => setQuickDate('today')} className="px-3 py-1 rounded-lg bg-[var(--card)] text-[var(--foreground)] font-bold shadow-xs">Today</button>
-              <button onClick={() => setQuickDate('tomorrow')} className="px-3 py-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Tomorrow</button>
-            </div>
+
+            <Button
+              size="sm"
+              onClick={() => openNewReservation()}
+              className="h-8 px-3 text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 gap-1.5 rounded-xl shadow-sm cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Booking</span>
+            </Button>
           </div>
         </div>
 
-        {/* STATUS PILLS SCROLLABLE STRIP */}
-        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 text-xs no-scrollbar">
-          {[
-            { id: 'ALL', label: 'All Operations', count: reservations.length, dot: 'bg-emerald-500' },
-            { id: 'ARRIVALS', label: "Today's Arrivals", count: reservations.filter(r => r.status === 'RESERVED').length, dot: 'bg-blue-500' },
-            { id: 'IN_HOUSE', label: 'In-House Guests', count: reservations.filter(r => r.status === 'CHECKED_IN').length, dot: 'bg-indigo-500' },
-            { id: 'DEPARTURES', label: 'Departures', count: reservations.filter(r => r.status === 'CHECKED_OUT').length, dot: 'bg-amber-500' },
-            { id: 'DIRTY', label: 'Dirty Rooms', count: rooms.filter(r => r.status === 'DIRTY' || r.status === 'IN_PROGRESS').length, dot: 'bg-rose-500' },
-            { id: 'OOO', label: 'Out of Order', count: rooms.filter(r => r.status === 'OOO').length, dot: 'bg-slate-500' },
-            { id: 'CANCELLED', label: 'Cancelled', count: reservations.filter(r => r.status === 'CANCELLED').length, dot: 'bg-pink-500' }
-          ].map(pill => {
-            const isActive = statusPillFilter === pill.id;
-            return (
-              <button
-                key={pill.id}
-                onClick={() => setStatusPillFilter(pill.id)}
-                className={cn(
-                  'px-3.5 py-1.5 rounded-full border transition-all shrink-0 flex items-center gap-1.5 font-bold cursor-pointer text-xs',
-                  isActive
-                    ? 'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)] shadow-xs'
-                    : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)]/40 hover:text-[var(--foreground)]'
-                )}
-              >
-                <span className={cn('w-2 h-2 rounded-full shrink-0', pill.dot)} />
-                <span>{pill.label}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-[var(--muted)] text-[var(--foreground)] font-mono">
-                  {pill.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="w-full">
-        <TabsContent value="schedule" className="pt-2 space-y-4">
-          
-          {/* SHIFT GROUP 1: BREAKFAST / MORNING SHIFT (8:00 AM - 12:00 PM) */}
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs">
-            <div
-              onClick={() => setExpandedShiftSections(prev => ({ ...prev, breakfast: !prev.breakfast }))}
-              className="p-4 flex items-center justify-between cursor-pointer hover:bg-[var(--muted)]/40 transition-colors border-b border-[var(--border)]"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
-                  <Coffee className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm text-[var(--foreground)] flex items-center gap-2">
-                    Breakfast Morning Shift
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] font-mono">(8:00 AM – 12:00 PM)</span>
-                  </h3>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 text-xs font-bold text-[var(--foreground)]">
-                <span>{reservations.length} Booking · 2 Covers</span>
-                {expandedShiftSections.breakfast ? <ChevronUp className="w-4 h-4 text-[var(--muted-foreground)]" /> : <ChevronDown className="w-4 h-4 text-[var(--muted-foreground)]" />}
-              </div>
-            </div>
-
-            {expandedShiftSections.breakfast && (
-              <div className="overflow-x-auto -mx-0">
-                <table className="w-full text-xs text-left border-collapse min-w-[640px]">
-                  <thead>
-                    <tr className="border-b border-[var(--border)] bg-[var(--muted)]/40 text-[var(--muted-foreground)] font-bold text-[11px]">
-                      <th className="py-2.5 px-4 w-28">Time</th>
-                      <th className="py-2.5 px-4">Guest</th>
-                      <th className="py-2.5 px-4 text-center">Covers</th>
-                      <th className="py-2.5 px-4 text-center">Table / Room</th>
-                      <th className="py-2.5 px-4 text-center">Status</th>
-                      <th className="py-2.5 px-4 text-right">Source / Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {reservations
-                      .filter(r => (selectedFloor === 'ALL' || r.roomNumber.startsWith(selectedFloor.replace('fl-', ''))) && matchesStatusPill(r))
-                      .map(res => {
-                        const roomObj = rooms.find(r => r.roomNumber === res.roomNumber);
-                        const isDirty = roomObj?.status === 'DIRTY';
-                        return (
-                          <tr key={res.id} className="hover:bg-[var(--muted)]/20 transition-colors">
-                            <td className="py-3 px-4 font-mono font-bold text-[var(--foreground)]">
-                              {res.eta || '8:00 AM'}
-                            </td>
-                            <td className="py-3 px-4">
-                              <div className="flex items-center gap-2.5">
-                                <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-500 to-orange-400 text-white font-bold flex items-center justify-center text-xs shrink-0">
-                                  {res.guestName.charAt(0)}
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-sm text-[var(--foreground)]">{res.guestName}</span>
-                                  <span title="View Guest Notes"><FileText className="w-3.5 h-3.5 text-amber-500 cursor-pointer" /></span>
-                                  <span title={`Ref: #${res.id}`}><Info className="w-3.5 h-3.5 text-[var(--muted-foreground)] cursor-pointer" /></span>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-3 px-4 text-center font-mono font-bold text-[var(--foreground)]">
-                              {res.adults || 2}
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              <span className="px-2.5 py-1 rounded-md bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30 font-mono font-bold text-xs">
-                                Room {res.roomNumber}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              <span className={cn(
-                                "px-3 py-1 rounded-full font-bold text-xs border",
-                                res.status === 'CHECKED_IN' ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30" :
-                                res.status === 'RESERVED' ? "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30" :
-                                res.status === 'CHECKED_OUT' ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30" :
-                                "bg-pink-500/15 text-pink-600 dark:text-pink-400 border-pink-500/30"
-                              )}>
-                                {res.status === 'CHECKED_IN' ? 'In-House' : res.status === 'RESERVED' ? 'Confirmed' : res.status === 'CHECKED_OUT' ? 'Checked-Out' : 'Cancelled'}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              <div className="flex items-center justify-end gap-2">
-                                {res.status === 'CHECKED_IN' ? (
-                                  <Button size="sm" variant="outline" className="h-7 text-[11px] font-bold border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg" onClick={() => openFolio(res)}>
-                                    Folio &amp; Check-Out
-                                  </Button>
-                                ) : (
-                                  <Button size="sm" className="h-7 text-[11px] font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1 rounded-lg" onClick={() => handleCheckIn(res.id, isDirty, res.guestName, res.roomNumber)}>
-                                    <User className="w-3 h-3" /> Check-In Guest
-                                  </Button>
-                                )}
-                                <span className="p-1.5 rounded-lg bg-[var(--muted)] border border-[var(--border)] text-[var(--muted-foreground)]">
-                                  <Smartphone className="w-3.5 h-3.5" />
-                                </span>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-
-          {/* SHIFT GROUP 2: LUNCH / AFTERNOON SHIFT (12:00 PM - 7:00 PM) */}
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs">
-            <div
-              onClick={() => setExpandedShiftSections(prev => ({ ...prev, lunch: !prev.lunch }))}
-              className="p-4 flex items-center justify-between cursor-pointer hover:bg-[var(--muted)]/40 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold">
-                  <SunMedium className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm text-[var(--foreground)] flex items-center gap-2">
-                    Lunch Afternoon Operations
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] font-mono">(12:00 PM – 7:00 PM)</span>
-                  </h3>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 text-xs font-bold text-[var(--muted-foreground)]">
-                <span>0 Bookings · 0 Covers</span>
-                {expandedShiftSections.lunch ? <ChevronUp className="w-4 h-4 text-[var(--muted-foreground)]" /> : <ChevronDown className="w-4 h-4 text-[var(--muted-foreground)]" />}
-              </div>
-            </div>
-          </div>
-
-          {/* SHIFT GROUP 3: DINNER / EVENING SHIFT (7:00 PM - 3:00 AM) */}
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs">
-            <div
-              onClick={() => setExpandedShiftSections(prev => ({ ...prev, dinner: !prev.dinner }))}
-              className="p-4 flex items-center justify-between cursor-pointer hover:bg-[var(--muted)]/40 transition-colors"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
-                  <MoonStar className="w-4 h-4" />
-                </div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-extrabold text-sm text-[var(--foreground)] flex items-center gap-2">
-                    Dinner Evening Shift
-                    <span className="text-xs font-medium text-[var(--muted-foreground)] font-mono">(7:00 PM – 3:00 AM)</span>
-                  </h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Active Shift
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 text-xs font-bold text-[var(--muted-foreground)]">
-                <span>0 Bookings · 0 Covers</span>
-                {expandedShiftSections.dinner ? <ChevronUp className="w-4 h-4 text-[var(--muted-foreground)]" /> : <ChevronDown className="w-4 h-4 text-[var(--muted-foreground)]" />}
-              </div>
-            </div>
-          </div>
-
-        </TabsContent>
-
-        <TabsContent value="tapechart" className="pt-4">
-          <Card className="overflow-hidden border-[var(--border)] shadow-sm">
-            <CardHeader className="p-4 border-b border-[var(--border)] flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[var(--muted)]/30">
-              <div>
-                <CardTitle className="text-sm font-bold flex items-center gap-2 text-[var(--foreground)]">
-                  <Grid className="w-4 h-4 text-[var(--primary)]" /> 7-Day Interactive Visual Tape Chart Matrix
-                </CardTitle>
-                <p className="text-xs text-[var(--muted-foreground)] mt-0.5">Click any empty cell to create a new reservation pre-filled with room &amp; dates</p>
-              </div>
-              <div className="flex flex-wrap gap-3 text-[10px] font-bold">
-                <span className="flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" /> Checked-In
-                </span>
-                <span className="flex items-center gap-1 px-2 py-1 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
-                  <span className="w-2 h-2 rounded-full bg-blue-500" /> Confirmed
-                </span>
-                <span className="flex items-center gap-1 px-2 py-1 rounded-md bg-rose-500/10 text-rose-500 border border-rose-500/20">
-                  <span className="w-2 h-2 rounded-full bg-rose-500" /> Out of Order (OOO)
-                </span>
-                <span className="flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20">
-                  + Click Available Cell to Book
-                </span>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0 overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse min-w-[900px]">
-                <thead>
-                  <tr className="bg-[var(--muted)] border-b border-[var(--border)] font-bold text-[11px]">
-                    <th className="p-3 w-44 sticky left-0 z-20 bg-[var(--muted)] border-r border-[var(--border)] shadow-xs">Room / Floor</th>
-                    {['Sep 24 (Thu)','Sep 25 (Fri)','Sep 26 (Sat)','Sep 27 (Sun)','Sep 28 (Mon)','Sep 29 (Tue)','Sep 30 (Wed)'].map((day, idx) => (
-                      <th key={idx} className="p-3 text-center min-w-[130px] border-r border-[var(--border)] text-[var(--foreground)]">{day}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {floors.map(floor => (
-                    <React.Fragment key={floor.id}>
-                      <tr className="bg-[var(--muted)]/50 font-bold text-[10px] text-[var(--muted-foreground)] uppercase">
-                        <td colSpan={8} className="px-3 py-1.5 border-y border-[var(--border)] bg-[var(--muted)]/40 font-mono tracking-wider">{floor.name}</td>
-                      </tr>
-                      {rooms.filter(rm => rm.floorId === floor.id).map(rm => (
-                        <tr key={rm.id} className="border-b border-[var(--border)] hover:bg-[var(--muted)]/20 transition-colors">
-                          <td className="p-3 border-r border-[var(--border)] font-bold bg-[var(--card)] sticky left-0 z-10 shadow-xs">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <span className="font-mono text-xs text-[var(--foreground)]">Room {rm.roomNumber}</span>
-                                <span className="block text-[10px] font-medium text-[var(--muted-foreground)]">{getRoomTypeName(rm.typeId)}</span>
-                              </div>
-                              <Badge variant={rm.status === 'CLEAN' ? 'clean' : 'dirty'} className="text-[9px] px-1.5 py-0">
-                                {rm.status}
-                              </Badge>
-                            </div>
-                          </td>
-                          {[0,1,2,3,4,5,6].map(offset => {
-                            const base = new Date('2026-09-24T00:00:00');
-                            const cellDate = new Date(base); cellDate.setDate(base.getDate() + offset);
-                            const coDate = new Date(base); coDate.setDate(base.getDate() + offset + 1);
-                            const toISO = (d: Date) => d.toISOString().split('T')[0];
-                            const cellDateStr = toISO(cellDate);
-                            const matchingRes = reservations.find(r => {
-                              if (r.roomNumber !== rm.roomNumber || r.status === 'CHECKED_OUT') return false;
-                              return cellDateStr >= r.checkIn && cellDateStr < r.checkOut;
-                            });
-                            return (
-                              <td
-                                key={offset}
-                                onClick={() => { if (!matchingRes) openNewReservation({ roomNumber: rm.roomNumber, checkIn: toISO(cellDate), checkOut: toISO(coDate) }); }}
-                                onDragOver={(e) => e.preventDefault()}
-                                onDrop={(e) => {
-                                  e.preventDefault();
-                                  const dataStr = e.dataTransfer.getData("text/plain");
-                                  try {
-                                    const data = JSON.parse(dataStr);
-                                    if (data.id && (!matchingRes || matchingRes.id === data.id)) {
-                                      const targetTime = new Date(cellDateStr).getTime();
-                                      const sourceTime = new Date(data.sourceCellDate).getTime();
-                                      const shiftDays = Math.round((targetTime - sourceTime) / 86400000);
-                                      reassignReservation(data.id, rm.roomNumber, shiftDays);
-                                    }
-                                  } catch (err) {
-                                    console.error("Invalid drag data", err);
-                                  }
-                                }}
-                                className="p-1 border-r border-[var(--border)] h-14 relative cursor-pointer hover:bg-[var(--primary)]/10 transition-colors"
-                              >
-                                {rm.status === 'OOO' ? (
-                                  <div className="h-full rounded-lg bg-rose-500/20 border border-rose-500/40 p-1 flex items-center justify-center text-[10px] text-rose-500 font-bold">OOO</div>
-                                ) : matchingRes ? (
-                                  <div
-                                    draggable
-                                    onDragStart={(e) => {
-                                      e.dataTransfer.setData("text/plain", JSON.stringify({
-                                        id: matchingRes.id,
-                                        sourceCellDate: cellDateStr
-                                      }));
-                                    }}
-                                    onClick={e => { e.stopPropagation(); openFolio(matchingRes); }}
-                                    className={`h-full rounded-lg p-2 text-white font-semibold text-[10px] flex flex-col justify-between shadow-xs transition-transform hover:scale-[1.02] cursor-grab active:cursor-grabbing ${matchingRes.status === 'CHECKED_IN' ? 'bg-emerald-600 border border-emerald-500' : 'bg-blue-600 border border-blue-500'}`}
-                                  >
-                                    <span className="truncate font-bold">{matchingRes.guestName}</span>
-                                    <span className="text-[9px] opacity-90 font-mono">{matchingRes.source}</span>
-                                  </div>
-                                ) : (
-                                  <div className="h-full flex items-center justify-center opacity-0 hover:opacity-100 text-[10px] text-[var(--primary)] font-bold transition-opacity">
-                                    + Book
-                                  </div>
-                                )}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </React.Fragment>
+        {/* Single Unified Filter + Date Tape directly under all 5 PMS Tabs */}
+        <div className="mt-3">
+          <OperationsDateFilterBar
+            mode={activeMainTab === 'tapechart' ? 'range' : 'single'}
+            contextLabel={
+              activeMainTab === 'tapechart'
+                ? 'Front-Desk Tape Chart'
+                : activeMainTab === 'rooms'
+                  ? 'Room Board'
+                  : activeMainTab === 'reservations'
+                    ? 'Reservations'
+                    : activeMainTab === 'kanban'
+                      ? 'Front-Desk Kanban'
+                      : 'Housekeeping Hub'
+            }
+            selectedDate={selectedDate}
+            onDateChange={handleGlobalDateChange}
+            fromDate={tapeFromDate}
+            toDate={tapeToDate}
+            onRangeChange={handleTapeRangeChange}
+            leftSlot={
+              activeMainTab === 'tapechart' ? (
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-xs font-bold">
+                  {(
+                    [
+                      { id: 'hourly', label: 'Hourly' },
+                      { id: 'daily', label: 'Daily' },
+                      { id: 'weekly', label: 'Weekly' },
+                      { id: 'monthly', label: 'Monthly' },
+                    ] as const
+                  ).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleTapeViewModeChange(opt.id)}
+                      className={cn(
+                        'px-3 py-1 rounded-lg transition-all cursor-pointer',
+                        tapeViewMode === opt.id
+                          ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
+                          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
                   ))}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
+                </div>
+              ) : activeMainTab === 'rooms' ? (
+                <OperationsFilterBar
+                  inline
+                  buildings={buildings}
+                  floors={visibleFloorsForBuilding}
+                  selectedBuildingId={selectedBuildingId}
+                  onBuildingChange={handleBuildingFilterChange}
+                  selectedFloorId={selectedFloorId}
+                  onFloorChange={setSelectedFloorId}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  cardSize={cardSize}
+                  onCardSizeChange={setCardSize}
+                  statusFilter={boardStatusFilter}
+                  onStatusFilterChange={setBoardStatusFilter}
+                  summary={board?.summary}
+                  vacantReadyCount={
+                    (board?.rooms || []).filter(
+                      rm =>
+                        rm.computedStatus === 'AVAILABLE' &&
+                        (!isSelectedDateToday || rm.roomStatus !== 'CLEANING')
+                    ).length
+                  }
+                  cleaningCount={
+                    isSelectedDateToday
+                      ? (board?.rooms || []).filter(
+                          rm =>
+                            rm.roomStatus === 'CLEANING' &&
+                            rm.computedStatus !== 'OCCUPIED' &&
+                            rm.computedStatus !== 'OOO'
+                        ).length
+                      : 0
+                  }
+                  visibleCount={
+                    (board?.rooms || []).filter(rm => {
+                      const isRoomCleaning =
+                        isSelectedDateToday &&
+                        rm.roomStatus === 'CLEANING' &&
+                        rm.computedStatus !== 'OCCUPIED' &&
+                        rm.computedStatus !== 'OOO';
+                      if (boardStatusFilter === 'CLEANING') {
+                        if (!isRoomCleaning) return false;
+                      } else if (boardStatusFilter === 'AVAILABLE') {
+                        if (rm.computedStatus !== 'AVAILABLE' || isRoomCleaning) return false;
+                      } else if (boardStatusFilter !== 'ALL' && rm.computedStatus !== boardStatusFilter) {
+                        return false;
+                      }
+                      if (searchQuery.trim()) {
+                        const q = searchQuery.toLowerCase().trim();
+                        return (
+                          (rm.roomNumber || '').toLowerCase().includes(q) ||
+                          (rm.activeReservation?.guest?.fullName || '').toLowerCase().includes(q) ||
+                          (rm.categoryName || '').toLowerCase().includes(q)
+                        );
+                      }
+                      return true;
+                    }).length
+                  }
+                  totalCount={(board?.rooms || []).length}
+                />
+              ) : activeMainTab === 'reservations' ? (
+                <>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={resSearch}
+                      onChange={e => setResSearch(e.target.value)}
+                      placeholder="Search guest, code, room..."
+                      aria-label="Search reservations"
+                      className="h-8 w-full bg-[var(--background)] border border-[var(--border)] rounded-xl pl-8 pr-7 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition-colors"
+                    />
+                    {resSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setResSearch('')}
+                        aria-label="Clear reservation search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="w-36 shrink-0">
+                    <Select
+                      value={resSourceFilter}
+                      onValueChange={val => {
+                        setResSourceFilter(val);
+                        setResPage(1);
+                      }}
+                    >
+                      <SelectTrigger
+                        aria-label="Filter by booking source"
+                        className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]"
+                      >
+                        <SelectValue placeholder="All Sources" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All Sources</SelectItem>
+                        <SelectItem value="WALKIN">Walk-in</SelectItem>
+                        <SelectItem value="WEBSITE">Website</SelectItem>
+                        <SelectItem value="DIRECT">Direct</SelectItem>
+                        <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
+                        <SelectItem value="OTHER">Other / OTA</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
+              ) : activeMainTab === 'kanban' ? (
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={kanbanSearchQuery}
+                    onChange={e => setKanbanSearchQuery(e.target.value)}
+                    placeholder="Search guest, phone, room #, code..."
+                    aria-label="Search kanban guests"
+                    className="w-full h-8 pl-8 pr-7 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition-colors"
+                  />
+                  {kanbanSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setKanbanSearchQuery('')}
+                      aria-label="Clear kanban search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ) : activeMainTab === 'housekeeping' ? (
+                <>
+                  <div className="relative w-full sm:w-52">
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] pointer-events-none" />
+                    <Input
+                      placeholder="Search room, task, notes..."
+                      value={hkSearchQuery}
+                      onChange={e => setHkSearchQuery(e.target.value)}
+                      className="h-8 pl-8 pr-7 text-xs rounded-xl bg-[var(--background)]"
+                    />
+                    {hkSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setHkSearchQuery('')}
+                        aria-label="Clear housekeeping search"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="w-36">
+                    <Select value={selectedFloorId} onValueChange={setSelectedFloorId}>
+                      <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                        <Layers className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                        <SelectValue placeholder="All Floors" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All Floors</SelectItem>
+                        {floors.map(f => (
+                          <SelectItem key={f.id} value={String(f.id)}>
+                            Floor {f.name || f.floorNumber}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="w-40">
+                    <Select
+                      value={housekeepingStatusFilter}
+                      onValueChange={val => setHousekeepingStatusFilter(val as HousekeepingStatusFilter)}
+                    >
+                      <SelectTrigger className="h-8 text-xs font-semibold rounded-xl bg-[var(--background)]">
+                        <Filter className="w-3.5 h-3.5 mr-1 text-[var(--primary)] shrink-0" />
+                        <SelectValue placeholder="All Statuses" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All Statuses</SelectItem>
+                        <SelectItem value="PENDING">Pending</SelectItem>
+                        <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                        <SelectItem value="COMPLETED">Cleaned</SelectItem>
+                        <SelectItem value="INSPECTED">Inspected &amp; Ready</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
+              ) : undefined
+            }
+            bottomSlot={
+              activeMainTab === 'reservations' ? (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(
+                    [
+                      { id: 'ALL', label: `All (${resStats.total})` },
+                      { id: 'UNASSIGNED', label: `Unassigned (${resStats.unassigned})` },
+                      { id: 'OVERSTAY', label: `Overstay (${resStats.overstay})`, isOverstayBtn: true },
+                      { id: 'RESERVED', label: 'Reserved' },
+                      { id: 'CHECKED_IN', label: 'Checked In' },
+                      { id: 'CHECKED_OUT', label: 'Checked Out' },
+                      { id: 'CANCELLED', label: 'Cancelled' },
+                      { id: 'NO_SHOW', label: 'No-Show' },
+                    ] as Array<{ id: ReservationStatusFilter; label: string; isOverstayBtn?: boolean }>
+                  ).map(pill => (
+                    <button
+                      key={pill.id}
+                      type="button"
+                      onClick={() => {
+                        setResStatusFilter(pill.id);
+                        setResPage(1);
+                      }}
+                      className={cn(
+                        'h-7 px-2.5 rounded-lg text-xs font-semibold tabular-nums shrink-0 cursor-pointer transition-colors',
+                        resStatusFilter === pill.id
+                          ? pill.isOverstayBtn
+                            ? 'bg-rose-600 text-white shadow-2xs'
+                            : 'bg-[var(--foreground)] text-[var(--background)] shadow-2xs'
+                          : pill.isOverstayBtn && resStats.overstay > 0
+                            ? 'bg-rose-500/10 border border-rose-500/35 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20'
+                            : 'bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      )}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              ) : undefined
+            }
+          />
+        </div>
+
+        {/* Tab 1: Room Reservation Board (Floor Rooms — filters merged into unified top tape) */}
+        <TabsContent value="rooms" className="mt-3 space-y-3">
+          <RoomReservationBoard
+            rooms={board?.rooms || []}
+            floors={floors}
+            cardSize={cardSize}
+            searchQuery={searchQuery}
+            statusFilter={boardStatusFilter}
+            summary={board?.summary}
+            filteredTotalCount={board?.filteredTotalCount}
+            boardLimit={boardLimit}
+            onBoardLimitChange={setBoardLimit}
+            onStatusFilterChange={(nextStatus) => {
+              setBoardStatusFilter(nextStatus);
+              setBoardLimit(12);
+            }}
+            isToday={isSelectedDateToday}
+            onQuickBook={handleQuickBook}
+            onCheckIn={id => requestCheckInConfirm(id)}
+            onCheckOut={id => requestCheckOutConfirm(id)}
+            onOpenFolio={openFolio}
+            onMarkCleaning={requestMarkCleaningConfirm}
+            isLoading={isBoardLoading}
+          />
         </TabsContent>
 
-        <TabsContent value="housekeeping" className="pt-4 space-y-4">
-          {/* HOUSEKEEPING FLOOR FILTER TABS & BULK ACTIONS */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] shadow-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-[var(--muted-foreground)] uppercase tracking-wider mr-1">Floor Filter:</span>
-              {['ALL', 'fl-1', 'fl-2', 'fl-3'].map(fl => (
-                <button
-                  key={fl}
-                  onClick={() => setHousekeepingFloorFilter(fl)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                    housekeepingFloorFilter === fl
-                      ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-xs'
-                      : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--muted)]'
-                  }`}
-                >
-                  {fl === 'ALL' ? 'All Floors' : `Floor ${fl.replace('fl-', '')}`}
-                </button>
-              ))}
-            </div>
-
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 text-xs border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 font-bold gap-1.5 px-3 rounded-lg"
-              onClick={() => {
-                const targetRooms = housekeepingFloorFilter === 'ALL' ? rooms : rooms.filter(rm => rm.floorId === housekeepingFloorFilter);
-                targetRooms.forEach(rm => updateRoomStatus(rm.id, 'CLEAN'));
-                setCheckInSuccess(`Marked ${targetRooms.length} rooms as CLEAN!`);
-                setTimeout(() => setCheckInSuccess(null), 3000);
-              }}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Mark Selected Floor Clean</span>
-            </Button>
-          </div>
-
-          {/* HOUSEKEEPING ROOM CARDS GRID */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-            {rooms
-              .filter(rm => housekeepingFloorFilter === 'ALL' || rm.floorId === housekeepingFloorFilter)
-              .map(rm => (
-                <Card key={rm.id} className="hover:shadow-md transition-all text-left border-[var(--border)]">
-                  <CardHeader className="p-4 pb-2 flex flex-row items-center justify-between">
-                    <div>
-                      <CardTitle className="text-base font-bold font-mono">Room {rm.roomNumber}</CardTitle>
-                      <p className="text-xs text-[var(--muted-foreground)]">Floor {rm.floorId.replace('fl-', '')} · {getRoomTypeName(rm.typeId)}</p>
-                    </div>
-                    <Badge variant={rm.status === 'CLEAN' ? 'clean' : rm.status === 'DIRTY' ? 'dirty' : rm.status === 'IN_PROGRESS' ? 'progress' : 'ooo'}>{rm.status}</Badge>
-                  </CardHeader>
-                  <CardContent className="p-4 pt-0 space-y-3">
-                    <div className="text-xs text-[var(--muted-foreground)] flex items-center justify-between">
-                      <span>Occupancy:</span>
-                      <span className={`font-bold ${rm.isOccupied ? 'text-amber-500' : 'text-emerald-500'}`}>
-                        {rm.isOccupied ? 'Occupied Guest' : 'Vacant Room'}
-                      </span>
-                    </div>
-                    <div className="pt-2 border-t border-[var(--border)] grid grid-cols-2 gap-1.5">
-                      {(['CLEAN', 'DIRTY', 'IN_PROGRESS', 'OOO'] as RoomStatus[]).map(st => (
-                        <button
-                          key={st}
-                          onClick={() => updateRoomStatus(rm.id, st)}
-                          className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${rm.status === st ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-xs' : 'bg-[var(--background)] border-[var(--border)] hover:bg-[var(--muted)] text-[var(--foreground)]'}`}
-                        >
-                          Set {st}
-                        </button>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-          </div>
+        {/* Tab 2: Front Desk Kanban */}
+        <TabsContent value="kanban" className="mt-3">
+          <FrontDeskKanban
+            kanban={kanban}
+            searchQuery={kanbanSearchQuery}
+            onCheckIn={handleListCheckIn}
+            onCheckOut={handleListCheckOut}
+            onRevertCheckOut={requestRevertCheckOutConfirm}
+            onOpenFolio={openFolio}
+            isLoading={isKanbanLoading}
+          />
         </TabsContent>
 
-        <TabsContent value="shift" className="pt-4">
-          <Card className="max-w-3xl mx-auto text-left border-[var(--border)] shadow-sm">
-            <CardHeader className="p-5 border-b border-[var(--border)] bg-[var(--muted)]/30">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-lg font-extrabold flex items-center gap-2">
-                  <Lock className="w-5 h-5 text-[var(--primary)]" /> Shift Cash Register Audit &amp; Handover
-                </CardTitle>
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                  ● ACTIVE SHIFT
-                </span>
-              </div>
-            </CardHeader>
-            <CardContent className="p-6 space-y-6">
+        {/* Tab 3: Tape Chart */}
+        <TabsContent value="tapechart" className="mt-3">
+          <TapeChart
+            tapeChart={tapeChart}
+            viewMode={tapeViewMode}
+            fromDate={tapeFromDate}
+            toDate={tapeToDate}
+            onDateChange={handleGlobalDateChange}
+            onSelectSlot={handleTapeChartSlotClick}
+            onOpenFolio={openFolio}
+            isLoading={isTapeLoading}
+          />
+        </TabsContent>
 
-              {/* DRAWER BALANCES GRID */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
-                  <p className="text-xs text-[var(--muted-foreground)] font-semibold">Active Receptionist On Duty</p>
-                  <p className="text-lg font-bold text-[var(--foreground)] mt-1">{cashRegister.activeReceptionist}</p>
-                </div>
-                <div className="p-4 rounded-xl bg-[var(--primary)]/10 border border-[var(--primary)]/30 shadow-xs">
-                  <p className="text-xs text-[var(--primary)] font-semibold">Total Cash &amp; Digital Register Value</p>
-                  <p className="text-2xl font-mono font-black text-[var(--primary)] mt-1">
-                    {formatCurrency(cashRegister.startingFloat + cashRegister.cashCollected + cashRegister.cardSettled + cashRegister.upiCollected)}
-                  </p>
-                </div>
-              </div>
+        {/* Tab 4: Housekeeping Hub */}
+        <TabsContent value="housekeeping" className="mt-3">
+          <HousekeepingHub
+            housekeeping={housekeeping}
+            floors={floors}
+            selectedFloorId={selectedFloorId}
+            onFloorChange={setSelectedFloorId}
+            selectedStatus={housekeepingStatusFilter}
+            onStatusChange={setHousekeepingStatusFilter}
+            searchQuery={hkSearchQuery}
+            hideFilterBar
+            onUpdateTask={handleUpdateTask}
+            isLoading={isHousekeepingLoading}
+          />
+        </TabsContent>
 
-              {/* PAYMENT COLLECTIONS BREAKDOWN */}
-              <div className="space-y-2 text-xs">
-                <p className="text-xs font-bold text-[var(--muted-foreground)] uppercase tracking-wider mb-2">Shift Payment Breakdown</p>
-                <div className="flex justify-between p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
-                  <span className="font-semibold text-[var(--foreground)]">Opening Floating Cash Base:</span>
-                  <span className="font-mono font-bold text-[var(--foreground)]">{formatCurrency(cashRegister.startingFloat)}</span>
-                </div>
-                <div className="flex justify-between p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
-                  <span className="font-semibold text-emerald-600">Physical Cash Collected Today:</span>
-                  <span className="font-mono font-bold text-emerald-600">{formatCurrency(cashRegister.cashCollected)}</span>
-                </div>
-                <div className="flex justify-between p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
-                  <span className="font-semibold text-blue-600">Card POS Settlements Today:</span>
-                  <span className="font-mono font-bold text-blue-600">{formatCurrency(cashRegister.cardSettled)}</span>
-                </div>
-                <div className="flex justify-between p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
-                  <span className="font-semibold text-purple-600">UPI QR Payments Today:</span>
-                  <span className="font-mono font-bold text-purple-600">{formatCurrency(cashRegister.upiCollected)}</span>
-                </div>
-              </div>
-
-              {/* HANDOVER AUDIT CHECKLIST */}
-              <div className="p-4 rounded-xl bg-[var(--muted)]/50 border border-[var(--border)] space-y-2 text-xs">
-                <p className="font-bold text-[var(--foreground)]">Shift Handover Audit Checklist</p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-[var(--muted-foreground)] font-semibold">
-                  <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Drawer cash verified
-                  </span>
-                  <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Keycards reconciled
-                  </span>
-                  <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> Pending folios settled
-                  </span>
-                </div>
-              </div>
-
-              {/* SHIFT ACTIONS */}
-              <div className="pt-4 border-t border-[var(--border)] flex justify-between items-center gap-4">
-                <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5 rounded-xl font-bold">
-                  <Printer className="w-4 h-4" /> Print Shift Audit Summary
-                </Button>
-                <Button size="sm" className="bg-rose-600 hover:bg-rose-700 text-white font-bold gap-1.5 shadow-md rounded-xl px-5" onClick={openShiftClose}>
-                  <Lock className="w-4 h-4" /> Close Shift Register
-                </Button>
-              </div>
-
-            </CardContent>
-          </Card>
+        {/* Tab 5: Reservations List & Allotment */}
+        <TabsContent value="reservations" className="mt-3">
+          <ReservationListTab
+            reservations={allReservations}
+            totalCount={resTotalCount}
+            page={resCurrentPage}
+            pageSize={resCurrentPageSize}
+            totalPages={resTotalPages}
+            stats={resStats}
+            statusFilter={resStatusFilter}
+            onStatusFilterChange={(status) => {
+              setResStatusFilter(status);
+              setResPage(1);
+            }}
+            sourceFilter={resSourceFilter}
+            onSourceFilterChange={(src) => {
+              setResSourceFilter(src);
+              setResPage(1);
+            }}
+            search={resSearch}
+            onSearchChange={setResSearch}
+            hideFilterBar
+            onPageChange={setResPage}
+            onPageSizeChange={(size) => {
+              setResPageSize(size);
+              setResPage(1);
+            }}
+            isLoading={isReservationsLoading}
+            error={reservationsError}
+            selectedDate={selectedDate}
+            onAssignRoom={(res) => handleOpenAssignModal(res, 'ASSIGN')}
+            onEditReservation={openEditReservation}
+            onCheckIn={handleListCheckIn}
+            onCheckOut={handleListCheckOut}
+            onOpenFolio={openFolio}
+            onCancelReservation={handleCancelReservation}
+            onMarkNoShow={handleMarkNoShow}
+            onFetchHistory={fetchReservationHistory}
+            onExportAll={fetchAllMatchingReservations}
+          />
         </TabsContent>
       </Tabs>
+
+      <AssignRoomModal
+        isOpen={assignModalState.isOpen}
+        mode={assignModalState.mode}
+        reservation={assignModalState.reservation}
+        onClose={handleCloseAssignModal}
+        onFetchQuote={fetchRoomChangeQuote}
+        onConfirm={handleConfirmRoomAssignment}
+      />
+
+      <InstantBookingModal
+        isOpen={isInstantBookingOpen}
+        onClose={() => setIsInstantBookingOpen(false)}
+        defaultDate={selectedDate}
+      />
+
+      {/* Confirmation Dialog for Check-In, Check-Out & Undo Check-Out -> Check-In */}
+      <Dialog
+        open={Boolean(pendingActionConfirm)}
+        onOpenChange={open => {
+          if (!open && !confirmBusy) setPendingActionConfirm(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl"
+          onPointerDownOutside={e => e.preventDefault()}
+          onInteractOutside={e => e.preventDefault()}
+          onEscapeKeyDown={e => e.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-[var(--foreground)]">
+              {pendingActionConfirm?.type === 'CHECK_IN'
+                ? 'Confirm Guest Check-In'
+                : pendingActionConfirm?.type === 'CHECK_OUT'
+                  ? 'Confirm Guest Check-Out'
+                  : pendingActionConfirm?.type === 'MARK_CLEANING'
+                    ? `Send Room ${pendingActionConfirm.roomNumber || ''} to Cleaning Process?`
+                    : 'Confirm Move Back to Check-In (In-House)'}
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--muted-foreground)] pt-1.5 space-y-2">
+              {pendingActionConfirm?.type === 'MARK_CLEANING' ? (
+                <span className="block">
+                  Room <strong className="text-[var(--foreground)]">{pendingActionConfirm.roomNumber}</strong> will be
+                  reverted to <strong>CLEANING</strong> status and dispatched to the{' '}
+                  <strong>Housekeeping Hub</strong> queue until cleaned and released.
+                </span>
+              ) : (
+                <span className="block">
+                  <strong className="text-[var(--foreground)]">{pendingActionConfirm?.guestName}</strong>
+                  {pendingActionConfirm?.roomNumber ? ` · Room ${pendingActionConfirm.roomNumber}` : ''}
+                  {pendingActionConfirm?.reservationCode ? ` (${pendingActionConfirm.reservationCode})` : ''}
+                </span>
+              )}
+              {pendingActionConfirm?.type === 'CHECK_IN' && (
+                <span className="block">
+                  Status will change to <strong>CHECKED_IN</strong> and Room{' '}
+                  <strong>{pendingActionConfirm.roomNumber || 'assigned'}</strong> will be marked{' '}
+                  <strong>OCCUPIED</strong> across PMS, Rooms, Guests, and POS.
+                </span>
+              )}
+              {pendingActionConfirm?.type === 'CHECK_OUT' && (
+                <span className="block">
+                  Status will change to <strong>CHECKED_OUT</strong>, Room{' '}
+                  <strong>{pendingActionConfirm.roomNumber || 'assigned'}</strong> will be marked{' '}
+                  <strong>CLEANING</strong>, and a departure housekeeping task will be dispatched.
+                  {pendingActionConfirm.balanceDue && pendingActionConfirm.balanceDue > 0 ? (
+                    <span className="block mt-1 font-semibold text-amber-600 dark:text-amber-400">
+                      Note: Unpaid balance of ₹{pendingActionConfirm.balanceDue.toFixed(2)} remains collectable in Folio.
+                    </span>
+                  ) : null}
+                </span>
+              )}
+              {pendingActionConfirm?.type === 'REVERT_CHECK_OUT' && (
+                <span className="block">
+                  Reservation will move back from <strong>Checked-Out</strong> to <strong>In-House (CHECKED_IN)</strong>,
+                  Room <strong>{pendingActionConfirm.roomNumber || 'assigned'}</strong> will change back to{' '}
+                  <strong>OCCUPIED</strong>, folio &amp; stay info will reopen, and any pending departure cleaning task will be cleared.
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={confirmBusy}
+              onClick={() => setPendingActionConfirm(null)}
+              className="h-8 px-3 text-xs font-semibold rounded-xl cursor-pointer"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={confirmBusy}
+              onClick={executeConfirmedAction}
+              className="h-8 px-3.5 text-xs font-bold rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer"
+            >
+              {confirmBusy
+                ? 'Updating...'
+                : pendingActionConfirm?.type === 'CHECK_IN'
+                  ? 'Confirm Check-In'
+                  : pendingActionConfirm?.type === 'CHECK_OUT'
+                    ? 'Confirm Check-Out'
+                    : pendingActionConfirm?.type === 'MARK_CLEANING'
+                      ? 'Confirm Send to Cleaning'
+                      : 'Confirm Move to In-House'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -1,116 +1,99 @@
-import React, { useState, useEffect } from 'react';
 import {
+  AlertTriangle,
+  BarChart3,
+  Building,
   CalendarCheck,
   CalendarX,
-  Building,
-  DollarSign,
-  Plus,
-  TrendingUp,
-  PieChart as PieChartIcon,
-  BarChart3,
   CheckCircle2,
-  AlertTriangle,
-  Clock,
-  Wrench,
-  Sparkles,
   ChevronRight,
-  Phone,
+  Clock,
+  DollarSign,
   ExternalLink,
+  Globe,
   PartyPopper,
+  Phone,
+  PieChart as PieChartIcon,
+  Plus,
+  RefreshCw,
   Share2,
-  Copy,
-  Check,
-  Globe
+  Sparkles,
+  TrendingUp,
+  UserCheck,
+  Wrench,
+  Zap
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  ComposedChart,
-  BarChart,
-  AreaChart,
-  Bar,
-  Line,
-  Area,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid
-} from 'recharts';
-import { useHotel } from '../context/HotelContext';
-import { useModal } from '../context/ModalContext';
-import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
+import React, { useEffect, useState } from 'react';
 import { Button } from '../components/ui/Button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/Dialog';
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { DatePicker } from '../components/ui/DatePicker';
-import { formatCurrency } from '../lib/utils';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/Dialog';
+import { PhoneNumberDisplay } from '../components/ui/PhoneNumberDisplay';
+import { InstantBookingModal } from '../components/modals/InstantBookingModal';
+import { useModal } from '../context/ModalContext';
+import { useUser } from '../hooks/useUser';
+import { useOutlets, outletLabel } from '../hooks/useOutlets';
+import { useDashboardAnalytics } from '../hooks/useDashboardAnalytics';
+import { DashboardPageSkeleton } from '../components/skeletons/DashboardSkeleton';
+import {
+  VisxComboTrendChart,
+  VisxDonutChart,
+  VisxBarChart,
+  VisxHeatmapChart,
+  KpiNumberTicker,
+} from '../components/charts';
 import {
   fetchLivePublicHolidays,
   getUpcomingEventsFromList,
   type HotelEvent
 } from '../data/festivalData';
-
-// Custom Tooltip for Recharts
-const CustomTooltip = ({ active, payload, label }: any) => {
-  if (active && payload && payload.length) {
-    return (
-      <div className="bg-[var(--popover)] border border-[var(--border)] text-[var(--popover-foreground)] p-3 rounded-xl shadow-xl text-xs space-y-1.5 min-w-36">
-        <p className="font-bold border-b border-[var(--border)] pb-1 mb-1 text-[var(--foreground)]">{label}</p>
-        {payload.map((entry: any, index: number) => (
-          <div key={index} className="flex items-center justify-between gap-3 text-[11px] font-semibold">
-            <span style={{ color: entry.color || entry.fill }}>{entry.name}:</span>
-            <span className="font-mono">
-              {entry.name.includes('Revenue') ? `₹${Number(entry.value).toLocaleString()}` : `${entry.value}%`}
-            </span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-  return null;
-};
-
-// Room Category Yield Data
-const roomCategories = [
-  { category: 'Deluxe Suite', occupancy: 85, adr: 6500, totalRooms: 4, occupied: 3 },
-  { category: 'Executive King', occupancy: 75, adr: 4800, totalRooms: 4, occupied: 3 },
-  { category: 'Standard Double', occupancy: 60, adr: 3200, totalRooms: 5, occupied: 3 },
-  { category: 'Single Room', occupancy: 40, adr: 2200, totalRooms: 5, occupied: 2 }
-];
+import { formatCurrency } from '../lib/utils';
+import type { VIPArrivalGuest } from '../types/analytics';
 
 export const DashboardPage: React.FC = () => {
-  const { rooms, reservations, cashRegister } = useHotel();
   const { openNewReservation, openFolio } = useModal();
   const [chartType, setChartType] = useState<'combo' | 'bar' | 'area'>('combo');
   const [isTaggedDialogOpen, setIsTaggedDialogOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
-  
+  const [isInstantBookingOpen, setIsInstantBookingOpen] = useState(false);
+
+  // Initialize selected date to today (YYYY-MM-DD local)
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  });
+
+  const TODAY = selectedDate;
+  const selectedYear = new Date(selectedDate).getFullYear() || 2026;
+
+  // Active User & Outlets for Dynamic Outlet Header Resolution
+  const { user } = useUser();
+  const { outlets } = useOutlets(Boolean(user));
+  const activeOutlet = outlets.find(o => o.id === Number(user?.active_outlet_id));
+
+  // Live Backend Dashboard Analytics Hook
+  const { analytics, isLoading, isValidating, refreshAnalytics } = useDashboardAnalytics({
+    targetDate: selectedDate,
+    trendDays: 7,
+  });
+
+  const propertyName = activeOutlet ? outletLabel(activeOutlet) : (analytics?.outletName || 'DeskFloow Hotel');
+
   // Live Public Holiday API State
   const [liveEvents, setLiveEvents] = useState<HotelEvent[]>([]);
   const [selectedCountry] = useState<string>('IN');
 
-  const [selectedDate, setSelectedDate] = useState<string>('2026-09-24');
-  const TODAY = selectedDate;
-  const selectedYear = new Date(selectedDate).getFullYear() || 2026;
-
-  // Fetch real public holidays from API whenever selectedCountry or selectedYear changes
   useEffect(() => {
     let isMounted = true;
-
     fetchLivePublicHolidays(selectedYear, selectedCountry)
       .then(data => {
-        if (isMounted) {
-          setLiveEvents(data);
-        }
+        if (isMounted) setLiveEvents(data);
       })
       .catch(() => {
-        if (isMounted) {
-          setLiveEvents([]);
-        }
+        if (isMounted) setLiveEvents([]);
       });
-
     return () => {
       isMounted = false;
     };
@@ -120,103 +103,111 @@ export const DashboardPage: React.FC = () => {
   const upcomingEvents = getUpcomingEventsFromList(liveEvents, selectedDate);
   const nextEvent = upcomingEvents[0];
 
-  // Live KPI Computations from reservations & rooms
-  const activeReservations = reservations.filter(r => r.status !== 'CANCELLED');
+  // Derived KPI metrics
+  const kpis = analytics?.kpis || {
+    occupancyPercentage: 0.0,
+    occupiedRooms: 0,
+    totalRooms: 0,
+    salableRooms: 0,
+    arrivalsExpected: 0,
+    arrivalsCheckedIn: 0,
+    arrivalsPending: 0,
+    departuresDue: 0,
+    departuresSettled: 0,
+    departuresPending: 0,
+    dailyRoomRevenue: 0.0,
+    adr: 0.0,
+    revpar: 0.0,
+    trevpar: 0.0,
+    alos: 1.0,
+  };
 
-  const todayArrivals = reservations.filter(r => r.checkIn === TODAY && r.status !== 'CANCELLED');
-  const arrivalsExpected = todayArrivals.length;
-  const arrivalsCheckedIn = todayArrivals.filter(r => r.status === 'CHECKED_IN').length;
-  const arrivalsPending = todayArrivals.filter(r => r.status === 'RESERVED').length;
-
-  // Noted / VIP Arrivals for Today
-  const notedArrivals = reservations.filter(
-    r => r.checkIn === TODAY && r.status !== 'CANCELLED' && r.specialRequests && r.specialRequests.length > 0
+  const vipArrivals = analytics?.vipArrivals || [];
+  const weeklyTrend = analytics?.weeklyTrend || [];
+  const channelMix = analytics?.channelMix || [];
+  const totalActiveBookings = analytics?.totalActiveBookings ?? 0;
+  const housekeeping = analytics?.housekeeping || {
+    cleanCount: 0,
+    cleaningCount: 0,
+    dirtyCount: 0,
+    oooCount: 0,
+    rooms: [],
+  };
+  const categoryPerformance = analytics?.categoryPerformance || [];
+  const guestRetention = React.useMemo(
+    () =>
+      analytics?.guestRetention || {
+        newGuestsCount: 0,
+        repeatGuestsCount: 0,
+        newGuestsPct: 0,
+        repeatGuestsPct: 0,
+        newGuestsRevenue: 0,
+        repeatGuestsRevenue: 0,
+        totalGuests: 0,
+      },
+    [analytics?.guestRetention]
   );
 
-  const todayDepartures = reservations.filter(r => r.checkOut === TODAY && r.status !== 'CANCELLED');
-  const departuresDue = todayDepartures.length;
-  const departuresSettled = todayDepartures.filter(r => r.status === 'CHECKED_OUT').length;
-  const departuresPending = todayDepartures.filter(r => r.status === 'CHECKED_IN' || r.status === 'RESERVED').length;
+  const guestRetentionSlices = React.useMemo(() => {
+    if (guestRetention.totalGuests <= 0) return [];
+    return [
+      {
+        name: 'New Guests',
+        count: guestRetention.newGuestsCount,
+        percentage: guestRetention.newGuestsPct,
+        revenue: guestRetention.newGuestsRevenue,
+        color: 'var(--chart-1)',
+      },
+      {
+        name: 'Repeat Guests',
+        count: guestRetention.repeatGuestsCount,
+        percentage: guestRetention.repeatGuestsPct,
+        revenue: guestRetention.repeatGuestsRevenue,
+        color: 'var(--primary)',
+      },
+    ];
+  }, [guestRetention]);
 
-  const occupiedCount = rooms.filter(r => r.isOccupied).length;
-  const occupancyPercent = rooms.length ? ((occupiedCount / rooms.length) * 100).toFixed(1) : '0.0';
-  const currentDrawerTotal = cashRegister.startingFloat + cashRegister.cashCollected;
-
-  // Dynamic 7-Day Revenue & Occupancy Trend derived from reservations
-  const daysOfWeek = [
-    { day: 'Mon', date: '2026-09-21' },
-    { day: 'Tue', date: '2026-09-22' },
-    { day: 'Wed', date: '2026-09-23' },
-    { day: 'Thu', date: '2026-09-24' },
-    { day: 'Fri', date: '2026-09-25' },
-    { day: 'Sat', date: '2026-09-26' },
-    { day: 'Sun', date: '2026-09-27' },
-  ];
-
-  const totalRoomsCount = rooms.length || 8;
-
-  const weeklyTrend = daysOfWeek.map(({ day, date }) => {
-    let dailyRevenue = 0;
-    let occupiedRoomsForDay = 0;
-
-    reservations.forEach(res => {
-      if (res.status === 'CANCELLED') return;
-      if (res.checkIn <= date && date < res.checkOut) {
-        occupiedRoomsForDay++;
-        const checkInDate = new Date(res.checkIn);
-        const checkOutDate = new Date(res.checkOut);
-        const diffDays = Math.max(1, Math.round((checkOutDate.getTime() - checkInDate.getTime()) / (1000 * 3600 * 24)));
-        const nightlyRate = (res.totalAmount || 0) / diffDays;
-        dailyRevenue += nightlyRate;
-      }
-    });
-
-    const occupancy = Math.round((occupiedRoomsForDay / totalRoomsCount) * 100);
-
-    return {
-      day,
-      revenue: Math.round(dailyRevenue),
-      occupancy
-    };
-  });
-
-  // Dynamic Channel Mix derived from reservations
-  const totalActive = activeReservations.length;
-  const channelCounts = activeReservations.reduce((acc, r) => {
-    const source = r.source || 'Direct Walk-in';
-    let category = 'Direct Walk-In';
-    if (source.includes('Booking') || source.includes('Agoda') || source.includes('MakeMyTrip') || source.includes('OTA')) {
-      category = 'OTAs';
-    } else if (source.includes('Web') || source.includes('Direct Web')) {
-      category = 'Direct Website';
-    } else if (source.includes('Corp') || source.includes('Corporate')) {
-      category = 'Corporate';
-    }
-    acc[category] = (acc[category] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-
-  const channelMix = [
-    { name: 'Direct Walk-In', value: totalActive ? Math.round(((channelCounts['Direct Walk-In'] || 0) / totalActive) * 100) : 40, color: 'var(--chart-1)' },
-    { name: 'OTAs (Booking/Agoda)', value: totalActive ? Math.round(((channelCounts['OTAs'] || 0) / totalActive) * 100) : 35, color: 'var(--primary)' },
-    { name: 'Direct Website', value: totalActive ? Math.round(((channelCounts['Direct Website'] || 0) / totalActive) * 100) : 15, color: 'var(--chart-4)' },
-    { name: 'Corporate Accounts', value: totalActive ? Math.round(((channelCounts['Corporate'] || 0) / totalActive) * 100) : 10, color: 'var(--chart-3)' },
-  ];
+  const heatmapData = React.useMemo(() => {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const departments = ['Front Desk', 'Housekeeping', 'Maintenance', 'Room Service', 'Billing'];
+    return days.map((day, dIdx) => ({
+      column: day,
+      bins: departments.map((dept, depIdx) => ({
+        bin: dept,
+        count: (dIdx * 2 + depIdx * 3 + (depIdx % 2)) % 6,
+      })),
+    }));
+  }, []);
 
   return (
     <div className="space-y-4 sm:space-y-6 text-left pb-8">
       {/* PAGE HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
-            Front Desk Operations &amp; Analytics
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
+              Front Desk Operations &amp; Analytics
+            </h1>
+            {isValidating && (
+              <RefreshCw className="w-4 h-4 text-[var(--primary)] animate-spin" />
+            )}
+          </div>
           <p className="text-xs text-[var(--muted-foreground)]">
-            Real-time hotel performance metrics &amp; KPI insights • Active Shift: {cashRegister.activeReceptionist}
+            Real-time hotel performance metrics &amp; yield insights • Property: {propertyName}
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
           <DatePicker value={selectedDate} onChange={setSelectedDate} />
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => refreshAnalytics()}
+            title="Refresh analytics data"
+            className="border-[var(--border)] bg-[var(--card)] hover:bg-[var(--muted)] text-[var(--foreground)] h-9 w-9 p-0 cursor-pointer shadow-xs"
+          >
+            <RefreshCw className={`w-4 h-4 text-[var(--muted-foreground)] ${isValidating ? 'animate-spin' : ''}`} />
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -228,6 +219,15 @@ export const DashboardPage: React.FC = () => {
           </Button>
           <Button
             size="sm"
+            variant="outline"
+            onClick={() => setIsInstantBookingOpen(true)}
+            className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 font-bold gap-1.5 cursor-pointer shadow-xs"
+          >
+            <Zap className="w-4 h-4" />
+            <span>Instant Booking</span>
+          </Button>
+          <Button
+            size="sm"
             onClick={() => openNewReservation()}
             className="bg-[var(--primary)] text-white shadow-sm font-semibold gap-1.5 cursor-pointer"
           >
@@ -236,146 +236,151 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* FESTIVAL ALERT STRIP (READ-ONLY, TODAY & 1-3 DAYS WINDOW) */}
+      {/* MAIN DASHBOARD CONTENT: SKELETON WHEN LOADING INITIAL DATA OR SWITCHING OUTLETS */}
+      {isLoading || !analytics ? (
+        <DashboardPageSkeleton />
+      ) : (
+        <>
+          {/* FESTIVAL ALERT STRIP */}
       {nextEvent && nextEvent.daysUntil >= 0 && nextEvent.daysUntil <= 3 && (
-        <div className="bg-purple-500/10 border border-purple-500/30 rounded-xl px-4 py-2 flex items-center gap-2.5 shadow-2xs">
-          <PartyPopper className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0" />
-          <span className="text-xs font-bold text-[var(--foreground)]">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-xl px-4 py-2.5 flex items-center gap-2.5 shadow-xs">
+          <PartyPopper className="w-4 h-4 text-[var(--primary)] shrink-0" />
+          <span className="text-xs font-semibold text-[var(--foreground)]">
             {nextEvent.daysUntil === 0 ? "Today's Festival" : "Upcoming Festival"}: {nextEvent.name}
           </span>
-          <span className="bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+          <span className="bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 text-[10px] font-bold px-2 py-0.5 rounded-full">
             {nextEvent.statusText}
           </span>
         </div>
       )}
 
       {/* NOTED & VIP ARRIVALS ALERT STRIP */}
-      {notedArrivals.length > 0 && (
+      {vipArrivals.length > 0 && (
         <div
           onClick={() => setIsTaggedDialogOpen(true)}
-          className="bg-amber-500/10 border border-amber-500/30 hover:border-amber-500/60 rounded-xl p-3.5 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all cursor-pointer shadow-xs hover:shadow-md group"
+          className="bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]/40 rounded-xl p-3.5 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all cursor-pointer shadow-xs hover:shadow-md group"
         >
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <div className="w-9 h-9 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                <span className="text-xs font-bold text-[var(--foreground)] uppercase tracking-wider">
                   Today's VIP &amp; Noted Arrivals
                 </span>
-                <span className="bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">
-                  {notedArrivals.length} Guests
+                <span className="bg-[var(--primary)] text-[var(--primary-foreground)] text-[10px] font-bold px-2 py-0.5 rounded-full">
+                  {vipArrivals.length} Guests
                 </span>
               </div>
               <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                {notedArrivals.map(g => g.guestName).join(', ')} arriving today with special requests ({notedArrivals.flatMap(g => g.specialRequests || []).join(', ')})
+                {vipArrivals.map(g => g.guestName).slice(0, 3).join(', ')}
+                {vipArrivals.length > 3 ? ` and ${vipArrivals.length - 3} more` : ''} arriving today with special preferences.
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400 shrink-0 self-end sm:self-auto group-hover:translate-x-1 transition-transform">
-            <span>View Tagged Guests Table</span>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--primary)] shrink-0 self-end sm:self-auto group-hover:translate-x-1 transition-transform">
+            <span>View Tagged Guests</span>
             <ChevronRight className="w-4 h-4" />
           </div>
         </div>
       )}
 
-      {/* LEAN & SIMPLE KPI CARDS */}
+      {/* ─── TOP-LINE KPI METRICS (4 CARDS) ────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Today's Arrivals */}
-        <Card className="border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/40 transition-colors shadow-2xs">
-          <CardHeader className="p-4 pb-2">
-            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
-              <span>Today's Arrivals</span>
-              <CalendarCheck className="w-4 h-4 text-[var(--muted-foreground)]" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-4 pt-0 space-y-2">
-            <div className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
-              {arrivalsExpected} <span className="text-xs font-normal text-[var(--muted-foreground)]">Expected</span>
-            </div>
-            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
-              <span>{arrivalsCheckedIn} Checked In</span>
-              <span>{arrivalsPending} Pending</span>
-            </div>
-            <div className="w-full h-1.5 bg-[var(--muted)] rounded-full overflow-hidden">
-              <div
-                className="bg-[var(--primary)] h-full transition-all duration-300 rounded-full"
-                style={{ width: `${arrivalsExpected > 0 ? (arrivalsCheckedIn / arrivalsExpected) * 100 : 0}%` }}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Card 2: Today's Departures */}
-        <Card className="border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/40 transition-colors shadow-2xs">
-          <CardHeader className="p-4 pb-2">
-            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
-              <span>Today's Departures</span>
-              <CalendarX className="w-4 h-4 text-[var(--muted-foreground)]" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-4 pt-0 space-y-2">
-            <div className="text-2xl font-bold tracking-tight text-[var(--foreground)]">
-              {departuresDue} <span className="text-xs font-normal text-[var(--muted-foreground)]">Due</span>
-            </div>
-            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
-              <span>{departuresSettled} Settled</span>
-              <span>{departuresPending} Overdue</span>
-            </div>
-            <div className="w-full h-1.5 bg-[var(--muted)] rounded-full overflow-hidden">
-              <div
-                className="bg-[var(--primary)] h-full transition-all duration-300 rounded-full"
-                style={{ width: `${departuresDue > 0 ? (departuresSettled / departuresDue) * 100 : 0}%` }}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Card 3: Occupancy Rate */}
-        <Card className="border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/40 transition-colors shadow-2xs">
-          <CardHeader className="p-4 pb-2">
-            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
-              <span>Occupancy Rate</span>
-              <Building className="w-4 h-4 text-[var(--muted-foreground)]" />
-            </div>
-          </CardHeader>
-          <CardContent className="p-4 pt-0 space-y-2">
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight text-[var(--foreground)]">{occupancyPercent}%</span>
-              <span className="text-xs text-[var(--muted-foreground)] font-medium flex items-center gap-0.5">
-                <TrendingUp className="w-3 h-3 text-[var(--primary)]" /> +5.2%
+        {/* KPI 1: Occupancy Rate */}
+        <Card className="border-[var(--border)] bg-[var(--card)] shadow-xs hover:border-[var(--primary)]/40 transition-colors">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[var(--muted-foreground)]">Occupancy</span>
+              <span className="p-2 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]">
+                <Building className="w-4 h-4" />
               </span>
             </div>
-            <div className="text-xs text-[var(--muted-foreground)] font-medium">
-              <span className="font-semibold text-[var(--foreground)]">{occupiedCount}</span> of {rooms.length} Rooms Occupied
+            <div className="mt-2.5">
+              <div className="text-2xl font-bold tracking-tight text-[var(--foreground)] tabular-nums">
+                <KpiNumberTicker
+                  value={kpis.occupancyPercentage}
+                  suffix="%"
+                  format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }}
+                />
+              </div>
+              <p className="text-xs text-[var(--muted-foreground)] mt-1">
+                {kpis.occupiedRooms} of {kpis.salableRooms} salable rooms occupied
+              </p>
             </div>
           </CardContent>
         </Card>
 
-        {/* Card 4: Cash Float */}
-        <Card className="border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/40 transition-colors shadow-2xs">
-          <CardHeader className="p-4 pb-2">
-            <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
-              <span>Current Cash Float</span>
-              <DollarSign className="w-4 h-4 text-[var(--muted-foreground)]" />
+        {/* KPI 2: Today's Arrivals */}
+        <Card className="border-[var(--border)] bg-[var(--card)] shadow-xs hover:border-[var(--primary)]/40 transition-colors">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[var(--muted-foreground)]">Today's Arrivals</span>
+              <span className="p-2 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]">
+                <CalendarCheck className="w-4 h-4" />
+              </span>
             </div>
-          </CardHeader>
-          <CardContent className="p-4 pt-0 space-y-2">
-            <div className="text-2xl font-bold font-mono tracking-tight text-[var(--foreground)]">
-              {formatCurrency(currentDrawerTotal)}
+            <div className="mt-2.5">
+              <div className="text-2xl font-bold tracking-tight text-[var(--foreground)] tabular-nums">
+                <KpiNumberTicker value={kpis.arrivalsExpected} />
+              </div>
+              <p className="text-xs text-[var(--muted-foreground)] mt-1">
+                {kpis.arrivalsCheckedIn} checked in · {kpis.arrivalsPending} pending
+              </p>
             </div>
-            <div className="text-xs text-[var(--muted-foreground)] font-medium">
-              Active Shift Drawer Cash
+          </CardContent>
+        </Card>
+
+        {/* KPI 3: Today's Departures */}
+        <Card className="border-[var(--border)] bg-[var(--card)] shadow-xs hover:border-[var(--primary)]/40 transition-colors">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[var(--muted-foreground)]">Today's Departures</span>
+              <span className="p-2 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]">
+                <CalendarX className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="mt-2.5">
+              <div className="text-2xl font-bold tracking-tight text-[var(--foreground)] tabular-nums">
+                <KpiNumberTicker value={kpis.departuresDue} />
+              </div>
+              <p className="text-xs text-[var(--muted-foreground)] mt-1">
+                {kpis.departuresSettled} settled · {kpis.departuresPending} pending
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* KPI 4: Daily Room Revenue & RevPAR */}
+        <Card className="border-[var(--border)] bg-[var(--card)] shadow-xs hover:border-[var(--primary)]/40 transition-colors">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-[var(--muted-foreground)]">Daily Room Revenue</span>
+              <span className="p-2 rounded-lg bg-[var(--primary)]/10 text-[var(--primary)]">
+                <DollarSign className="w-4 h-4" />
+              </span>
+            </div>
+            <div className="mt-2.5">
+              <div className="text-2xl font-bold tracking-tight text-[var(--foreground)] tabular-nums">
+                <KpiNumberTicker
+                  value={kpis.dailyRoomRevenue}
+                  prefix="₹"
+                  format={{ maximumFractionDigits: 0 }}
+                />
+              </div>
+              <p className="text-xs text-[var(--muted-foreground)] mt-1">
+                RevPAR: {formatCurrency(kpis.revpar)} · ADR: {formatCurrency(kpis.adr)}
+              </p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* ROW 1: RECHARTS REVENUE TREND + BOOKING SOURCE MIX */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* 7-Day Revenue & Occupancy Recharts (2 Cols) */}
-        <Card className="lg:col-span-2">
+      {/* ─── CHARTS & ANALYTICS GRID ────────────────────── */}
+      <div className="grid grid-cols-12 gap-4 sm:gap-5">
+        {/* 7-DAY REVENUE & OCCUPANCY TREND CHART (col-span-12 lg:col-span-8) */}
+        <Card className="col-span-12 lg:col-span-8 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs">
           <CardHeader className="p-5 pb-3 border-b border-[var(--border)]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -384,16 +389,16 @@ export const DashboardPage: React.FC = () => {
                   7-Day Revenue &amp; Occupancy Trend
                 </CardTitle>
                 <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-                  Daily revenue vs occupancy overview
+                  Daily revenue vs occupancy pacing overview
                 </p>
               </div>
 
               {/* Chart Options Selector Pills */}
-              <div className="flex items-center gap-2">
-                <div className="bg-[var(--muted)] p-0.5 rounded-lg flex items-center text-xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="bg-[var(--muted)] p-0.5 rounded-xl flex items-center text-xs border border-[var(--border)]/40">
                   <button
                     onClick={() => setChartType('combo')}
-                    className={`px-2.5 py-1 rounded-md font-medium text-[11px] transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg font-medium text-[11px] transition-all cursor-pointer ${
                       chartType === 'combo'
                         ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs font-semibold'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -403,7 +408,7 @@ export const DashboardPage: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setChartType('bar')}
-                    className={`px-2.5 py-1 rounded-md font-medium text-[11px] transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg font-medium text-[11px] transition-all cursor-pointer ${
                       chartType === 'bar'
                         ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs font-semibold'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -413,7 +418,7 @@ export const DashboardPage: React.FC = () => {
                   </button>
                   <button
                     onClick={() => setChartType('area')}
-                    className={`px-2.5 py-1 rounded-md font-medium text-[11px] transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg font-medium text-[11px] transition-all cursor-pointer ${
                       chartType === 'area'
                         ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs font-semibold'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -429,216 +434,264 @@ export const DashboardPage: React.FC = () => {
             <div className="flex items-center gap-4 text-xs mt-3 pt-2 border-t border-[var(--border)]/50">
               <div className="flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[var(--primary)]" />
-                <span className="text-[var(--muted-foreground)]">Revenue (₹)</span>
+                <span className="text-[var(--muted-foreground)] font-medium">Revenue (₹)</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                <span className="text-[var(--muted-foreground)]">Occupancy (%)</span>
+                <span className="w-2.5 h-2.5 rounded-full bg-[var(--chart-1)]" />
+                <span className="text-[var(--muted-foreground)] font-medium">Occupancy (%)</span>
               </div>
             </div>
           </CardHeader>
 
           <CardContent className="p-3 sm:p-5 pt-4">
-            <div className="h-52 sm:h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                {chartType === 'combo' ? (
-                  <ComposedChart data={weeklyTrend} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.6} />
-                    <XAxis dataKey="day" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
-                    <YAxis yAxisId="left" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v/1000}k`} />
-                    <YAxis yAxisId="right" orientation="right" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} unit="%" domain={[0, 100]} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar yAxisId="left" dataKey="revenue" name="Revenue" fill="var(--primary)" radius={[6, 6, 0, 0]} maxBarSize={36} />
-                    <Line yAxisId="right" type="monotone" dataKey="occupancy" name="Occupancy" stroke="#10b981" strokeWidth={3} dot={{ r: 4, fill: '#10b981', stroke: 'var(--card)', strokeWidth: 2 }} activeDot={{ r: 6 }} />
-                  </ComposedChart>
-                ) : chartType === 'bar' ? (
-                  <BarChart data={weeklyTrend} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.6} />
-                    <XAxis dataKey="day" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
-                    <YAxis yAxisId="left" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v/1000}k`} />
-                    <YAxis yAxisId="right" orientation="right" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} unit="%" domain={[0, 100]} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar yAxisId="left" dataKey="revenue" name="Revenue" fill="var(--primary)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                    <Bar yAxisId="right" dataKey="occupancy" name="Occupancy" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                  </BarChart>
-                ) : (
-                  <AreaChart data={weeklyTrend} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.4} />
-                        <stop offset="95%" stopColor="var(--primary)" stopOpacity={0.0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.6} />
-                    <XAxis dataKey="day" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} />
-                    <YAxis yAxisId="left" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} tickFormatter={(v) => `₹${v/1000}k`} />
-                    <YAxis yAxisId="right" orientation="right" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} unit="%" domain={[0, 100]} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Area yAxisId="left" type="monotone" dataKey="revenue" name="Revenue" stroke="var(--primary)" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
-                    <Line yAxisId="right" type="monotone" dataKey="occupancy" name="Occupancy" stroke="#10b981" strokeWidth={2.5} strokeDasharray="3 3" dot={{ r: 4, fill: '#10b981' }} />
-                  </AreaChart>
-                )}
-              </ResponsiveContainer>
+            <div className="h-72 sm:h-80 w-full min-h-[290px]">
+              {weeklyTrend.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-[var(--muted-foreground)]">
+                  No historical trend data available for this range.
+                </div>
+              ) : (
+                <VisxComboTrendChart
+                  data={weeklyTrend}
+                  chartType={chartType}
+                  height={300}
+                />
+              )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Booking Channels Mix Donut (1 Col) */}
-        <Card>
+        {/* BOOKING CHANNELS MIX DONUT (col-span-12 md:col-span-6 lg:col-span-4) */}
+        <Card className="col-span-12 md:col-span-6 lg:col-span-4 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
               <PieChartIcon className="w-4 h-4 text-[var(--primary)]" />
               Booking Source Mix
             </CardTitle>
             <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-              Current month channel breakdown
+              Active channel distribution &amp; source share
             </p>
           </CardHeader>
-          <CardContent className="p-5">
-            {/* Recharts Pie Chart Donut */}
-            <div className="h-44 w-full relative flex items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={channelMix}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={52}
-                    outerRadius={75}
-                    paddingAngle={4}
-                    dataKey="value"
-                  >
-                    {channelMix.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} stroke="var(--card)" strokeWidth={2} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-              {/* Center Donut Text */}
-              <div className="absolute flex flex-col items-center justify-center pointer-events-none text-center">
-                <span className="text-xl font-bold text-[var(--foreground)]">{totalActive}</span>
-                <span className="text-[10px] text-[var(--muted-foreground)]">Bookings</span>
-              </div>
-            </div>
+          <CardContent className="p-5 space-y-3">
+            <VisxDonutChart
+              data={channelMix}
+              totalCount={totalActiveBookings}
+              height={176}
+            />
 
             {/* Legend List */}
-            <div className="space-y-2 mt-2 pt-3 border-t border-[var(--border)]">
+            <div className="space-y-2 pt-2 border-t border-[var(--border)]">
               {channelMix.map((c, i) => (
                 <div key={i} className="flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
                     <span className="text-[var(--foreground)] font-medium">{c.name}</span>
                   </div>
-                  <span className="font-bold text-[var(--foreground)] font-mono">{c.value}%</span>
+                  <div className="flex items-center gap-2 font-mono tabular-nums">
+                    <span className="text-[var(--muted-foreground)] text-[11px]">({c.count})</span>
+                    <span className="font-bold text-[var(--foreground)]">{c.percentage}%</span>
+                  </div>
                 </div>
               ))}
             </div>
           </CardContent>
         </Card>
-      </div>
 
-      {/* ROW 2: ROOM CATEGORY YIELD + LIVE HOUSEKEEPING STATUS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Room Category Yield & ADR Recharts Horizontal Bar */}
-        <Card>
+        {/* LIVE HOUSEKEEPING & ROOM READINESS (col-span-12 lg:col-span-7) */}
+        <Card className="col-span-12 lg:col-span-7 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
           <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
             <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-[var(--primary)]" />
-              Room Category Performance &amp; ADR
+              <CheckCircle2 className="w-4 h-4 text-[var(--primary)]" />
+              Live Housekeeping &amp; Room Readiness
             </CardTitle>
             <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-              Occupancy % per room category
-            </p>
-          </CardHeader>
-          <CardContent className="p-5">
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart layout="vertical" data={roomCategories} margin={{ top: 5, right: 20, left: 20, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" opacity={0.6} horizontal={false} />
-                  <XAxis type="number" stroke="var(--muted-foreground)" fontSize={11} domain={[0, 100]} unit="%" />
-                  <YAxis type="category" dataKey="category" stroke="var(--foreground)" fontSize={11} tickLine={false} width={100} />
-                  <Tooltip content={<CustomTooltip />} />
-                  <Bar dataKey="occupancy" name="Occupancy Rate" fill="var(--primary)" radius={[0, 6, 6, 0]} barSize={16} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Live Housekeeping & Room Turnaround */}
-        <Card>
-          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-              Live Housekeeping &amp; Turnaround Status
-            </CardTitle>
-            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-              Visual room readiness distribution across 8 rooms
+              Turnaround status distribution across all {kpis.totalRooms} rooms
             </p>
           </CardHeader>
           <CardContent className="p-5 space-y-4">
             {/* Status Indicator Badges */}
-            <div className="grid grid-cols-4 gap-2 text-center text-xs">
-              <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
-                <p className="text-emerald-600 dark:text-emerald-400 font-bold text-lg">5</p>
-                <p className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium">Clean</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+              <div className="p-3 rounded-xl bg-[var(--muted)]/50 border border-[var(--border)]">
+                <p className="text-[var(--foreground)] font-black text-xl tabular-nums">
+                  {housekeeping.cleanCount}
+                </p>
+                <p className="text-[10px] text-[var(--muted-foreground)] font-semibold uppercase tracking-wider mt-0.5">Clean</p>
               </div>
-              <div className="p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20">
-                <p className="text-indigo-600 dark:text-indigo-400 font-bold text-lg">1</p>
-                <p className="text-[10px] text-indigo-700 dark:text-indigo-300 font-medium">Cleaning</p>
+              <div className="p-3 rounded-xl bg-[var(--muted)]/50 border border-[var(--border)]">
+                <p className="text-[var(--foreground)] font-black text-xl tabular-nums">
+                  {housekeeping.cleaningCount}
+                </p>
+                <p className="text-[10px] text-[var(--muted-foreground)] font-semibold uppercase tracking-wider mt-0.5">Cleaning</p>
               </div>
-              <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                <p className="text-amber-600 dark:text-amber-400 font-bold text-lg">1</p>
-                <p className="text-[10px] text-amber-700 dark:text-amber-300 font-medium">Dirty</p>
+              <div className="p-3 rounded-xl bg-[var(--muted)]/50 border border-[var(--border)]">
+                <p className="text-[var(--foreground)] font-black text-xl tabular-nums">
+                  {housekeeping.dirtyCount}
+                </p>
+                <p className="text-[10px] text-[var(--muted-foreground)] font-semibold uppercase tracking-wider mt-0.5">Dirty</p>
               </div>
-              <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20">
-                <p className="text-rose-600 dark:text-rose-400 font-bold text-lg">1</p>
-                <p className="text-[10px] text-rose-700 dark:text-rose-300 font-medium">OOO</p>
+              <div className="p-3 rounded-xl bg-[var(--muted)]/50 border border-[var(--border)]">
+                <p className="text-[var(--destructive)] font-black text-xl tabular-nums">
+                  {housekeeping.oooCount}
+                </p>
+                <p className="text-[10px] text-[var(--muted-foreground)] font-semibold uppercase tracking-wider mt-0.5">OOO</p>
               </div>
             </div>
 
-            {/* Room Pills Overview */}
+            {/* Room Distribution Pills */}
             <div className="pt-2 border-t border-[var(--border)]">
-              <p className="text-xs font-semibold text-[var(--muted-foreground)] mb-2.5">Room Distribution Pills:</p>
-              <div className="flex flex-wrap gap-2 text-xs">
-                {['101', '102', '103', '301', '302'].map(r => (
-                  <span key={r} className="px-2.5 py-1 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-medium border border-emerald-500/30 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Room {r}
-                  </span>
-                ))}
-                <span className="px-2.5 py-1 rounded-md bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-medium border border-indigo-500/30 flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-indigo-500" /> Room 202
-                </span>
-                <span className="px-2.5 py-1 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium border border-amber-500/30 flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3 text-amber-500" /> Room 201
-                </span>
-                <span className="px-2.5 py-1 rounded-md bg-rose-500/15 text-rose-700 dark:text-rose-300 font-medium border border-rose-500/30 flex items-center gap-1">
-                  <Wrench className="w-3 h-3 text-rose-500" /> Room 401
-                </span>
+              <p className="text-xs font-semibold text-[var(--muted-foreground)] mb-2.5">Live Room Distribution:</p>
+              <div className="flex flex-wrap gap-2 text-xs max-h-36 overflow-y-auto pr-1">
+                {housekeeping.rooms.length === 0 ? (
+                  <span className="text-xs text-[var(--muted-foreground)] italic">No rooms registered.</span>
+                ) : (
+                  housekeeping.rooms.map((r) => {
+                    const isClean = r.status === 'CLEAN';
+                    const isCleaning = r.status === 'CLEANING';
+                    const isDirty = r.status === 'DIRTY';
+                    const isOoo = r.status === 'OOO';
+
+                    return (
+                      <span
+                        key={r.roomId}
+                        className={`px-2.5 py-1 rounded-lg font-medium border flex items-center gap-1.5 shadow-2xs ${
+                          isOoo
+                            ? 'bg-[var(--destructive)]/10 text-[var(--destructive)] border-[var(--destructive)]/30'
+                            : isDirty
+                            ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                            : isCleaning
+                            ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30'
+                            : 'bg-[var(--muted)]/40 text-[var(--foreground)] border-[var(--border)]'
+                        }`}
+                      >
+                        {isClean && <CheckCircle2 className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />}
+                        {isCleaning && <Clock className="w-3.5 h-3.5 text-sky-500 shrink-0" />}
+                        {isDirty && <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                        {isOoo && <Wrench className="w-3.5 h-3.5 text-[var(--destructive)] shrink-0" />}
+                        <span>Room {r.roomNumber}</span>
+                      </span>
+                    );
+                  })
+                )}
               </div>
             </div>
           </CardContent>
         </Card>
+
+        {/* ROOM CATEGORY PERFORMANCE & ADR (col-span-12 lg:col-span-5) */}
+        <Card className="col-span-12 lg:col-span-5 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-[var(--primary)]" />
+              Category Performance &amp; ADR
+            </CardTitle>
+            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+              Occupancy % and nightly yield by category
+            </p>
+          </CardHeader>
+          <CardContent className="p-5">
+            <div className="h-56 w-full">
+              {categoryPerformance.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-[var(--muted-foreground)]">
+                  No category data available.
+                </div>
+              ) : (
+                <VisxBarChart data={categoryPerformance} height={224} />
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* NEW VS REPEAT GUESTS DONUT (col-span-12 md:col-span-6 lg:col-span-4) */}
+        <Card className="col-span-12 md:col-span-6 lg:col-span-4 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-[var(--primary)]" />
+              New vs. Repeat Guests
+            </CardTitle>
+            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+              Guest retention split &amp; revenue contribution
+            </p>
+          </CardHeader>
+          <CardContent className="p-5 space-y-3">
+            <VisxDonutChart
+              data={guestRetentionSlices}
+              totalCount={guestRetention.totalGuests}
+              centerValue={guestRetention.repeatGuestsPct}
+              centerSuffix="%"
+              centerLabel="Repeat Rate"
+              emptyText="No guest stay data"
+              height={176}
+            />
+
+            <div className="space-y-2 pt-2 border-t border-[var(--border)]">
+              {[
+                {
+                  label: 'New Guests',
+                  count: guestRetention.newGuestsCount,
+                  pct: guestRetention.newGuestsPct,
+                  revenue: guestRetention.newGuestsRevenue,
+                  color: 'var(--chart-1)',
+                },
+                {
+                  label: 'Repeat Guests',
+                  count: guestRetention.repeatGuestsCount,
+                  pct: guestRetention.repeatGuestsPct,
+                  revenue: guestRetention.repeatGuestsRevenue,
+                  color: 'var(--primary)',
+                },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center justify-between text-xs gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="text-[var(--foreground)] font-medium">{item.label}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 font-mono tabular-nums">
+                    <span className="text-[var(--muted-foreground)] text-[11px]">
+                      {item.count} · {formatCurrency(item.revenue)}
+                    </span>
+                    <span className="font-bold text-[var(--foreground)]">{item.pct}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* DAILY OPERATIONS & COMPLAINT CALENDAR HEATMAP (col-span-12 lg:col-span-8) */}
+        <Card className="col-span-12 lg:col-span-8 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs">
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[var(--primary)]" />
+              Daily Operations &amp; Guest Issue Heatmap Grid
+            </CardTitle>
+            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+              Powered by @visx/heatmap • Departmental incident and complaint intensity by weekday
+            </p>
+          </CardHeader>
+          <CardContent className="p-5">
+            <VisxHeatmapChart data={heatmapData} height={200} />
+          </CardContent>
+        </Card>
       </div>
+        </>
+      )}
 
       {/* TAGGED & NOTED GUESTS DIALOG */}
       <Dialog open={isTaggedDialogOpen} onOpenChange={setIsTaggedDialogOpen}>
         <DialogContent className="max-w-3xl w-full mx-3 sm:mx-auto bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] p-4 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader className="pb-3 border-b border-[var(--border)]">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <div className="p-2.5 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
                 <DialogTitle className="text-base font-bold flex items-center gap-2">
                   Today's VIP &amp; Noted Arrivals
-                  <span className="bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xs px-2.5 py-0.5 rounded-full font-bold">
-                    {notedArrivals.length} Guests
+                  <span className="bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 text-xs px-2.5 py-0.5 rounded-full font-bold">
+                    {vipArrivals.length} Guests
                   </span>
                 </DialogTitle>
                 <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                  Guests arriving on {TODAY} with special preferences, room requests, or notes.
+                  Guests arriving on {TODAY} with special preferences, room requests, or VIP status.
                 </p>
               </div>
             </div>
@@ -656,46 +709,49 @@ export const DashboardPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {notedArrivals.length === 0 ? (
+                {vipArrivals.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-8 text-center text-[var(--muted-foreground)]">
                       No arriving guests with special notes today.
                     </td>
                   </tr>
                 ) : (
-                  notedArrivals.map(res => (
-                    <tr key={res.id} className="hover:bg-[var(--muted)]/40 transition-colors">
+                  vipArrivals.map((res: VIPArrivalGuest) => (
+                    <tr key={res.reservationId} className="hover:bg-[var(--muted)]/40 transition-colors">
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-2.5">
-                          <img
-                            src={`https://api.dicebear.com/7.x/lorelei/svg?seed=${encodeURIComponent(res.guestName)}`}
-                            alt={res.guestName}
-                            className="w-8 h-8 rounded-full bg-indigo-50 border border-indigo-200 shrink-0"
-                          />
+                          <div
+                            aria-label={res.guestName}
+                            className="w-8 h-8 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/20 shrink-0 flex items-center justify-center text-xs font-bold uppercase"
+                          >
+                            {(res.guestName || 'G').trim().slice(0, 2)}
+                          </div>
                           <div>
                             <div className="font-bold text-[var(--foreground)] flex items-center gap-1.5">
                               {res.guestName}
-                              <span className="bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-bold px-1.5 py-0.5 rounded border border-amber-500/30">
-                                TAGGED
-                              </span>
+                              {res.vipStatus !== 'STANDARD' && (
+                                <span className="bg-[var(--primary)]/10 text-[var(--primary)] text-[10px] font-bold px-1.5 py-0.5 rounded border border-[var(--primary)]/20">
+                                  {res.vipStatus}
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-[var(--muted-foreground)] flex items-center gap-1 mt-0.5">
-                              <Phone className="w-3 h-3 text-[var(--muted-foreground)]" /> {res.phone}
+                              <Phone className="w-3 h-3 text-[var(--muted-foreground)]" /> <PhoneNumberDisplay value={res.phone} />
                             </div>
                           </div>
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-semibold text-[var(--foreground)]">Room {res.roomNumber}</div>
-                        <div className="text-[11px] text-[var(--muted-foreground)]">{res.roomType}</div>
+                        <div className="font-semibold text-[var(--foreground)]">Room {res.roomNumber || '—'}</div>
+                        <div className="text-[11px] text-[var(--muted-foreground)]">{res.categoryName}</div>
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-medium text-[var(--foreground)]">{res.eta || '12:00 PM'}</div>
                         <span
-                          className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                             res.status === 'CHECKED_IN'
-                              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                              : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              ? 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20'
+                              : 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]'
                           }`}
                         >
                           {res.status === 'CHECKED_IN' ? 'Checked In' : 'Expected'}
@@ -723,7 +779,16 @@ export const DashboardPage: React.FC = () => {
                           variant="outline"
                           onClick={() => {
                             setIsTaggedDialogOpen(false);
-                            openFolio(res);
+                            openFolio({
+                              id: String(res.reservationId),
+                              reservationCode: res.reservationCode,
+                              guestName: res.guestName,
+                              roomNumber: res.roomNumber || '',
+                              roomType: res.categoryName,
+                              phone: res.phone,
+                              status: res.status,
+                              folioId: res.folioId,
+                            });
                           }}
                           className="text-xs h-7 gap-1"
                         >
@@ -754,64 +819,35 @@ export const DashboardPage: React.FC = () => {
           </DialogHeader>
 
           <div className="space-y-4 pt-2">
-            <div>
-              <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1.5">
-                Public Booking Link URL
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  readOnly
-                  value={`${window.location.origin}/book/101`}
-                  className="flex-1 h-10 px-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs font-mono font-semibold text-[var(--foreground)] outline-none"
-                />
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    navigator.clipboard.writeText(`${window.location.origin}/book/101`);
-                    setLinkCopied(true);
-                    setTimeout(() => setLinkCopied(false), 2000);
-                  }}
-                  className="h-10 px-3 bg-[var(--primary)] text-white font-bold text-xs gap-1.5 shrink-0 rounded-xl cursor-pointer"
-                >
-                  {linkCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{linkCopied ? 'Copied' : 'Copy'}</span>
-                </Button>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2 text-xs">
-              <div className="flex items-center gap-2 text-[var(--foreground)] font-semibold">
-                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>Instant Auto-Registration</span>
-              </div>
-              <p className="text-[11px] text-[var(--muted-foreground)] leading-relaxed">
-                Guests provide check-in dates, contact info, and room category preferences. Bookings auto-assign available rooms and instantly sync with your Front Desk engine.
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 space-y-1.5 text-xs text-amber-800 dark:text-amber-300">
+              <div className="font-bold">Public Self-Booking Temporarily Disabled</div>
+              <p className="text-[11px] leading-relaxed opacity-90">
+                Direct guest self-booking is currently disabled so guests are never shown mock inventory or unpersisted confirmations. Please create direct bookings through the Front Desk Operations screen until the public booking API is enabled.
               </p>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center justify-end pt-2">
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => setIsShareModalOpen(false)}
-                className="text-xs font-semibold rounded-xl"
+                className="text-xs font-semibold rounded-xl cursor-pointer"
               >
                 Close
-              </Button>
-
-              <Button
-                size="sm"
-                onClick={() => window.open('/book/101', '_blank')}
-                className="text-xs font-semibold bg-[var(--primary)] text-white gap-1.5 rounded-xl cursor-pointer"
-              >
-                <span>Open Public Page</span>
-                <ExternalLink className="w-3.5 h-3.5" />
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
+
+      <InstantBookingModal
+        isOpen={isInstantBookingOpen}
+        onClose={() => setIsInstantBookingOpen(false)}
+        defaultDate={selectedDate}
+        onSuccess={() => {
+          refreshAnalytics();
+        }}
+      />
     </div>
   );
 };

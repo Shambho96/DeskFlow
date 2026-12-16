@@ -10,19 +10,22 @@ interface TopBarProps {
 }
 
 const PAGE_TITLES: Record<string, string> = {
-  '/app/dashboard':  'Dashboard',
-  '/app/operations': 'Operations',
-  '/app/rooms':      'Rooms & Floors',
-  '/app/guests':     'Guests',
-  '/app/settings':   'Settings',
+  '/dashboard':  'Dashboard',
+  '/operations': 'Operations',
+  '/rooms':      'Rooms & Floors',
+  '/guests':     'Guests',
+  '/reports':    'Reports',
+  '/settings':   'Settings',
 };
+
+
 
 export const TopBar: React.FC<TopBarProps> = ({ isCollapsed, toggleSidebar }) => {
   const { theme, toggleTheme } = useTheme();
   const { openSearch } = useModal();
   const location = useLocation();
 
-  const pageTitle = PAGE_TITLES[location.pathname] ?? 'DeskFlow';
+  const pageTitle = PAGE_TITLES[location.pathname] ?? 'Dashboard';
 
   // Live ticking clock
   const [now, setNow] = useState<Date>(new Date());
@@ -57,7 +60,7 @@ export const TopBar: React.FC<TopBarProps> = ({ isCollapsed, toggleSidebar }) =>
 
   return (
     <header className="h-14 sm:h-16 border-b border-[var(--border)] bg-[var(--background)] px-3 sm:px-4 flex items-center justify-between sticky top-0 z-30 select-none">
-      {/* LEFT: toggle + page title + clock */}
+      {/* LEFT: toggle + page title + clock + outlet switcher */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
           onClick={toggleSidebar}
@@ -78,11 +81,13 @@ export const TopBar: React.FC<TopBarProps> = ({ isCollapsed, toggleSidebar }) =>
             {formattedDate}
           </span>
           <span className="text-[var(--border)] hidden md:inline">•</span>
-          <Clock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+          <Clock className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
           <span className="font-mono font-bold text-xs sm:text-sm text-[var(--foreground)] tabular-nums tracking-tight">
             {formattedTime}
           </span>
         </div>
+
+
       </div>
 
       {/* RIGHT: Search + Theme toggle */}
@@ -106,7 +111,7 @@ export const TopBar: React.FC<TopBarProps> = ({ isCollapsed, toggleSidebar }) =>
           title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
         >
           {theme === 'dark' ? (
-            <Sun className="w-4 h-4 text-amber-400" />
+            <Sun className="w-4 h-4 text-[var(--primary)]" />
           ) : (
             <Moon className="w-4 h-4" />
           )}
