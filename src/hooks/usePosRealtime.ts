@@ -2,20 +2,22 @@ import { useEffect, useRef } from 'react';
 import { useSWRConfig } from 'swr';
 import { audioAlert } from '../utils/audioAlert';
 
-function buildPosWsUrl(outletId: number): string {
+function buildPosWsUrl(outletId: number, guestToken?: string): string {
+  const query = guestToken ? `?guest_token=${encodeURIComponent(guestToken)}` : '';
   const apiBase = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
   if (apiBase) {
     const wsBase = apiBase.replace(/^http/i, 'ws');
-    return `${wsBase}/ws/pos/${outletId}`;
+    return `${wsBase}/ws/pos/${outletId}${query}`;
   }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/ws/pos/${outletId}`;
+  return `${proto}//${window.location.host}/ws/pos/${outletId}${query}`;
 }
 
 export function usePosRealtime(
   outletId: number,
   enabled: boolean,
-  onEvent?: () => void
+  onEvent?: () => void,
+  guestToken?: string
 ) {
   const { mutate } = useSWRConfig();
   const onEventRef = useRef(onEvent);
@@ -33,7 +35,7 @@ export function usePosRealtime(
     const connect = () => {
       if (closed) return;
       try {
-        ws = new WebSocket(buildPosWsUrl(outletId));
+        ws = new WebSocket(buildPosWsUrl(outletId, guestToken));
         ws.onmessage = event => {
           if (!onEventRef.current) {
             try {
@@ -79,5 +81,5 @@ export function usePosRealtime(
         ws.close();
       }
     };
-  }, [outletId, enabled, mutate]);
+  }, [outletId, enabled, guestToken, mutate]);
 }

@@ -83,7 +83,7 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
   const [generatedOrderToken, setGeneratedOrderToken] = useState<string | null>(null);
 
   const resolveOrderToken = async (): Promise<string> => {
-    if (reservation?.registrationToken) return reservation.registrationToken;
+    if (reservation?.posOrderToken) return reservation.posOrderToken;
     if (generatedOrderToken) return generatedOrderToken;
     if (!reservation) return '';
     const data = await graphqlRequest<{ ensureGuestOrderToken: string }>(

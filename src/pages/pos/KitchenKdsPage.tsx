@@ -46,7 +46,14 @@ function getKotLocationBadge(kot: {
 }
 
 export const KitchenKdsPage: React.FC = () => {
-  const { kots, updateKotStatus } = usePos();
+  const { kots, updateKotStatus } = usePos({
+    inHouse: false,
+    menu: false,
+    floorPlan: false,
+    orders: false,
+    kots: true,
+    realtime: true,
+  });
 
   const [activeStation, setActiveStation] = useState<KitchenStation | 'ALL'>('ALL');
   const [, setTick] = useState(0);

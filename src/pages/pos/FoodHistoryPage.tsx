@@ -94,7 +94,14 @@ interface PosOrderHistoryResp {
 
 export const FoodHistoryPage: React.FC = () => {
   const { user } = useUser();
-  const { settleOrder } = usePos();
+  const { settleOrder } = usePos({
+    inHouse: false,
+    menu: false,
+    floorPlan: false,
+    orders: false,
+    kots: false,
+    realtime: false,
+  });
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : 1;
   const hasOutlet = Boolean(user?.active_outlet_id);
 

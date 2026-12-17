@@ -1,5 +1,6 @@
 import useSWR from 'swr';
 import { graphqlRequest } from '../lib/graphql';
+import { useUser } from './useUser';
 
 export type BudgetDimension = 'OCCUPANCY' | 'REVENUE' | 'MARKET_SEGMENT' | 'COVERS';
 
@@ -62,8 +63,10 @@ const SAVE_BUDGETS_MUTATION = `
 `;
 
 export function useBudgetItems(dimension: BudgetDimension, enabled = true) {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const { data, error, isLoading, mutate } = useSWR<BudgetItem[]>(
-    enabled ? ['budget-items', dimension] : null,
+    enabled && outletId ? ['budget-items', outletId, dimension] : null,
     async () => {
       const res = await graphqlRequest<{ budgetItems: BudgetItem[] }>(
         GET_BUDGET_ITEMS_QUERY,
@@ -88,8 +91,10 @@ export function useBudgetMatrix(
   fiscalYear: number,
   enabled = true
 ) {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const { data, error, isLoading, mutate } = useSWR<BudgetMatrixResponse>(
-    enabled && itemKey ? ['budget-matrix', dimension, itemKey, fiscalYear] : null,
+    enabled && outletId && itemKey ? ['budget-matrix', outletId, dimension, itemKey, fiscalYear] : null,
     async () => {
       const res = await graphqlRequest<{ budgetMatrix: BudgetMatrixResponse }>(
         GET_BUDGET_MATRIX_QUERY,

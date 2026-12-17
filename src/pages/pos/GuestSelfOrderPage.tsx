@@ -88,11 +88,16 @@ export const GuestSelfOrderPage: React.FC = () => {
   );
 
   const qrOutletId = qrData?.guestQrMenu?.outletId ?? 0;
-  usePosRealtime(qrOutletId, Boolean(token && qrOutletId), () => {
-    if (token) {
-      void mutate(['guest_qr_menu', token]);
-    }
-  });
+  usePosRealtime(
+    qrOutletId,
+    Boolean(token && qrOutletId),
+    () => {
+      if (token) {
+        void mutate(['guest_qr_menu', token]);
+      }
+    },
+    token
+  );
 
   const {
     categories: posCategories,
@@ -109,7 +114,14 @@ export const GuestSelfOrderPage: React.FC = () => {
     setOrderChannel,
     setSelectedRoomNumber,
     setSelectedTableNumber,
-  } = usePos();
+  } = usePos({
+    inHouse: !token,
+    menu: !token,
+    floorPlan: false,
+    orders: false,
+    kots: false,
+    realtime: false,
+  });
 
   const categories = useMemo(
     () => (token ? (qrData?.guestQrMenu?.categories ?? []) : posCategories),

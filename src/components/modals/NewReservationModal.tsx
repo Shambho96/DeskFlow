@@ -128,7 +128,7 @@ export const NewReservationModal: React.FC = () => {
     undefined,
     false
   );
-  const { activeSpecialRequests, activeGuestTags } = useHotelPreferences();
+  const { activeSpecialRequests, activeGuestTags } = useHotelPreferences(isNewReservationOpen);
   const { taxRules } = useTaxRules(isNewReservationOpen);
   const { mealPlans, rules: mealPlanRules } = useMealPlans(isNewReservationOpen);
   const [selectedMealPlanId, setSelectedMealPlanId] = useState<number | null>(null);

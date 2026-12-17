@@ -775,7 +775,7 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                               onClick={e => {
                                 e.stopPropagation();
                                 void (async () => {
-                                  let tok = res.registrationToken;
+                                  let tok = res.posOrderToken;
                                   if (!tok) {
                                     const data = await graphqlRequest<{ ensureGuestOrderToken: string }>(
                                       `mutation EnsureGuestOrderToken($reservationId: Int!) { ensureGuestOrderToken(reservationId: $reservationId) }`,
