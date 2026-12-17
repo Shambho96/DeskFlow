@@ -26,7 +26,7 @@ export const HotelProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     categories: backendCategories,
     allRooms: backendRooms,
     updateRoomStatus: apiUpdateRoomStatus,
-  } = useRooms();
+  } = useRooms(false);
 
   const [rooms, setRooms] = useState<Room[]>(MOCK_ROOMS);
   const [floors, setFloors] = useState<Floor[]>(MOCK_FLOORS);

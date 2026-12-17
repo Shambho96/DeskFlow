@@ -29,7 +29,14 @@ export const MenuManagementPage: React.FC = () => {
     deleteMenuCategory,
     toggleItemAvailability,
     uploadMenuImage,
-  } = usePos();
+  } = usePos({
+    inHouse: false,
+    menu: true,
+    floorPlan: false,
+    orders: false,
+    kots: false,
+    realtime: false,
+  });
 
   const [activeCategoryId, setActiveCategoryId] = useState<number | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');

@@ -89,6 +89,7 @@ export interface ReservationRecord {
   refundStatus?: string;
   cancellationPolicyApplied?: string;
   registrationToken?: string;
+  posOrderToken?: string;
   registrationCompletedAt?: string;
   isProfileComplete?: boolean;
   mealPlanId?: number;

@@ -401,8 +401,8 @@ export const CONFIRM_GUEST_QR_ORDER_RECEIVED_MUTATION = `
 `;
 
 export const CREATE_POS_MENU_IMAGE_UPLOAD_URL_MUTATION = `
-  mutation CreatePosMenuImageUploadUrl($filename: String!, $contentType: String!) {
-    createPosMenuImageUploadUrl(filename: $filename, contentType: $contentType) {
+  mutation CreatePosMenuImageUploadUrl($filename: String!, $contentType: String!, $contentLength: Int) {
+    createPosMenuImageUploadUrl(filename: $filename, contentType: $contentType, contentLength: $contentLength) {
       uploadUrl
       publicUrl
       objectKey
