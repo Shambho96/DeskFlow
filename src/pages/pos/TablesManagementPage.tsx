@@ -28,7 +28,14 @@ export const TablesManagementPage: React.FC = () => {
     updateTableStatus,
     setSelectedTableNumber,
     setOrderChannel,
-  } = usePos();
+  } = usePos({
+    inHouse: false,
+    menu: false,
+    floorPlan: true,
+    orders: false,
+    kots: false,
+    realtime: true,
+  });
 
   const [activeFloorId, setActiveFloorId] = useState<number | 'ALL'>('ALL');
   const [actionError, setActionError] = useState<string | null>(null);

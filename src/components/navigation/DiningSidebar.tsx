@@ -56,7 +56,14 @@ const DINING_NAV_ITEMS: DiningNavItem[] = [
 ];
 
 export const DiningSidebar: React.FC = () => {
-  const { kots, orders } = usePos();
+  const { kots, orders } = usePos({
+    inHouse: false,
+    menu: false,
+    floorPlan: false,
+    orders: true,
+    kots: true,
+    realtime: false,
+  });
 
   // Count active KOTs in kitchen
   const activeKotsCount = kots.filter(

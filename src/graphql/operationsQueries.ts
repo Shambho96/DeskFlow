@@ -51,6 +51,7 @@ const RESERVATION_FULL_FIELDS = `
   refundStatus
   cancellationPolicyApplied
   registrationToken
+  posOrderToken
   registrationCompletedAt
   isProfileComplete
   mealPlanId

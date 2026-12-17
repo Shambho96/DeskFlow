@@ -77,13 +77,13 @@ export const SAVE_HOTEL_GUEST_TAGS = `
   }
 `;
 
-export function useHotelPreferences() {
+export function useHotelPreferences(enabled: boolean = true) {
   const { user } = useUser();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const swrKeyReqs = outletId ? ['hotel_special_requests', outletId] : null;
+  const swrKeyReqs = enabled && outletId ? ['hotel_special_requests', outletId] : null;
   const {
     data: reqsData,
     error: reqsError,
@@ -99,7 +99,7 @@ export function useHotelPreferences() {
     { revalidateOnFocus: false }
   );
 
-  const swrKeyTags = outletId ? ['hotel_guest_tags', outletId] : null;
+  const swrKeyTags = enabled && outletId ? ['hotel_guest_tags', outletId] : null;
   const {
     data: tagsData,
     error: tagsError,

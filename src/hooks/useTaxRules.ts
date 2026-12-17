@@ -1,5 +1,6 @@
 import useSWR from 'swr';
 import { graphqlRequest } from '../lib/graphql';
+import { useUser } from './useUser';
 
 export interface OutletTaxSettings {
   gstin?: string | null;
@@ -124,8 +125,10 @@ const RESET_OUTLET_TAX_DEFAULTS_MUTATION = `
 `;
 
 export function useTaxRules(enabled = true) {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const { data, error, isLoading, mutate } = useSWR<TaxConfigResponse>(
-    enabled ? 'outlet-tax-rules' : null,
+    enabled && outletId ? ['outlet-tax-rules', outletId] : null,
     async () => {
       const res = await graphqlRequest<{ outletTaxConfig: TaxConfigResponse }>(
         GET_OUTLET_TAX_CONFIG_QUERY

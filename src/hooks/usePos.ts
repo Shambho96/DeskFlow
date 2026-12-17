@@ -79,7 +79,24 @@ interface LiveKanbanInHouseResp {
   };
 }
 
-export function usePos() {
+export interface UsePosOptions {
+  inHouse?: boolean;
+  menu?: boolean;
+  floorPlan?: boolean;
+  orders?: boolean;
+  kots?: boolean;
+  realtime?: boolean;
+}
+
+export function usePos(options: UsePosOptions = {}) {
+  const {
+    inHouse: loadInHouse = true,
+    menu: loadMenu = true,
+    floorPlan: loadFloorPlan = true,
+    orders: loadOrders = true,
+    kots: loadKots = true,
+    realtime: enableRealtime = true,
+  } = options;
   const { user } = useUser();
   const { mutate } = useSWRConfig();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : 1;
@@ -87,11 +104,11 @@ export function usePos() {
   const hasOutlet = Boolean(user?.active_outlet_id);
 
   // Real-time WebSocket sync across POS Terminal, Tables, and Kitchen KDS
-  usePosRealtime(outletId, hasOutlet);
+  usePosRealtime(outletId, hasOutlet && enableRealtime);
 
   // Live checked-in hotel guests
   const { data: liveKanban } = useSWR<LiveKanbanInHouseResp>(
-    hasOutlet ? ['pos_in_house_guests', outletId, todayIso] : null,
+    hasOutlet && loadInHouse ? ['pos_in_house_guests', outletId, todayIso] : null,
     () => graphqlRequest<LiveKanbanInHouseResp>(GET_LIVE_IN_HOUSE_FOR_POS, { dateStr: todayIso }),
     { revalidateOnFocus: false, dedupingInterval: 15000 }
   );
@@ -126,7 +143,7 @@ export function usePos() {
   const { data: liveMenu, isLoading: isMenuLoading } = useSWR<{
     posMenu: { categories: PosMenuCategory[]; items: PosMenuItem[] };
   }>(
-    hasOutlet ? ['pos_menu', outletId] : null,
+    hasOutlet && loadMenu ? ['pos_menu', outletId] : null,
     () => graphqlRequest(GET_POS_MENU_QUERY),
     { revalidateOnFocus: false, dedupingInterval: 15000 }
   );
@@ -135,21 +152,21 @@ export function usePos() {
   const { data: liveFloorPlan, isLoading: isFloorPlanLoading } = useSWR<{
     posFloorPlan: { floors: PosFloor[]; tables: PosTable[] };
   }>(
-    hasOutlet ? ['pos_floor_plan', outletId] : null,
+    hasOutlet && loadFloorPlan ? ['pos_floor_plan', outletId] : null,
     () => graphqlRequest(GET_POS_FLOOR_PLAN_QUERY),
     { revalidateOnFocus: false, dedupingInterval: 10000 }
   );
 
   // Live Active Orders
   const { data: liveOrdersData } = useSWR<{ posOrders: PosOrder[] }>(
-    hasOutlet ? ['pos_orders', outletId] : null,
+    hasOutlet && loadOrders ? ['pos_orders', outletId] : null,
     () => graphqlRequest(GET_POS_ORDERS_QUERY, { includeSettled: false }),
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   );
 
   // Live Active KOTs
   const { data: liveKotsData } = useSWR<{ posKots: PosKotTicket[] }>(
-    hasOutlet ? ['pos_kots', outletId] : null,
+    hasOutlet && loadKots ? ['pos_kots', outletId] : null,
     () => graphqlRequest(GET_POS_KOTS_QUERY, { includeDispatched: false }),
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   );
@@ -420,11 +437,15 @@ export function usePos() {
   const uploadMenuImage = useCallback(
     async (file: File): Promise<string> => {
       const webpFile = await convertImageToWebp(file);
+      if (webpFile.size > 5 * 1024 * 1024) {
+        throw new Error('Menu image must be 5 MB or smaller.');
+      }
       const res = await graphqlRequest<{
         createPosMenuImageUploadUrl: { uploadUrl: string; publicUrl: string };
       }>(CREATE_POS_MENU_IMAGE_UPLOAD_URL_MUTATION, {
         filename: webpFile.name,
         contentType: webpFile.type || 'image/webp',
+        contentLength: webpFile.size,
       });
       const { uploadUrl, publicUrl } = res.createPosMenuImageUploadUrl;
       const putResp = await fetch(uploadUrl, {

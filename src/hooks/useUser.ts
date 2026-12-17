@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import useSWR from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
 import { customFetch, fetcher, resetRefreshCoordinator } from '../lib/api';
 
 export interface UserContext {
@@ -20,6 +20,7 @@ export interface AuthResponse {
 }
 
 export function useUser() {
+  const { mutate: globalMutate } = useSWRConfig();
   const {
     data: user,
     error,
@@ -103,6 +104,12 @@ export function useUser() {
 
     // Update active user context with new active_outlet_id
     await mutate(res.user, false);
+    // Clear/revalidate non-auth cached queries so stale outlet data never persists
+    await globalMutate(
+      key => key !== '/api/v1/auth/me' && key !== '/api/v1/auth/outlets',
+      undefined,
+      { revalidate: true }
+    );
     return res;
   }
 

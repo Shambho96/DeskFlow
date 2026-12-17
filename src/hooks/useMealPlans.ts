@@ -1,6 +1,7 @@
 import useSWR from 'swr';
 import { graphqlRequest } from '../lib/graphql';
 import type { OutletTaxRule } from './useTaxRules';
+import { useUser } from './useUser';
 
 export interface MealTypeDto {
   id: number;
@@ -110,8 +111,10 @@ const SYNC_MEAL_PLANS_MUTATION = `
 `;
 
 export function useMealPlans(enabled = true) {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const { data, error, isLoading, mutate } = useSWR<MealPlansConfigResponse>(
-    enabled ? 'outlet-meal-plans' : null,
+    enabled && outletId ? ['outlet-meal-plans', outletId] : null,
     async () => {
       const res = await graphqlRequest<{ mealPlansConfig: MealPlansConfigResponse }>(
         GET_MEAL_PLANS_QUERY
