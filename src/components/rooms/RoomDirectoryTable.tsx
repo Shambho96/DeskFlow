@@ -5,6 +5,7 @@ import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/Select';
 import { cn, formatCurrency } from '../../lib/utils';
+import { getRoomStatusTheme } from '../../lib/roomStatusTheme';
 import type { BackendBuilding, BackendFloor, BackendRoom, LiveRoomStatus } from '../../types/hotel';
 
 interface RoomDirectoryTableProps {
@@ -90,8 +91,8 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
 
   return (
     <div className="mt-3 space-y-3">
-      {/* SEARCH & FILTERS BAR (matches PMS OperationsFilterBar) */}
-      <div className="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
+      {/* Inline Filter Row */}
+      <div className="py-1">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 flex-wrap flex-1">
             <div className="relative w-full sm:w-56">
@@ -212,10 +213,13 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
                 </tr>
               ) : (
                 paginatedDirectoryRooms.map(rm => {
-                  let statusBadge = 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20';
-                  if (rm.status === 'OCCUPIED') statusBadge = 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]';
-                  else if (rm.status === 'CLEANING') statusBadge = 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]';
-                  else if (rm.status === 'MAINTENANCE') statusBadge = 'bg-[var(--destructive)]/10 text-[var(--destructive)] border-[var(--destructive)]/20';
+                  const statusKey =
+                    rm.status === 'OCCUPIED' ||
+                    rm.status === 'CLEANING' ||
+                    rm.status === 'MAINTENANCE'
+                      ? rm.status
+                      : 'AVAILABLE';
+                  const statusBadge = getRoomStatusTheme(statusKey).badge;
 
                   return (
                     <tr key={rm.id} className="hover:bg-[var(--muted)]/30 transition-colors">

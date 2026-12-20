@@ -18,6 +18,7 @@ interface SearchableSelectProps {
   emptyText?: string;
   prefix?: string;
   placement?: 'bottom' | 'top';
+  align?: 'left' | 'right';
   variant?: 'default' | 'purple';
   className?: string;
   menuClassName?: string;
@@ -32,6 +33,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   emptyText = 'No matches found',
   prefix,
   placement = 'bottom',
+  align = 'left',
   variant = 'default',
   className,
   menuClassName,
@@ -130,7 +132,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       {open && (
         <div
           className={cn(
-            'absolute right-0 z-50 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-2xl overflow-hidden',
+            'absolute z-[10000] w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--popover)] text-[var(--popover-foreground)] shadow-2xl overflow-hidden',
+            align === 'right' ? 'right-0' : 'left-0',
             placement === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
             menuClassName
           )}

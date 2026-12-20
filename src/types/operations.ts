@@ -64,6 +64,10 @@ export interface ReservationRecord {
   categoryName: string;
   checkInDate: string;
   checkOutDate: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  isHourlyBooking?: boolean;
+  bookedHours?: number;
   actualCheckInTime?: string;
   actualCheckOutTime?: string;
   eta?: string;
@@ -107,6 +111,7 @@ export interface OperationsBoardRoom {
   computedStatus: 'AVAILABLE' | 'RESERVED' | 'OCCUPIED' | 'OOO';
   roomStatus?: 'AVAILABLE' | 'OCCUPIED' | 'CLEANING' | 'MAINTENANCE';
   activeReservation?: ReservationRecord;
+  activeReservations?: ReservationRecord[];
   isSharedRoom?: boolean;
   bedCapacity?: number;
   activeOccupancyCount?: number;
@@ -213,6 +218,8 @@ export interface CreateReservationInput {
   categoryId: number;
   checkInDate: string;
   checkOutDate: string;
+  checkInTime?: string;
+  checkOutTime?: string;
   roomId?: number;
   guestFirstName: string;
   guestLastName: string;
@@ -308,6 +315,7 @@ export interface CategoryAvailability {
   categoryId: number;
   categoryName: string;
   basePrice: number;
+  hourlyRate?: number;
   totalRooms: number;
   bookedCount: number;
   availableCount: number;
@@ -333,6 +341,8 @@ export interface UpdateReservationInput {
   clearRoom?: boolean;
   checkInDate?: string;
   checkOutDate?: string;
+  checkInTime?: string;
+  checkOutTime?: string;
   guestFirstName?: string;
   guestLastName?: string;
   guestPhone?: string;
@@ -346,6 +356,7 @@ export interface UpdateReservationInput {
   bookingSource?: BookingSource;
   adultsCount?: number;
   childrenCount?: number;
+  isSharedBooking?: boolean;
   eta?: string;
   ratePerNight?: number;
   specialRequests?: string[];

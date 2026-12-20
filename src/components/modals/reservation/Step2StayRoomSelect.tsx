@@ -1,8 +1,9 @@
 import React from 'react';
+import { Clock } from 'lucide-react';
 import { cn, formatCurrency } from '../../../lib/utils';
-import { addDaysToIsoDate } from '../../../lib/bookingValidation';
 import { Input } from '../../ui/Input';
 import { DatePicker } from '../../ui/DatePicker';
+import { TimePicker } from '../../ui/TimePicker';
 import type { AvailableRoom, CategoryAvailability } from '../../../types/operations';
 import type { MealPlanDto } from '../../../hooks/useMealPlans';
 
@@ -11,6 +12,7 @@ export interface RoomCategoryOption {
   name: string;
   code?: string | null;
   basePrice: number;
+  hourlyRate?: number | null;
   maxAdults: number;
   maxChildren: number;
   amenities?: string[];
@@ -20,11 +22,19 @@ export interface RoomCategoryOption {
 interface Step2StayRoomSelectProps {
   checkIn: string;
   checkOut: string;
+  checkInTime: string;
+  checkOutTime: string;
   nights: number;
+  isHourly?: boolean;
+  bookedHours?: number;
+  turnoverBufferMinutes?: number;
   isCheckInLocked?: boolean;
   onCheckInChange: (val: string) => void;
   onCheckOutChange: (val: string) => void;
+  onCheckInTimeChange: (val: string) => void;
+  onCheckOutTimeChange: (val: string) => void;
   onSetStayNights: (n: number) => void;
+  onSelectSameDayHourly: () => void;
   adults: number;
   setAdults: (val: number) => void;
   childrenCount: number;
@@ -51,11 +61,19 @@ interface Step2StayRoomSelectProps {
 export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
   checkIn,
   checkOut,
+  checkInTime,
+  checkOutTime,
   nights,
+  isHourly = false,
+  bookedHours = 0,
+  turnoverBufferMinutes = 30,
   isCheckInLocked = false,
   onCheckInChange,
   onCheckOutChange,
+  onCheckInTimeChange,
+  onCheckOutTimeChange,
   onSetStayNights,
+  onSelectSameDayHourly,
   adults,
   setAdults,
   childrenCount,
@@ -106,22 +124,70 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
         </div>
         <div>
           <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
-            Check-out Date ({nights} Night{nights > 1 ? 's' : ''})
+            Check-out Date ({isHourly ? `${bookedHours} Hr${bookedHours > 1 ? 's' : ''} Same-Day` : `${nights} Night${nights > 1 ? 's' : ''}`})
           </label>
           <DatePicker
             variant="input"
             align="start"
             value={checkOut}
-            min={checkIn ? addDaysToIsoDate(checkIn, 1) : undefined}
+            min={checkIn || undefined}
             onChange={onCheckOutChange}
             ariaLabel="Check-out Date"
           />
         </div>
       </div>
 
+      {/* Check-in / Check-out Time + Turnover Buffer info */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1 flex items-center gap-1">
+            <Clock className="w-3 h-3" /> Check-in Time
+          </label>
+          <TimePicker
+            align="start"
+            value={checkInTime}
+            disabled={isCheckInLocked}
+            onChange={onCheckInTimeChange}
+            ariaLabel="Check-in Time"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1 flex items-center gap-1">
+            <Clock className="w-3 h-3" /> Check-out Time
+          </label>
+          <TimePicker
+            align="start"
+            value={checkOutTime}
+            onChange={onCheckOutTimeChange}
+            ariaLabel="Check-out Time"
+          />
+        </div>
+      </div>
+
+      {isHourly && (
+        <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-medium text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+          <span>
+            Same-Day Hourly Stay ({bookedHours} hr{bookedHours > 1 ? 's' : ''}). Room becomes available again after{' '}
+            <strong>{checkOutTime}</strong> + {turnoverBufferMinutes}m turnover buffer.
+          </span>
+        </div>
+      )}
+
       {/* Quick Duration Pills */}
       <div className="flex items-center gap-1.5 flex-wrap">
         <span className="text-[11px] font-semibold text-[var(--muted-foreground)] mr-1">Quick Stay:</span>
+        <button
+          type="button"
+          onClick={onSelectSameDayHourly}
+          className={cn(
+            'px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer',
+            isHourly
+              ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+              : 'bg-[var(--muted)]/60 text-[var(--muted-foreground)] hover:text-[var(--foreground)] border-[var(--border)]'
+          )}
+        >
+          Same-Day (Hourly)
+        </button>
         {[1, 2, 3, 5, 7].map(n => (
           <button
             key={n}
@@ -129,7 +195,7 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
             onClick={() => onSetStayNights(n)}
             className={cn(
               'px-2.5 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer',
-              nights === n
+              !isHourly && nights === n
                 ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-xs'
                 : 'bg-[var(--muted)]/60 text-[var(--muted-foreground)] hover:text-[var(--foreground)] border-[var(--border)]'
             )}

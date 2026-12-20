@@ -3,8 +3,10 @@ import { Building2, Save, CheckCircle2, Clock, MapPin, Receipt, Phone, Mail, Glo
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { TimePicker } from '../ui/TimePicker';
 import { useUser } from '../../hooks/useUser';
 import { useOutlets } from '../../hooks/useOutlets';
+import { useBookingPolicy } from '../../hooks/useBookingPolicy';
 
 interface PropertyProfileConfig {
   hotelName: string;
@@ -22,6 +24,7 @@ interface PropertyProfileConfig {
   pincode: string;
   checkInTime: string;
   checkOutTime: string;
+  turnoverBufferMinutes: number;
 }
 
 function getDefaultPropertyProfile(outlet?: { id: number; name: string; city?: string; phone?: string | null }): PropertyProfileConfig {
@@ -41,8 +44,9 @@ function getDefaultPropertyProfile(outlet?: { id: number; name: string; city?: s
       city: outlet?.city || 'Kolhapur',
       state: 'Maharashtra',
       pincode: '416001',
-      checkInTime: '14:00',
+      checkInTime: '12:00',
       checkOutTime: '11:00',
+      turnoverBufferMinutes: 30,
     };
   }
   return {
@@ -59,14 +63,16 @@ function getDefaultPropertyProfile(outlet?: { id: number; name: string; city?: s
     city: outlet?.city || 'Mumbai',
     state: 'Maharashtra',
     pincode: '400001',
-    checkInTime: '14:00',
+    checkInTime: '12:00',
     checkOutTime: '11:00',
+    turnoverBufferMinutes: 30,
   };
 }
 
 export const PropertyProfileTab: React.FC = () => {
   const { user } = useUser();
   const { outlets } = useOutlets(Boolean(user));
+  const { policy: bookingPolicy, updateBookingPolicy } = useBookingPolicy(Boolean(user));
   const activeOutlet = useMemo(
     () => outlets.find(o => o.id === Number(user?.active_outlet_id)),
     [outlets, user?.active_outlet_id]
@@ -101,6 +107,7 @@ export const PropertyProfileTab: React.FC = () => {
     pincode,
     checkInTime,
     checkOutTime,
+    turnoverBufferMinutes,
   } = config;
   const setHotelName = (v: string) => setConfig(prev => ({ ...prev, hotelName: v }));
   const setLegalEntity = (v: string) => setConfig(prev => ({ ...prev, legalEntity: v }));
@@ -117,16 +124,24 @@ export const PropertyProfileTab: React.FC = () => {
   const setPincode = (v: string) => setConfig(prev => ({ ...prev, pincode: v }));
   const setCheckInTime = (v: string) => setConfig(prev => ({ ...prev, checkInTime: v }));
   const setCheckOutTime = (v: string) => setConfig(prev => ({ ...prev, checkOutTime: v }));
+  const setTurnoverBufferMinutes = (v: number) =>
+    setConfig(prev => ({ ...prev, turnoverBufferMinutes: Math.max(0, Math.min(360, Number.isFinite(v) ? v : 0)) }));
   const [isSaved, setIsSaved] = useState(false);
 
-  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}`;
+  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}:${bookingPolicy.defaultCheckInTime}:${bookingPolicy.defaultCheckOutTime}:${bookingPolicy.turnoverBufferMinutes}`;
   const [prevOutletSyncKey, setPrevOutletSyncKey] = useState(outletSyncKey);
   if (outletSyncKey !== prevOutletSyncKey) {
     setPrevOutletSyncKey(outletSyncKey);
-    setConfig(loadConfig());
+    const loaded = loadConfig();
+    setConfig({
+      ...loaded,
+      checkInTime: bookingPolicy.defaultCheckInTime || loaded.checkInTime,
+      checkOutTime: bookingPolicy.defaultCheckOutTime || loaded.checkOutTime,
+      turnoverBufferMinutes: bookingPolicy.turnoverBufferMinutes ?? loaded.turnoverBufferMinutes,
+    });
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload: PropertyProfileConfig = {
       hotelName,
@@ -144,11 +159,21 @@ export const PropertyProfileTab: React.FC = () => {
       pincode,
       checkInTime,
       checkOutTime,
+      turnoverBufferMinutes,
     };
     try {
       localStorage.setItem(storageKey, JSON.stringify(payload));
     } catch {
       // ignore quota errors
+    }
+    try {
+      await updateBookingPolicy({
+        defaultCheckInTime: checkInTime,
+        defaultCheckOutTime: checkOutTime,
+        turnoverBufferMinutes,
+      });
+    } catch {
+      // keep local fallback if policy save fails
     }
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
@@ -356,33 +381,50 @@ export const PropertyProfileTab: React.FC = () => {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-5 space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
                   Standard Check-in Time
                 </label>
-                <Input
-                  type="time"
+                <TimePicker
+                  align="start"
                   value={checkInTime}
-                  onChange={e => setCheckInTime(e.target.value)}
-                  required
+                  onChange={setCheckInTime}
+                  ariaLabel="Standard Check-in Time"
                 />
                 <span className="text-[10px] text-[var(--muted-foreground)] mt-1 block">
-                  Default earliest arrival for reservation calculations (typically 14:00 / 2:00 PM).
+                  Default arrival time for reservations (e.g. 12:00 PM).
                 </span>
               </div>
               <div>
                 <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
                   Standard Check-out Time
                 </label>
-                <Input
-                  type="time"
+                <TimePicker
+                  align="start"
                   value={checkOutTime}
-                  onChange={e => setCheckOutTime(e.target.value)}
+                  onChange={setCheckOutTime}
+                  ariaLabel="Standard Check-out Time"
+                />
+                <span className="text-[10px] text-[var(--muted-foreground)] mt-1 block">
+                  Default departure time for reservations (e.g. 11:00 AM).
+                </span>
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Turnover Cleaning Buffer (Minutes)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={360}
+                  step={5}
+                  value={turnoverBufferMinutes}
+                  onChange={e => setTurnoverBufferMinutes(parseInt(e.target.value || '0', 10))}
                   required
                 />
                 <span className="text-[10px] text-[var(--muted-foreground)] mt-1 block">
-                  Default departure cut-off time for housekeeping turnarounds (typically 11:00 / 11:00 AM).
+                  Gap after checkout before the next guest can book the same room (e.g. 30 min).
                 </span>
               </div>
             </div>

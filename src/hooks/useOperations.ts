@@ -485,18 +485,26 @@ export const useOperations = (
 export const useCategoryAvailability = (
   checkInDate: string,
   checkOutDate: string,
-  enabled: boolean = true
+  enabled: boolean = true,
+  checkInTime?: string,
+  checkOutTime?: string
 ) => {
   const { user } = useUser();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const key =
-    outletId && enabled && checkInDate && checkOutDate && checkOutDate > checkInDate
-      ? ['categoryAvailability', outletId, checkInDate, checkOutDate]
+    outletId && enabled && checkInDate && checkOutDate && checkOutDate >= checkInDate
+      ? ['categoryAvailability', outletId, checkInDate, checkOutDate, checkInTime ?? '', checkOutTime ?? '']
       : null;
 
   const { data, isLoading, mutate } = useSWR<{ categoryAvailability: CategoryAvailability[] }>(
     key,
-    () => graphqlRequest(GET_CATEGORY_AVAILABILITY, { checkInDate, checkOutDate }),
+    () =>
+      graphqlRequest(GET_CATEGORY_AVAILABILITY, {
+        checkInDate,
+        checkOutDate,
+        checkInTime: checkInTime ?? null,
+        checkOutTime: checkOutTime ?? null,
+      }),
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   );
 
@@ -513,12 +521,14 @@ export const useAvailableRooms = (
   categoryId?: number,
   excludeReservationId?: number,
   enabled: boolean = true,
-  isSharedBooking: boolean = false
+  isSharedBooking: boolean = false,
+  checkInTime?: string,
+  checkOutTime?: string
 ) => {
   const { user } = useUser();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const key =
-    outletId && enabled && checkInDate && checkOutDate && checkOutDate > checkInDate
+    outletId && enabled && checkInDate && checkOutDate && checkOutDate >= checkInDate
       ? [
           'availableRooms',
           outletId,
@@ -527,6 +537,8 @@ export const useAvailableRooms = (
           categoryId ?? 'ALL',
           excludeReservationId ?? 'NONE',
           isSharedBooking ? 'SHARED' : 'PRIVATE',
+          checkInTime ?? '',
+          checkOutTime ?? '',
         ]
       : null;
 
@@ -539,6 +551,8 @@ export const useAvailableRooms = (
         categoryId: categoryId ?? null,
         excludeReservationId: excludeReservationId ?? null,
         isSharedBooking,
+        checkInTime: checkInTime ?? null,
+        checkOutTime: checkOutTime ?? null,
       }),
     { revalidateOnFocus: false, dedupingInterval: 3000 }
   );

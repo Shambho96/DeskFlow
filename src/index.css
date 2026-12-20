@@ -7,6 +7,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   --background: oklch(0.9850 0.0030 260.0000);
   --foreground: oklch(0 0 0);
   --card: oklch(1.0000 0 0);
@@ -63,6 +64,7 @@
 
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.2223 0.0060 271.1393);
   --foreground: oklch(0.9551 0 0);
   --card: oklch(0.2568 0.0076 274.6528);
@@ -180,6 +182,10 @@
     @apply border-border outline-ring/50;
     box-sizing: border-box;
   }
+  html {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
@@ -262,10 +268,36 @@ select:focus {
   outline: none;
 }
 
-select option {
-  background-color: var(--card);
-  color: var(--foreground);
+select option,
+select optgroup {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
   padding: 0.5rem 0.75rem;
   font-weight: 500;
+}
+
+/* ── Smooth Circular Theme Mode View Transition ────────────────────────── */
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: none !important;
+}
+
+::view-transition-group(root) {
+  animation-duration: 0s;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 

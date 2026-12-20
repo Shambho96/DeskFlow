@@ -710,6 +710,7 @@ export const PosTerminalPage: React.FC = () => {
                       searchPlaceholder="Search room # or guest..."
                       emptyText="No checked-in guests"
                       placement="top"
+                      align="right"
                       className="w-full"
                       menuClassName="w-64"
                       options={[

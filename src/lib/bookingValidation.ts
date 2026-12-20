@@ -68,6 +68,26 @@ export interface StayFinancialCalculation {
   gstRate: number;
   gstTax: number;
   grandTotal: number;
+  isHourly?: boolean;
+  bookedHours?: number;
+  hourlyRate?: number;
+}
+
+export function computeBookedHours(
+  checkIn: string,
+  checkOut: string,
+  checkInTime: string,
+  checkOutTime: string
+): number {
+  const start = parseLocalIsoDate(checkIn);
+  const end = parseLocalIsoDate(checkOut);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 1;
+  const [inH = 12, inM = 0] = checkInTime.split(':').map(Number);
+  const [outH = 11, outM = 0] = checkOutTime.split(':').map(Number);
+  const startDt = new Date(start.getFullYear(), start.getMonth(), start.getDate(), inH, inM, 0, 0);
+  const endDt = new Date(end.getFullYear(), end.getMonth(), end.getDate(), outH, outM, 0, 0);
+  const diffMs = Math.max(0, endDt.getTime() - startDt.getTime());
+  return Math.max(1, Math.ceil(diffMs / 3_600_000));
 }
 
 export interface TaxSlabRule {
@@ -97,15 +117,57 @@ export function calculateStayFinancialsExact(
   checkIn: string,
   checkOut: string,
   nightlyRate: number,
-  taxRules?: TaxSlabRule[]
+  taxRules?: TaxSlabRule[],
+  options?: {
+    checkInTime?: string;
+    checkOutTime?: string;
+    hourlyRate?: number | null;
+  }
 ): StayFinancialCalculation {
-  const nights = diffNights(checkIn, checkOut);
+  const isHourly = Boolean(checkIn && checkOut && checkIn === checkOut);
   const rate = roundMoneyHalfUp(Math.max(0, nightlyRate));
+  if (isHourly) {
+    const bookedHours = computeBookedHours(
+      checkIn,
+      checkOut,
+      options?.checkInTime || '10:00',
+      options?.checkOutTime || '16:00'
+    );
+    const resolvedHourlyRate =
+      options?.hourlyRate != null && options.hourlyRate > 0
+        ? roundMoneyHalfUp(options.hourlyRate)
+        : roundMoneyHalfUp(rate / 12);
+    const subtotal = roundMoneyHalfUp(resolvedHourlyRate * bookedHours);
+    const gstRate = resolveRoomGstFraction(resolvedHourlyRate, taxRules);
+    const gstTax = roundMoneyHalfUp(subtotal * gstRate);
+    const grandTotal = roundMoneyHalfUp(subtotal + gstTax);
+    return {
+      nights: 0,
+      nightlyRate: rate,
+      subtotal,
+      gstRate,
+      gstTax,
+      grandTotal,
+      isHourly: true,
+      bookedHours,
+      hourlyRate: resolvedHourlyRate,
+    };
+  }
+  const nights = diffNights(checkIn, checkOut);
   const subtotal = roundMoneyHalfUp(rate * nights);
   const gstRate = resolveRoomGstFraction(rate, taxRules);
   const gstTax = roundMoneyHalfUp(subtotal * gstRate);
   const grandTotal = roundMoneyHalfUp(subtotal + gstTax);
-  return { nights, nightlyRate: rate, subtotal, gstRate, gstTax, grandTotal };
+  return {
+    nights,
+    nightlyRate: rate,
+    subtotal,
+    gstRate,
+    gstTax,
+    grandTotal,
+    isHourly: false,
+    bookedHours: 0,
+  };
 }
 
 /**

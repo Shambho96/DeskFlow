@@ -27,6 +27,10 @@ const RESERVATION_FULL_FIELDS = `
   categoryName
   checkInDate
   checkOutDate
+  checkInTime
+  checkOutTime
+  isHourlyBooking
+  bookedHours
   actualCheckInTime
   actualCheckOutTime
   eta
@@ -114,6 +118,9 @@ export const GET_OPERATIONS_BOARD = `
         bedCapacity
         activeOccupancyCount
         activeReservation {
+          ${RESERVATION_FULL_FIELDS}
+        }
+        activeReservations {
           ${RESERVATION_FULL_FIELDS}
         }
       }
@@ -256,6 +263,8 @@ export const GET_AVAILABLE_ROOMS = `
     $categoryId: Int
     $excludeReservationId: Int
     $isSharedBooking: Boolean
+    $checkInTime: String
+    $checkOutTime: String
   ) {
     availableRooms(
       checkInDate: $checkInDate
@@ -263,6 +272,8 @@ export const GET_AVAILABLE_ROOMS = `
       categoryId: $categoryId
       excludeReservationId: $excludeReservationId
       isSharedBooking: $isSharedBooking
+      checkInTime: $checkInTime
+      checkOutTime: $checkOutTime
     ) {
       roomId
       roomNumber
@@ -449,11 +460,22 @@ export const GET_OPERATIONS_RESERVATIONS = `
 `;
 
 export const GET_CATEGORY_AVAILABILITY = `
-  query GetCategoryAvailability($checkInDate: String!, $checkOutDate: String!) {
-    categoryAvailability(checkInDate: $checkInDate, checkOutDate: $checkOutDate) {
+  query GetCategoryAvailability(
+    $checkInDate: String!
+    $checkOutDate: String!
+    $checkInTime: String
+    $checkOutTime: String
+  ) {
+    categoryAvailability(
+      checkInDate: $checkInDate
+      checkOutDate: $checkOutDate
+      checkInTime: $checkInTime
+      checkOutTime: $checkOutTime
+    ) {
       categoryId
       categoryName
       basePrice
+      hourlyRate
       totalRooms
       bookedCount
       availableCount

@@ -20,10 +20,12 @@ import {
 import { useHotelPreferences } from '../../hooks/useHotelPreferences';
 import { useTaxRules } from '../../hooks/useTaxRules';
 import { calculateMealPlanPreview, useMealPlans } from '../../hooks/useMealPlans';
+import { useBookingPolicy } from '../../hooks/useBookingPolicy';
 import { useModal } from '../../context/ModalContext';
 import { getPhoneInputParts, normalizePhoneNumber } from '../../lib/phone';
 import {
   addDaysToIsoDate,
+  calculateStayFinancialsExact,
   getTodayIsoDate,
   parseLocalIsoDate,
   validateAdvanceDeposit,
@@ -37,7 +39,6 @@ import {
   normalizeIdType,
   normalizeBookingSource,
   generateReservationIdempotencyKey,
-  calculateStayFinancials,
   type FoundGuestProfile,
 } from './reservation/reservationTypes';
 import { Step1GuestProfile } from './reservation/Step1GuestProfile';
@@ -62,8 +63,11 @@ export const NewReservationModal: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Dates & Room
+  const { policy: bookingPolicy } = useBookingPolicy(isNewReservationOpen);
   const [checkIn, setCheckIn] = useState(todayStr);
   const [checkOut, setCheckOut] = useState(() => addDaysToIsoDate(todayStr, 1));
+  const [checkInTime, setCheckInTime] = useState(() => bookingPolicy.defaultCheckInTime || '12:00');
+  const [checkOutTime, setCheckOutTime] = useState(() => bookingPolicy.defaultCheckOutTime || '11:00');
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
 
@@ -112,7 +116,9 @@ export const NewReservationModal: React.FC = () => {
   const { availability: categoryAvailability } = useCategoryAvailability(
     checkIn,
     checkOut,
-    needsAvailability
+    needsAvailability,
+    checkInTime,
+    checkOutTime
   );
   const { rooms: availableRooms, isLoading: isAvailableRoomsLoading } = useAvailableRooms(
     checkIn,
@@ -120,7 +126,9 @@ export const NewReservationModal: React.FC = () => {
     undefined,
     editingReservation?.id,
     needsAvailability,
-    isSharedBooking
+    isSharedBooking,
+    checkInTime,
+    checkOutTime
   );
   const { createReservation, updateReservation, lookupGuestByPhone } = useOperations(
     checkIn,
@@ -239,6 +247,8 @@ export const NewReservationModal: React.FC = () => {
       setReservationNotes(editingReservation.reservationNotes || '');
       setCheckIn(editingReservation.checkInDate);
       setCheckOut(editingReservation.checkOutDate);
+      setCheckInTime(editingReservation.checkInTime || bookingPolicy.defaultCheckInTime || '12:00');
+      setCheckOutTime(editingReservation.checkOutTime || bookingPolicy.defaultCheckOutTime || '11:00');
       setSelectedCategoryId(editingReservation.categoryId);
       if (editingReservation.roomNumber) {
         setSelectedRoomNumber(editingReservation.roomNumber);
@@ -249,6 +259,7 @@ export const NewReservationModal: React.FC = () => {
       }
       setAdults(editingReservation.adultsCount || 1);
       setChildren(editingReservation.childrenCount || 0);
+      setIsSharedBooking(Boolean(editingReservation.isSharedBooking));
       setPaidDeposit(0);
     }
   }
@@ -286,12 +297,23 @@ export const NewReservationModal: React.FC = () => {
     ? editingReservation.ratePerNight
     : (matchedAvailRoom?.effectivePrice ?? selectedCategory?.basePrice ?? 2500);
 
-  const { nights, subtotal, gstRate, gstTax, grandTotal: roomGrandTotal } = calculateStayFinancials(
-    checkIn,
-    checkOut,
-    nightlyRate,
-    taxRules
-  );
+  const matchedAvailCategory = categoryAvailability.find(c => c.categoryId === selectedCategoryId);
+  const resolvedHourlyRate = matchedAvailCategory?.hourlyRate ?? null;
+
+  const {
+    nights,
+    subtotal,
+    gstRate,
+    gstTax,
+    grandTotal: roomGrandTotal,
+    isHourly = false,
+    bookedHours = 0,
+    hourlyRate: effectiveHourlyRate = 0,
+  } = calculateStayFinancialsExact(checkIn, checkOut, nightlyRate, taxRules, {
+    checkInTime,
+    checkOutTime,
+    hourlyRate: resolvedHourlyRate,
+  });
   const mealPreview = calculateMealPlanPreview({
     mealPlanId: selectedMealPlanId,
     mealPlans,
@@ -326,7 +348,7 @@ export const NewReservationModal: React.FC = () => {
     setCheckIn(newDate);
     const inD = parseLocalIsoDate(newDate);
     const outD = parseLocalIsoDate(checkOut);
-    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD <= inD)) {
+    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD < inD)) {
       setCheckOut(addDaysToIsoDate(newDate, 1));
     }
   };
@@ -334,15 +356,31 @@ export const NewReservationModal: React.FC = () => {
   const handleCheckOutChange = (newDate: string) => {
     const inD = parseLocalIsoDate(checkIn);
     const outD = parseLocalIsoDate(newDate);
-    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD <= inD)) {
-      setCheckOut(addDaysToIsoDate(checkIn, 1));
+    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD < inD)) {
+      setCheckOut(checkIn);
     } else {
       setCheckOut(newDate);
+    }
+    if (newDate === checkIn && checkOutTime <= checkInTime) {
+      setCheckInTime('10:00');
+      setCheckOutTime('16:00');
     }
   };
 
   const setStayNights = (n: number) => {
     setCheckOut(addDaysToIsoDate(checkIn, n));
+    if (checkInTime === '10:00' && checkOutTime === '16:00') {
+      setCheckInTime(bookingPolicy.defaultCheckInTime || '12:00');
+      setCheckOutTime(bookingPolicy.defaultCheckOutTime || '11:00');
+    }
+  };
+
+  const handleSelectSameDayHourly = () => {
+    setCheckOut(checkIn);
+    if (checkOutTime <= checkInTime) {
+      setCheckInTime('10:00');
+      setCheckOutTime('16:00');
+    }
   };
 
   // Complete form reset (BUG-18)
@@ -351,11 +389,14 @@ export const NewReservationModal: React.FC = () => {
     setStep(1);
     setCheckIn(freshToday);
     setCheckOut(addDaysToIsoDate(freshToday, 1));
+    setCheckInTime(bookingPolicy.defaultCheckInTime || '12:00');
+    setCheckOutTime(bookingPolicy.defaultCheckOutTime || '11:00');
     setAdults(2);
     setChildren(0);
     setSelectedCategoryId(activeCategories[0]?.id || 1);
     setSelectedRoomNumber('');
     setAssignAtCheckIn(true);
+    setIsSharedBooking(false);
     setPhone('');
     setPhoneCountry('IN');
     setPhoneError('');
@@ -509,7 +550,10 @@ export const NewReservationModal: React.FC = () => {
 
   const validateStep2 = (): string | null => {
     if (!selectedCategory) return 'Please select a room category.';
-    if (checkOut <= checkIn) return 'Check-out date must be after check-in date.';
+    if (checkOut < checkIn) return 'Check-out date cannot be before check-in date.';
+    if (checkOut === checkIn && checkOutTime <= checkInTime) {
+      return 'For same-day hourly bookings, check-out time must be after check-in time.';
+    }
     if (adults < 1 || children < 0) return 'At least 1 adult is required and children cannot be negative.';
     if (adults > selectedCategory.maxAdults || children > selectedCategory.maxChildren) {
       return `${selectedCategory.name} allows at most ${selectedCategory.maxAdults} adult(s) and ${selectedCategory.maxChildren} child(ren).`;
@@ -605,6 +649,8 @@ export const NewReservationModal: React.FC = () => {
             editingReservation.status === 'RESERVED',
           checkInDate: isCheckInLocked ? undefined : checkIn,
           checkOutDate: checkOut,
+          checkInTime,
+          checkOutTime,
           guestFirstName: firstName.trim(),
           guestLastName: lastName.trim() || 'Guest',
           guestPhone: normalizedPhone,
@@ -618,6 +664,7 @@ export const NewReservationModal: React.FC = () => {
           bookingSource,
           adultsCount: adults,
           childrenCount: children,
+          isSharedBooking,
           // Preserve negotiated rate when category is unchanged (BUG-07)
           ratePerNight: categoryChangedInEdit ? nightlyRate : undefined,
           confirmPriceChange: categoryChangedInEdit ? confirmPriceChange : undefined,
@@ -635,6 +682,8 @@ export const NewReservationModal: React.FC = () => {
         categoryId: selectedCategory.id,
         checkInDate: checkIn,
         checkOutDate: checkOut,
+        checkInTime,
+        checkOutTime,
         roomId: roomId || undefined,
         guestFirstName: firstName.trim(),
         guestLastName: lastName.trim() || 'Guest',
@@ -813,11 +862,19 @@ export const NewReservationModal: React.FC = () => {
             <Step2StayRoomSelect
               checkIn={checkIn}
               checkOut={checkOut}
+              checkInTime={checkInTime}
+              checkOutTime={checkOutTime}
               nights={nights}
+              isHourly={isHourly}
+              bookedHours={bookedHours}
+              turnoverBufferMinutes={bookingPolicy.turnoverBufferMinutes}
               isCheckInLocked={isCheckInLocked}
               onCheckInChange={handleCheckInChange}
               onCheckOutChange={handleCheckOutChange}
+              onCheckInTimeChange={setCheckInTime}
+              onCheckOutTimeChange={setCheckOutTime}
               onSetStayNights={setStayNights}
+              onSelectSameDayHourly={handleSelectSameDayHourly}
               adults={adults}
               setAdults={setAdults}
               childrenCount={children}
@@ -867,7 +924,13 @@ export const NewReservationModal: React.FC = () => {
               existingPaidAmount={editingReservation?.paidAmount ?? 0}
               categoryName={selectedCategory?.name}
               nights={nights}
+              isHourlyBooking={isHourly}
+              bookedHours={bookedHours}
+              hourlyRate={effectiveHourlyRate}
+              checkInTime={checkInTime}
+              checkOutTime={checkOutTime}
               selectedRoomNumber={selectedRoomNumber}
+              isSharedBooking={isSharedBooking}
               bookingSource={bookingSource}
               purposeOfVisit={purposeOfVisit}
               city={city}

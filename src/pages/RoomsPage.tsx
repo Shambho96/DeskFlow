@@ -665,46 +665,50 @@ export const RoomsPage: React.FC = () => {
             <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 w-full bg-transparent p-0 h-auto gap-0 rounded-none">
               <TabsTrigger
                 value="visual"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <Building2 className="w-4 h-4 shrink-0" />
-                <span>Floor Elevation ({backendRooms.length})</span>
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Elevation</span>
+                <span className="text-[11px] font-normal text-[var(--muted-foreground)] tabular-nums">({backendRooms.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="list"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <BedDouble className="w-4 h-4 shrink-0" />
-                <span>Room Directory ({backendRooms.length})</span>
+                <BedDouble className="w-3.5 h-3.5 shrink-0" />
+                <span>Directory</span>
+                <span className="text-[11px] font-normal text-[var(--muted-foreground)] tabular-nums">({backendRooms.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="categories"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <Tag className="w-4 h-4 shrink-0" />
-                <span>Pricing &amp; Categories ({backendCategories.length})</span>
+                <Tag className="w-3.5 h-3.5 shrink-0" />
+                <span>Categories</span>
+                <span className="text-[11px] font-normal text-[var(--muted-foreground)] tabular-nums">({backendCategories.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="facilities"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <span>Campus Facilities ({backendUtilities.length})</span>
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Facilities</span>
+                <span className="text-[11px] font-normal text-[var(--muted-foreground)] tabular-nums">({backendUtilities.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="generator"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <Layers className="w-4 h-4 shrink-0" />
-                <span>Bulk Generator</span>
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>Bulk Add</span>
               </TabsTrigger>
             </TabsList>
           </div>
 
           {/* TAB 1: VISUAL ELEVATION / 2D CANVAS */}
-          <TabsContent value="visual" className="mt-3 space-y-3">
-            {/* Compact Single-Row Filter Bar (matching PMS OperationsFilterBar) */}
-            <div className="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
+          <TabsContent value="visual" className="mt-4 space-y-4">
+            {/* Clean Inline Filter Row */}
+            <div className="py-1">
               <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
                 {/* Left: Building/Wing + Floor + Status Dropdowns */}
                 <div className="flex items-center gap-2 flex-wrap flex-1">

@@ -23,7 +23,13 @@ interface Step3BillingSettleProps {
   existingPaidAmount?: number;
   categoryName?: string;
   nights: number;
+  isHourlyBooking?: boolean;
+  bookedHours?: number;
+  hourlyRate?: number;
+  checkInTime?: string;
+  checkOutTime?: string;
   selectedRoomNumber: string;
+  isSharedBooking?: boolean;
   bookingSource: BookingSource;
   purposeOfVisit: string;
   city: string;
@@ -51,7 +57,13 @@ export const Step3BillingSettle: React.FC<Step3BillingSettleProps> = ({
   existingPaidAmount = 0,
   categoryName,
   nights,
+  isHourlyBooking = false,
+  bookedHours = 0,
+  hourlyRate = 0,
+  checkInTime,
+  checkOutTime,
   selectedRoomNumber,
+  isSharedBooking = false,
   bookingSource,
   purposeOfVisit,
   city,
@@ -80,13 +92,38 @@ export const Step3BillingSettle: React.FC<Step3BillingSettleProps> = ({
         <div className="flex justify-between">
           <span className="text-[var(--muted-foreground)]">Category &amp; Duration:</span>
           <span className="font-bold">
-            {categoryName || 'Standard'} ({nights} Night{nights > 1 ? 's' : ''})
+            {categoryName || 'Standard'} (
+            {isHourlyBooking
+              ? `${bookedHours} Hr${bookedHours > 1 ? 's' : ''} Hourly`
+              : `${nights} Night${nights > 1 ? 's' : ''}`}
+            )
           </span>
         </div>
+        {(checkInTime || checkOutTime) && (
+          <div className="flex justify-between">
+            <span className="text-[var(--muted-foreground)]">Check-in / Check-out Time:</span>
+            <span className="font-semibold">
+              {checkInTime || '12:00'} &rarr; {checkOutTime || '11:00'}
+            </span>
+          </div>
+        )}
         <div className="flex justify-between">
           <span className="text-[var(--muted-foreground)]">Assigned Room:</span>
           <span className="font-bold text-[var(--primary)]">
             {selectedRoomNumber ? `Room ${selectedRoomNumber}` : 'Assign at Check-in (Category Pool)'}
+          </span>
+        </div>
+        <div className="flex justify-between items-center">
+          <span className="text-[var(--muted-foreground)]">Room Sharing:</span>
+          <span
+            className={cn(
+              'px-2 py-0.5 rounded-full text-[10px] font-bold border',
+              isSharedBooking
+                ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30'
+                : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]'
+            )}
+          >
+            {isSharedBooking ? 'Shared Bed (Separate Bill)' : 'Private Room'}
           </span>
         </div>
         <div className="flex justify-between">
@@ -105,13 +142,15 @@ export const Step3BillingSettle: React.FC<Step3BillingSettleProps> = ({
         )}
         <div className="flex justify-between">
           <span className="text-[var(--muted-foreground)]">
-            Subtotal ({nights} × {formatCurrency(nightlyRate)}):
+            {isHourlyBooking
+              ? `Subtotal (${bookedHours} hr × ${formatCurrency(hourlyRate)}/hr):`
+              : `Subtotal (${nights} × ${formatCurrency(nightlyRate)}):`}
           </span>
           <span>{formatCurrency(subtotal)}</span>
         </div>
         <div className="flex justify-between">
           <span className="text-[var(--muted-foreground)]">
-            GST ({gstRatePct ?? (nightlyRate > 7500 ? 18 : 5)}%):
+            GST ({gstRatePct ?? ((isHourlyBooking ? hourlyRate : nightlyRate) > 7500 ? 18 : 5)}%):
           </span>
           <span>{formatCurrency(gstTax)}</span>
         </div>
