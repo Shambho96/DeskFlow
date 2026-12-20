@@ -105,6 +105,8 @@ export interface OperationsBoardRoom {
   id: number;
   roomNumber: string;
   floorId: number;
+  floorNumber?: number | null;
+  floorName?: string | null;
   buildingId?: number;
   categoryName: string;
   effectivePrice: number;

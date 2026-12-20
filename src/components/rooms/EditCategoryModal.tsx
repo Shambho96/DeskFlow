@@ -37,6 +37,7 @@ export const EditCategoryModal: React.FC<EditCategoryModalProps> = ({
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [basePrice, setBasePrice] = useState<number>(3500);
+  const [hourlyRate, setHourlyRate] = useState<string>('');
   const [maxAdults, setMaxAdults] = useState<number>(2);
   const [maxChildren, setMaxChildren] = useState<number>(1);
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
@@ -52,6 +53,7 @@ export const EditCategoryModal: React.FC<EditCategoryModalProps> = ({
       setName(category.name);
       setCode(category.code || '');
       setBasePrice(category.basePrice);
+      setHourlyRate(category.hourlyRate != null ? String(category.hourlyRate) : '');
       setMaxAdults(category.maxAdults);
       setMaxChildren(category.maxChildren);
       setSelectedAmenities(category.amenities || []);
@@ -93,6 +95,7 @@ export const EditCategoryModal: React.FC<EditCategoryModalProps> = ({
         name: name.trim(),
         code: code.trim().toUpperCase() || undefined,
         basePrice: Number(basePrice),
+        hourlyRate: hourlyRate.trim() !== '' ? Number(hourlyRate) : undefined,
         maxAdults: Number(maxAdults),
         maxChildren: Number(maxChildren),
         amenities: selectedAmenities
@@ -165,6 +168,21 @@ export const EditCategoryModal: React.FC<EditCategoryModalProps> = ({
                 step="50"
                 value={basePrice}
                 onChange={e => setBasePrice(Number(e.target.value))}
+                className="h-9 text-xs rounded-xl font-mono"
+              />
+            </div>
+
+            <div className="space-y-1.5 sm:col-span-2">
+              <label className="text-[11px] font-bold text-[var(--muted-foreground)] uppercase">
+                Hourly Rate (INR ₹/Hr · Optional)
+              </label>
+              <Input
+                type="number"
+                min="0"
+                step="10"
+                value={hourlyRate}
+                onChange={e => setHourlyRate(e.target.value)}
+                placeholder="Leave blank for automatic (Nightly ÷ 12)"
                 className="h-9 text-xs rounded-xl font-mono"
               />
             </div>

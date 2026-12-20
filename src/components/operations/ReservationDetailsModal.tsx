@@ -6,7 +6,6 @@ import {
   LogIn,
   LogOut,
   XCircle,
-  UserX,
   History,
   AlertCircle,
   ChevronDown,
@@ -21,7 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { cn, formatCurrency } from '../../lib/utils';
 import { graphqlRequest } from '../../lib/graphql';
-import { diffNights, getTodayIsoDate } from '../../lib/bookingValidation';
+import { diffNights } from '../../lib/bookingValidation';
 import {
   isTerminalStatus,
   type ReservationAuditEntry,
@@ -112,8 +111,6 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
   const isTerminal = isTerminalStatus(reservation.status);
   const isEditable = !isTerminal;
   const nights = diffNights(reservation.checkInDate, reservation.checkOutDate);
-  const todayIso = getTodayIsoDate();
-  const canMarkNoShow = reservation.status === 'RESERVED' && reservation.checkInDate <= todayIso;
   const tags = reservation.specialRequests?.length
     ? reservation.specialRequests
     : reservation.guest.specialRequests ?? [];
@@ -678,20 +675,6 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
                   >
                     <XCircle className="w-3.5 h-3.5" />
                     Cancel
-                  </Button>
-                )}
-                {onMarkNoShow && canMarkNoShow && actionPanel !== 'NO_SHOW' && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setActionPanel('NO_SHOW');
-                      setActionError(null);
-                    }}
-                    className="border-purple-500/40 text-purple-600 dark:text-purple-400 hover:bg-purple-500/10 gap-1 rounded-lg text-xs cursor-pointer"
-                  >
-                    <UserX className="w-3.5 h-3.5" />
-                    No-Show
                   </Button>
                 )}
               </>

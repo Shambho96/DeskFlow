@@ -1,6 +1,7 @@
 import React from 'react';
-import { Clock } from 'lucide-react';
+import { Clock, Key } from 'lucide-react';
 import { cn, formatCurrency } from '../../../lib/utils';
+import { getTodayIsoDate } from '../../../lib/bookingValidation';
 import { Input } from '../../ui/Input';
 import { DatePicker } from '../../ui/DatePicker';
 import { TimePicker } from '../../ui/TimePicker';
@@ -45,6 +46,8 @@ interface Step2StayRoomSelectProps {
   categoryAvailability?: CategoryAvailability[];
   assignAtCheckIn: boolean;
   onToggleAssignAtCheckIn: (val: boolean) => void;
+  bookingMode?: 'RESERVED' | 'INSTANT_CHECK_IN';
+  onBookingModeChange?: (mode: 'RESERVED' | 'INSTANT_CHECK_IN') => void;
   reservationNotes: string;
   onReservationNotesChange: (val: string) => void;
   availableRooms: AvailableRoom[];
@@ -84,6 +87,8 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
   categoryAvailability = [],
   assignAtCheckIn,
   onToggleAssignAtCheckIn,
+  bookingMode,
+  onBookingModeChange,
   reservationNotes,
   onReservationNotesChange,
   availableRooms,
@@ -101,10 +106,23 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
     Boolean(selectedCategory) &&
     (adults > (selectedCategory?.maxAdults ?? 99) || childrenCount > (selectedCategory?.maxChildren ?? 99));
 
+  const isCleaningReservable = (r: AvailableRoom) =>
+    r.roomStatus === 'CLEANING' && r.reason === 'Needs cleaning';
+  const isSelectableForMode = (r: AvailableRoom) => {
+    if (bookingMode === 'INSTANT_CHECK_IN') {
+      return r.isAvailable && r.isReady;
+    }
+    if (bookingMode === 'RESERVED') {
+      return r.isAvailable || isCleaningReservable(r);
+    }
+    return r.isAvailable || isCleaningReservable(r);
+  };
+
   const categoryRooms = availableRooms.filter(
     r => r.categoryId === selectedCategoryId || r.roomNumber === selectedRoomNumber
   );
-  const displayRooms = categoryRooms.length > 0 ? categoryRooms : availableRooms;
+  const rawDisplayRooms = categoryRooms.length > 0 ? categoryRooms : availableRooms;
+  const displayRooms = bookingMode ? rawDisplayRooms.filter(isSelectableForMode) : rawDisplayRooms;
 
   return (
     <div className="space-y-4 text-left">
@@ -117,6 +135,7 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
             variant="input"
             align="start"
             value={checkIn}
+            min={!isCheckInLocked ? getTodayIsoDate() : undefined}
             disabled={isCheckInLocked}
             onChange={onCheckInChange}
             ariaLabel="Check-in Date"
@@ -239,6 +258,47 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
         </div>
       )}
 
+      {/* Booking Mode Toggle: Save as Reserved vs Instant Check-In */}
+      {bookingMode && onBookingModeChange && (
+        <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <span className="block text-xs font-bold text-[var(--foreground)]">Booking Action</span>
+            <span className="block text-[11px] text-[var(--muted-foreground)]">
+              {bookingMode === 'INSTANT_CHECK_IN'
+                ? 'Shows only clean, ready rooms for immediate check-in.'
+                : 'Shows clean & under-cleaning rooms available to reserve.'}
+            </span>
+          </div>
+          <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs shrink-0 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => onBookingModeChange('RESERVED')}
+              className={cn(
+                'px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer',
+                bookingMode === 'RESERVED'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              )}
+            >
+              Save as Reserved
+            </button>
+            <button
+              type="button"
+              onClick={() => onBookingModeChange('INSTANT_CHECK_IN')}
+              className={cn(
+                'px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer inline-flex items-center gap-1',
+                bookingMode === 'INSTANT_CHECK_IN'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              )}
+            >
+              <Key className="w-3 h-3" />
+              <span>Instant Check-In</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Room Category Cards (Strictly 1 room per reservation) */}
       <div>
         <div className="flex items-center justify-between mb-2">
@@ -249,12 +309,14 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           {activeCategories.map(cat => {
             const catAvail = categoryAvailability.find(c => c.categoryId === cat.id);
-            const readyRoomCount = availableRooms.filter(
-              r => r.categoryId === cat.id && r.isAvailable && r.isReady
+            const modeRoomCount = availableRooms.filter(
+              r => r.categoryId === cat.id && isSelectableForMode(r)
             ).length;
             const availCount =
               catAvail && !isRoomsLoading
-                ? Math.min(catAvail.availableCount, readyRoomCount)
+                ? bookingMode === 'INSTANT_CHECK_IN'
+                  ? Math.min(catAvail.availableCount, modeRoomCount)
+                  : modeRoomCount
                 : catAvail?.availableCount;
             const totalCount = catAvail?.totalRooms;
             const isSoldOut = availCount !== undefined && availCount <= 0;
@@ -345,7 +407,11 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <label className="text-xs font-semibold text-[var(--muted-foreground)]">
-            Room Allotment ({nights} Night{nights > 1 ? 's' : ''}: {checkIn} → {checkOut})
+            Room Allotment (
+            {isHourly
+              ? `${bookedHours} Hr${bookedHours > 1 ? 's' : ''}`
+              : `${nights} Night${nights > 1 ? 's' : ''}`}
+            : {checkIn} → {checkOut})
           </label>
           <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--muted)]/60 p-0.5 text-[11px]">
             <button
@@ -387,6 +453,12 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
           <div className="p-4 rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 text-xs text-[var(--muted-foreground)] text-center">
             Checking live room availability for {checkIn} → {checkOut}...
           </div>
+        ) : displayRooms.length === 0 ? (
+          <div className="p-4 rounded-xl border border-dashed border-[var(--border)] bg-[var(--muted)]/20 text-xs text-[var(--muted-foreground)] text-center">
+            {bookingMode === 'INSTANT_CHECK_IN'
+              ? 'No clean, ready rooms in this category right now. Switch to "Save as Reserved" to select rooms under cleaning.'
+              : 'No clean or under-cleaning rooms available in this category for these dates.'}
+          </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {displayRooms.map(rm => {
@@ -395,23 +467,27 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
               const cap = rm.bedCapacity ?? 1;
               const used = rm.activeOccupancyCount ?? 0;
               const bedsLeft = Math.max(0, cap - used);
+              const isCleaning = isCleaningReservable(rm);
+              const canPick = isSelectableForMode(rm);
 
               return (
                 <button
                   key={rm.roomId}
                   type="button"
-                  disabled={!rm.isAvailable}
+                  disabled={!canPick}
                   onClick={() => {
-                    if (rm.isAvailable) onSelectRoomNumber(rm.roomNumber, rm.categoryId ?? undefined);
+                    if (canPick) onSelectRoomNumber(rm.roomNumber, rm.categoryId ?? undefined);
                   }}
                   className={cn(
                     'p-2.5 rounded-xl text-left border transition-all flex flex-col justify-between min-h-[64px]',
                     isSelected
                       ? 'bg-[var(--primary)] text-white border-[var(--primary)] shadow-sm ring-2 ring-[var(--primary)]/30'
-                      : rm.isAvailable
-                        ? isMatchCat
-                          ? 'bg-[var(--primary)]/10 border-[var(--primary)]/40 text-[var(--foreground)] hover:bg-[var(--primary)]/20 cursor-pointer'
-                          : 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]/50 cursor-pointer'
+                      : canPick
+                        ? isCleaning
+                          ? 'bg-orange-500/10 border-orange-500/40 text-[var(--foreground)] hover:bg-orange-500/20 cursor-pointer'
+                          : isMatchCat
+                            ? 'bg-[var(--primary)]/10 border-[var(--primary)]/40 text-[var(--foreground)] hover:bg-[var(--primary)]/20 cursor-pointer'
+                            : 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--muted)]/50 cursor-pointer'
                         : 'bg-[var(--muted)]/40 border-[var(--border)] text-[var(--muted-foreground)] opacity-50 cursor-not-allowed'
                   )}
                 >
@@ -437,21 +513,25 @@ export const Step2StayRoomSelect: React.FC<Step2StayRoomSelectProps> = ({
                     )}
                   </div>
                   <div className="text-[10px] font-semibold mt-1">
-                    {rm.isAvailable ? (
+                    {canPick ? (
                       <span
                         className={
                           isSelected
                             ? 'text-white'
-                            : rm.isReady
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-amber-600 dark:text-amber-400'
+                            : isCleaning
+                              ? 'text-orange-700 dark:text-orange-300'
+                              : rm.isReady
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-amber-600 dark:text-amber-400'
                         }
                       >
-                        {rm.isReady
-                          ? rm.isSharedRoom
-                            ? `✓ ${bedsLeft}/${cap} beds left (${nights}N)`
-                            : `✓ Available (${nights}N)`
-                          : `⚠ ${rm.reason}`}
+                        {isCleaning
+                          ? `Cleaning · OK to reserve (${isHourly ? `${bookedHours}h` : `${nights}N`})`
+                          : rm.isReady
+                            ? rm.isSharedRoom
+                              ? `✓ ${bedsLeft}/${cap} beds left (${isHourly ? `${bookedHours}h` : `${nights}N`})`
+                              : `✓ Clean & Available (${isHourly ? `${bookedHours}h` : `${nights}N`})`
+                            : `⚠ ${rm.reason}`}
                       </span>
                     ) : (
                       <span className="text-[var(--destructive)] truncate">✕ {rm.reason}</span>

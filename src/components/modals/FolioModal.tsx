@@ -7,6 +7,7 @@ import {
   Wallet,
   LogOut,
   Info,
+  XCircle,
 } from 'lucide-react';
 import { useModal } from '../../context/ModalContext';
 import { useOperations } from '../../hooks/useOperations';
@@ -33,7 +34,12 @@ export const FolioModal: React.FC = () => {
   const { isFolioOpen, closeFolio, activeFolioReservation } = useModal();
   const [todayStr] = useState(() => getTodayIsoDate());
 
-  const { fetchGuestFolio, settleFolioPayment, checkOutGuest: backendCheckOut } = useOperations(
+  const {
+    fetchGuestFolio,
+    settleFolioPayment,
+    checkOutGuest: backendCheckOut,
+    cancelReservation: backendCancelReservation,
+  } = useOperations(
     todayStr,
     undefined,
     undefined,
@@ -47,6 +53,10 @@ export const FolioModal: React.FC = () => {
   const [recordingPayment, setRecordingPayment] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
   const [showCheckOutConfirm, setShowCheckOutConfirm] = useState(false);
+  const [showCancelDialog, setShowCancelDialog] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelRetainedInput, setCancelRetainedInput] = useState('0');
+  const [cancelling, setCancelling] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const paymentIdempKeyRef = useRef<string>(makePaymentKey());
@@ -56,7 +66,7 @@ export const FolioModal: React.FC = () => {
     setLiveFolio(folio);
     if (folio) {
       const rem = roundMoneyHalfUp(Math.max(0, folio.balanceDue));
-      setPaymentAmountInput(rem > 0 ? String(rem) : '');
+      setPaymentAmountInput(rem > 0 ? rem.toFixed(2) : '');
     }
     return folio;
   };
@@ -71,6 +81,9 @@ export const FolioModal: React.FC = () => {
     setSuccessMessage(null);
     setErrorMessage(null);
     setShowCheckOutConfirm(false);
+    setShowCancelDialog(false);
+    setCancelReason('');
+    setCancelRetainedInput('0');
     setPaymentMethod('CASH');
   }
 
@@ -90,7 +103,7 @@ export const FolioModal: React.FC = () => {
             setLiveFolio(folio);
             if (folio) {
               const rem = roundMoneyHalfUp(Math.max(0, folio.balanceDue));
-              setPaymentAmountInput(rem > 0 ? String(rem) : '');
+              setPaymentAmountInput(rem > 0 ? rem.toFixed(2) : '');
             }
           }
         })
@@ -134,6 +147,42 @@ export const FolioModal: React.FC = () => {
     reservationStatus === 'CANCELLED' || reservationStatus === 'NO_SHOW';
   const canRecordPayment = Boolean(liveFolio?.id) && balance > 0 && !isCancelledOrNoShow;
   const canCheckOut = reservationStatus === 'CHECKED_IN';
+  const canCancel = reservationStatus === 'RESERVED';
+
+  const handleConfirmCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelReason.trim()) {
+      setErrorMessage('Please enter a reason for cancelling this reservation.');
+      return;
+    }
+    let retainedVal: number | undefined;
+    if (paidAmount > 0) {
+      const parsed = Number(cancelRetainedInput);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > paidAmount) {
+        setErrorMessage(`Retained amount must be between ₹0 and ₹${paidAmount.toFixed(2)}.`);
+        return;
+      }
+      retainedVal = roundMoneyHalfUp(parsed);
+    }
+    setCancelling(true);
+    setErrorMessage(null);
+    try {
+      const updated = await backendCancelReservation({
+        reservationId,
+        reason: cancelReason.trim(),
+        retainedAmount: retainedVal,
+      });
+      setReservationStatus(updated.status || 'CANCELLED');
+      setShowCancelDialog(false);
+      setCancelReason('');
+      await loadFolio(reservationId);
+      setSuccessMessage('Reservation cancelled successfully.');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to cancel reservation.');
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   // Action 1: Record Manual Payment ONLY (never checks guest out)
   const handleRecordPayment = async (e: React.FormEvent) => {
@@ -489,19 +538,19 @@ export const FolioModal: React.FC = () => {
               <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5">
                 <div className="flex-1">
                   <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
-                    Amount Received (₹) — Max {formatCurrency(balance)}
+                    Amount Received (₹) — Max ₹{balance.toLocaleString('en-IN', { minimumFractionDigits: balance % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}
                   </label>
                   <Input
                     type="number"
                     step="0.01"
                     min="0.01"
-                    max={balance}
+                    max={Number(balance.toFixed(2))}
                     value={paymentAmountInput}
                     onChange={e => {
                       setPaymentAmountInput(e.target.value);
                       paymentIdempKeyRef.current = makePaymentKey();
                     }}
-                    placeholder={`Up to ${balance}`}
+                    placeholder={`Up to ${balance.toFixed(2)}`}
                     className="h-9 text-xs font-bold bg-[var(--card)]"
                     required
                   />
@@ -518,9 +567,77 @@ export const FolioModal: React.FC = () => {
               </div>
             </form>
           )}
+          {showCancelDialog && canCancel && (
+            <form
+              onSubmit={handleConfirmCancel}
+              className="p-4 rounded-xl border border-rose-500/35 bg-rose-500/10 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+                  <XCircle className="w-4 h-4" /> Cancel Reservation
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowCancelDialog(false)}
+                  className="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
+                  Reason for Cancellation *
+                </label>
+                <Input
+                  value={cancelReason}
+                  onChange={e => setCancelReason(e.target.value)}
+                  placeholder="Enter why this reservation is being cancelled..."
+                  className="h-9 text-xs bg-[var(--card)]"
+                  required
+                />
+              </div>
+              {paidAmount > 0 && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
+                    Retained Cancellation Fee (₹0 – ₹{paidAmount.toFixed(2)})
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max={Number(paidAmount.toFixed(2))}
+                    step="0.01"
+                    value={cancelRetainedInput}
+                    onChange={e => setCancelRetainedInput(e.target.value)}
+                    className="h-9 text-xs bg-[var(--card)] font-mono"
+                    required
+                  />
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowCancelDialog(false)}
+                  disabled={cancelling}
+                  className="h-8 text-xs rounded-lg cursor-pointer"
+                >
+                  Keep Booking
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={cancelling}
+                  className="h-8 px-3 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+                >
+                  {cancelling ? 'Cancelling...' : 'Confirm Cancel'}
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
 
-        {/* Footer Actions: Print + Close + Separate Check-Out */}
+        {/* Footer Actions: Print + Close + Cancel / Check-Out */}
         <div className="p-4 bg-[var(--muted)]/70 border-t border-[var(--border)] flex flex-wrap justify-between items-center gap-2">
           <Button variant="outline" size="sm" onClick={handlePrint} className="gap-1.5 rounded-xl cursor-pointer">
             <Printer className="w-4 h-4" /> Print Invoice
@@ -531,11 +648,28 @@ export const FolioModal: React.FC = () => {
               variant="ghost"
               size="sm"
               onClick={closeFolio}
-              disabled={recordingPayment || checkingOut}
+              disabled={recordingPayment || checkingOut || cancelling}
               className="cursor-pointer"
             >
               Close
             </Button>
+
+            {canCancel && !showCancelDialog && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setCancelReason('');
+                  setCancelRetainedInput('0');
+                  setErrorMessage(null);
+                  setShowCancelDialog(true);
+                }}
+                disabled={recordingPayment || cancelling}
+                className="border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 font-bold gap-1.5 rounded-xl cursor-pointer"
+              >
+                <XCircle className="w-4 h-4" /> Cancel
+              </Button>
+            )}
 
             {canCheckOut && (
               showCheckOutConfirm ? (
