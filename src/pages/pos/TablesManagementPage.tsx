@@ -11,9 +11,27 @@ import {
   X,
   Loader2,
   AlertCircle,
+  Users,
 } from 'lucide-react';
+import { cn, formatCurrency } from '../../lib/utils';
+import { getRoomStatusTheme, type RoomVisualStatus } from '../../lib/roomStatusTheme';
+import { Button } from '../../components/ui/Button';
 import { usePos } from '../../hooks/usePos';
 import type { PosFloor, PosTable } from '../../types/pos';
+
+function getTableStatusTheme(status: PosTable['status']) {
+  const mapped: Record<PosTable['status'], { visual: RoomVisualStatus; label: string }> = {
+    VACANT: { visual: 'AVAILABLE', label: 'Vacant' },
+    OCCUPIED: { visual: 'OCCUPIED', label: 'Occupied' },
+    BILLING: { visual: 'CLEANING', label: 'Billing' },
+    CLEANING: { visual: 'RESERVED', label: 'Cleaning' },
+  };
+  const entry = mapped[status] ?? { visual: 'AVAILABLE' as RoomVisualStatus, label: status };
+  return {
+    ...getRoomStatusTheme(entry.visual),
+    label: entry.label,
+  };
+}
 
 export const TablesManagementPage: React.FC = () => {
   const navigate = useNavigate();
@@ -38,6 +56,7 @@ export const TablesManagementPage: React.FC = () => {
   });
 
   const [activeFloorId, setActiveFloorId] = useState<number | 'ALL'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | PosTable['status']>('ALL');
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -54,10 +73,25 @@ export const TablesManagementPage: React.FC = () => {
   const [tableFloorId, setTableFloorId] = useState<number>(0);
   const [tableCapacity, setTableCapacity] = useState('4');
 
-  const filteredTables = useMemo(() => {
+  const floorTables = useMemo(() => {
     if (activeFloorId === 'ALL') return tables;
     return tables.filter(t => t.floorId === activeFloorId);
   }, [tables, activeFloorId]);
+
+  const filteredTables = useMemo(() => {
+    if (statusFilter === 'ALL') return floorTables;
+    return floorTables.filter(t => t.status === statusFilter);
+  }, [floorTables, statusFilter]);
+
+  const statusCounts = useMemo(
+    () => ({
+      VACANT: floorTables.filter(t => t.status === 'VACANT').length,
+      OCCUPIED: floorTables.filter(t => t.status === 'OCCUPIED').length,
+      BILLING: floorTables.filter(t => t.status === 'BILLING').length,
+      CLEANING: floorTables.filter(t => t.status === 'CLEANING').length,
+    }),
+    [floorTables]
+  );
 
   // Statistics
   const totalTables = tables.length;
@@ -230,10 +264,10 @@ export const TablesManagementPage: React.FC = () => {
           <span className="text-[11px] font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">
             Total Capacity
           </span>
-          <p className="text-xl font-black text-[var(--foreground)] tabular-nums">
+          <p className="text-xl font-bold text-[var(--foreground)] tabular-nums">
             {totalTables} Tables
           </p>
-          <p className="text-[10px] text-[var(--muted-foreground)]">
+          <p className="text-[11px] text-[var(--muted-foreground)]">
             Across {floors.length} {floors.length === 1 ? 'floor' : 'floors'}
           </p>
         </div>
@@ -242,30 +276,32 @@ export const TablesManagementPage: React.FC = () => {
           <span className="text-[11px] font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">
             Occupancy Rate
           </span>
-          <p className="text-xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+          <p className="text-xl font-bold text-[var(--primary)] tabular-nums">
             {occupancyPct}%
           </p>
-          <p className="text-[10px] text-blue-500">{occupiedCount} tables currently seated</p>
+          <p className="text-[11px] text-[var(--muted-foreground)]">
+            {occupiedCount} tables currently seated
+          </p>
         </div>
 
         <div className="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1">
           <span className="text-[11px] font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">
             Active Seated Guests
           </span>
-          <p className="text-xl font-black text-purple-600 dark:text-purple-400 tabular-nums">
+          <p className="text-xl font-bold text-[var(--foreground)] tabular-nums">
             {totalSeatedGuests} Covers
           </p>
-          <p className="text-[10px] text-purple-500">Dining in outlet restaurants</p>
+          <p className="text-[11px] text-[var(--muted-foreground)]">Dining in outlet restaurants</p>
         </div>
 
         <div className="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1">
           <span className="text-[11px] font-semibold text-[var(--muted-foreground)] uppercase tracking-wider">
             Active Table Revenue
           </span>
-          <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-            ₹{totalActiveRevenue.toFixed(2)}
+          <p className="text-xl font-bold text-[var(--chart-1)] tabular-nums">
+            {formatCurrency(totalActiveRevenue)}
           </p>
-          <p className="text-[10px] text-emerald-500">Unbilled running table charges</p>
+          <p className="text-[11px] text-[var(--muted-foreground)]">Unbilled running table charges</p>
         </div>
       </div>
 
@@ -343,7 +379,43 @@ export const TablesManagementPage: React.FC = () => {
         })}
       </div>
 
-      {/* ─── TABLES GRID ─────────────────────────────────────────────────────── */}
+      {/* ─── ROOM-BOARD STYLE STATUS LEGEND ──────────────────────────────────── */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+        {(['VACANT', 'OCCUPIED', 'BILLING', 'CLEANING'] as const).map(st => {
+          const theme = getTableStatusTheme(st);
+          const count = statusCounts[st];
+          const isActive = statusFilter === st;
+          return (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(prev => (prev === st ? 'ALL' : st))}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg transition-colors cursor-pointer',
+                isActive
+                  ? 'bg-[var(--muted)] font-bold text-[var(--foreground)]'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              )}
+            >
+              <span className={cn('w-2 h-2 rounded-full shrink-0', theme.dot)} />
+              <span>
+                {theme.label} ({count})
+              </span>
+            </button>
+          );
+        })}
+        {statusFilter !== 'ALL' && (
+          <button
+            type="button"
+            onClick={() => setStatusFilter('ALL')}
+            className="text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+          >
+            Show all
+          </button>
+        )}
+      </div>
+
+      {/* ─── TABLES GRID (ROOM BOARD CARD STYLE) ─────────────────────────────── */}
       {isFloorPlanLoading ? (
         <div className="py-16 text-center text-xs text-[var(--muted-foreground)] bg-[var(--card)] border border-[var(--border)] rounded-xl">
           <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[var(--primary)]" />
@@ -351,7 +423,7 @@ export const TablesManagementPage: React.FC = () => {
         </div>
       ) : filteredTables.length === 0 ? (
         <div className="py-16 text-center text-xs text-[var(--muted-foreground)] bg-[var(--card)] border border-[var(--border)] rounded-xl space-y-2">
-          <p className="font-bold text-[var(--foreground)]">No tables configured for this outlet yet</p>
+          <p className="font-bold text-[var(--foreground)]">No tables match this view</p>
           <p>
             Click <strong>Add Floor</strong> (e.g. Main Dining, Rooftop) and then <strong>Add Table</strong> to set up your floor plan.
           </p>
@@ -363,45 +435,32 @@ export const TablesManagementPage: React.FC = () => {
             const isOccupied = tbl.status === 'OCCUPIED';
             const isBilling = tbl.status === 'BILLING';
             const isCleaning = tbl.status === 'CLEANING';
+            const statusTheme = getTableStatusTheme(tbl.status);
 
             return (
               <div
                 key={tbl.id}
-                className={`p-4 rounded-lg border transition-all duration-150 flex flex-col justify-between space-y-4 shadow-xs select-none ${
-                  isVacant
-                    ? 'bg-emerald-500/5 border-emerald-500/30 hover:border-emerald-500/60'
-                    : isOccupied
-                    ? 'bg-blue-500/5 border-blue-500/40 hover:border-blue-500/70 shadow-sm'
-                    : isBilling
-                    ? 'bg-amber-500/10 border-amber-500/50 hover:border-amber-500'
-                    : 'bg-purple-500/5 border-purple-500/30'
-                }`}
+                className={cn(
+                  'group relative flex flex-col justify-between p-4 rounded-lg border shadow-2xs transition-all duration-150 hover:shadow-sm select-none overflow-hidden min-w-0 min-h-[144px]',
+                  statusTheme.bg,
+                  statusTheme.border
+                )}
               >
-                <div>
-                  {/* Top: Table Number, Status Pill & Edit/Delete */}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-base font-black text-[var(--foreground)] tracking-tight">
+                <div className="space-y-1 min-w-0">
+                  {/* Line 1: Bold Table # + Seats + Quiet Edit/Delete */}
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="font-bold text-base tracking-tight text-[var(--foreground)] truncate min-w-0 tabular-nums">
                       {tbl.tableNumber}
                     </span>
-                    <div className="flex items-center gap-1">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                          isVacant
-                            ? 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30'
-                            : isOccupied
-                            ? 'bg-blue-500/15 text-blue-600 border-blue-500/30'
-                            : isBilling
-                            ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/40'
-                            : 'bg-purple-500/15 text-purple-600 border-purple-500/30'
-                        }`}
-                      >
-                        {tbl.status}
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <span className="text-[10px] font-medium text-[var(--muted-foreground)] mr-0.5 tabular-nums">
+                        {tbl.capacity}s
                       </span>
                       <button
                         type="button"
                         onClick={() => openEditTableModal(tbl)}
                         title="Edit table"
-                        className="p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)] cursor-pointer"
+                        className="p-1 rounded-md opacity-0 group-hover:opacity-100 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)] transition-opacity cursor-pointer"
                       >
                         <Pencil className="w-3 h-3" />
                       </button>
@@ -409,104 +468,96 @@ export const TablesManagementPage: React.FC = () => {
                         type="button"
                         onClick={() => void handleDeleteTable(tbl.id)}
                         title="Delete table"
-                        className="p-1 rounded-md text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                        className="p-1 rounded-md opacity-0 group-hover:opacity-100 text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 transition-opacity cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
                     </div>
                   </div>
 
-                  <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                    {tbl.sectionName} &bull; {tbl.capacity} Seats
+                  {/* Line 2: Floor / Section */}
+                  <p className="text-xs text-[var(--muted-foreground)] truncate leading-snug">
+                    {tbl.sectionName} &middot; {tbl.capacity} Seats
                   </p>
 
-                  {/* Occupied Meta Details */}
-                  {isOccupied && (
-                    <div className="mt-3 p-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs space-y-1">
-                      <div className="flex justify-between text-[var(--muted-foreground)]">
-                        <span>Order Ref:</span>
-                        <span className="font-bold text-[var(--foreground)]">
-                          {tbl.currentOrderNumber || 'Active'}
+                  {/* Line 3: Active Order / Covers / Running Bill */}
+                  {(isOccupied || isBilling) && (
+                    <p className="text-xs font-semibold text-[var(--foreground)] truncate flex items-center justify-between gap-1.5 pt-1 min-w-0">
+                      <span className="inline-flex items-center gap-1 truncate min-w-0">
+                        <Users className="w-3 h-3 shrink-0 text-[var(--muted-foreground)]" />
+                        <span className="truncate">
+                          {tbl.currentOrderNumber || `${tbl.seatedGuests || 1} Guests`}
                         </span>
-                      </div>
-                      <div className="flex justify-between text-[var(--muted-foreground)]">
-                        <span>Seated Covers:</span>
-                        <span className="font-semibold text-[var(--foreground)]">
-                          {tbl.seatedGuests || 1} Guests
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-[var(--muted-foreground)]">
-                        <span>Active Bill:</span>
-                        <span className="font-black text-blue-600 dark:text-blue-400 tabular-nums">
-                          ₹{(tbl.activeTotal ?? 0).toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {isBilling && (
-                    <div className="mt-3 p-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-xs text-amber-900 dark:text-amber-200">
-                      <p className="font-bold flex items-center gap-1.5 tabular-nums">
-                        <Receipt className="w-3.5 h-3.5" />
-                        <span>Bill Requested &bull; ₹{(tbl.activeTotal ?? 0).toFixed(2)}</span>
-                      </p>
-                    </div>
+                      </span>
+                      <span className="font-bold tabular-nums shrink-0 text-[var(--foreground)]">
+                        {formatCurrency(tbl.activeTotal ?? 0)}
+                      </span>
+                    </p>
                   )}
                 </div>
 
-                {/* Action Buttons */}
-                <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2">
-                  {isVacant && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenPosForTable(tbl.tableNumber)}
-                      className="w-full py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Seat &amp; Order</span>
-                    </button>
-                  )}
+                {/* Bottom row: Clean colored status text + compact action */}
+                <div className="flex items-center justify-between gap-2 pt-3 mt-1">
+                  <span className={cn('text-xs font-bold truncate', statusTheme.accentText)}>
+                    {statusTheme.label}
+                  </span>
 
-                  {isOccupied && (
-                    <div className="w-full flex items-center gap-2">
-                      <button
-                        type="button"
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isVacant && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         onClick={() => handleOpenPosForTable(tbl.tableNumber)}
-                        className="flex-1 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-xs transition-all cursor-pointer"
+                        className="h-7 px-2.5 text-[11px] font-semibold text-[var(--primary)] hover:bg-[var(--primary)]/10 gap-1 rounded-md cursor-pointer"
                       >
-                        + Add Dishes
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void updateTableStatus(tbl.id, 'BILLING')}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--muted)] hover:bg-[var(--muted)]/80 text-[var(--foreground)] transition-colors cursor-pointer"
+                        <Plus className="w-3.5 h-3.5" /> Seat
+                      </Button>
+                    )}
+
+                    {isOccupied && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleOpenPosForTable(tbl.tableNumber)}
+                          className="h-7 px-2.5 text-[11px] font-semibold text-[var(--primary)] hover:bg-[var(--primary)]/10 rounded-md cursor-pointer"
+                        >
+                          + Order
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void updateTableStatus(tbl.id, 'BILLING')}
+                          title="Request Bill"
+                          className="h-7 w-7 p-0 text-[var(--muted-foreground)] hover:text-[var(--chart-3)] hover:bg-[var(--chart-3)]/10 rounded-md cursor-pointer"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                        </Button>
+                      </>
+                    )}
+
+                    {isBilling && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleOpenPosForTable(tbl.tableNumber)}
+                        className="h-7 px-2.5 text-[11px] font-semibold text-[var(--chart-3)] hover:bg-[var(--chart-3)]/10 gap-1 rounded-md cursor-pointer"
                       >
-                        Request Bill
-                      </button>
-                    </div>
-                  )}
+                        <Receipt className="w-3.5 h-3.5" /> Settle
+                      </Button>
+                    )}
 
-                  {isBilling && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenPosForTable(tbl.tableNumber)}
-                      className="w-full py-2 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Receipt className="w-3.5 h-3.5" />
-                      <span>Settle &bull; ₹{(tbl.activeTotal ?? 0).toFixed(2)}</span>
-                    </button>
-                  )}
-
-                  {isCleaning && (
-                    <button
-                      type="button"
-                      onClick={() => void updateTableStatus(tbl.id, 'VACANT')}
-                      className="w-full py-2 rounded-lg text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Mark Clean &amp; Vacant</span>
-                    </button>
-                  )}
+                    {isCleaning && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void updateTableStatus(tbl.id, 'VACANT')}
+                        className="h-7 px-2.5 text-[11px] font-semibold text-[var(--chart-4)] hover:bg-[var(--chart-4)]/10 gap-1 rounded-md cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Clean
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             );
