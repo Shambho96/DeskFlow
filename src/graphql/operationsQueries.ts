@@ -156,6 +156,8 @@ export const GET_OPERATIONS_TAPE_CHART = `
         id
         roomNumber
         floorId
+        floorNumber
+        floorName
         buildingId
         categoryName
         effectivePrice

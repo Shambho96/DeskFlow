@@ -59,9 +59,16 @@ export const RoomCategoriesTab: React.FC<RoomCategoriesTabProps> = ({
                     {cat.roomCount} room{cat.roomCount !== 1 ? 's' : ''} assigned
                   </span>
                 </div>
-                <span className="text-sm font-black font-mono text-[var(--primary)]">
-                  {formatCurrency(cat.basePrice)}<span className="text-[10px] text-[var(--muted-foreground)] font-normal">/night</span>
-                </span>
+                <div className="text-right">
+                  <span className="text-sm font-black font-mono text-[var(--primary)] block">
+                    {formatCurrency(cat.basePrice)}<span className="text-[10px] text-[var(--muted-foreground)] font-normal">/night</span>
+                  </span>
+                  {cat.hourlyRate != null && (
+                    <span className="text-[10px] font-bold font-mono text-amber-600 dark:text-amber-400">
+                      {formatCurrency(cat.hourlyRate)}/hr
+                    </span>
+                  )}
+                </div>
               </CardHeader>
 
               <CardContent className="p-4 space-y-3 text-xs">
