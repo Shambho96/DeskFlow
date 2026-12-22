@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { DollarSign, CreditCard, QrCode, Lock, Printer, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useModal } from '../../context/ModalContext';
-import { useHotel } from '../../context/HotelContext';
+import { useUser } from '../../hooks/useUser';
 import { useNightAudit } from '../../hooks/useOperations';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
@@ -11,7 +11,7 @@ import { formatCurrency } from '../../lib/utils';
 
 export const ShiftCloseModal: React.FC = () => {
   const { isShiftCloseOpen, closeShiftClose } = useModal();
-  const { cashRegister } = useHotel();
+  const { user } = useUser();
   const { preview, runNightAudit } = useNightAudit(undefined, isShiftCloseOpen);
 
   const [discrepancy, setDiscrepancy] = useState<number>(0);
@@ -20,7 +20,11 @@ export const ShiftCloseModal: React.FC = () => {
   // Inline success state — avoids alert() which exits browser fullscreen
   const [closed, setClosed] = useState(false);
 
-  const totalDrawerCash = cashRegister.startingFloat + cashRegister.cashCollected;
+  const staffName = user?.name || user?.email || 'Front Desk';
+  const cashCollected = preview?.cashCollected ?? 0;
+  const cardCollected = preview?.cardCollected ?? 0;
+  const upiCollected = preview?.upiCollected ?? 0;
+  const totalPayments = preview?.totalPayments ?? 0;
 
   const handleCloseShift = async () => {
     setSubmitting(true);
@@ -51,7 +55,7 @@ export const ShiftCloseModal: React.FC = () => {
               <Lock className="w-5 h-5 text-[var(--primary)]" /> Close Shift Register & Audit
             </DialogTitle>
             <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-              Receptionist: <span className="font-bold text-[var(--foreground)]">{cashRegister.activeReceptionist}</span>
+              Staff: <span className="font-bold text-[var(--foreground)]">{staffName}</span>
             </p>
           </DialogHeader>
         </div>
@@ -59,26 +63,22 @@ export const ShiftCloseModal: React.FC = () => {
         <div className="p-6 space-y-4 text-left text-xs">
           {/* Breakdown Box */}
           <div className="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5">
-            <div className="flex justify-between items-center">
-              <span className="text-[var(--muted-foreground)]">Starting Opening Float:</span>
-              <span className="font-mono font-bold text-[var(--foreground)]">{formatCurrency(cashRegister.startingFloat)}</span>
-            </div>
             <div className="flex justify-between items-center text-[var(--foreground)]">
-              <span className="flex items-center gap-1"><DollarSign className="w-3.5 h-3.5 text-[var(--primary)]" /> Cash Collected:</span>
-              <span className="font-mono font-bold">+ {formatCurrency(cashRegister.cashCollected)}</span>
+              <span className="flex items-center gap-1"><DollarSign className="w-3.5 h-3.5 text-[var(--primary)]" /> Cash Collected Today:</span>
+              <span className="font-mono font-bold">+ {formatCurrency(cashCollected)}</span>
             </div>
             <div className="flex justify-between items-center text-[var(--foreground)]">
               <span className="flex items-center gap-1"><CreditCard className="w-3.5 h-3.5 text-[var(--muted-foreground)]" /> Card Terminals:</span>
-              <span className="font-mono font-bold">{formatCurrency(cashRegister.cardSettled)}</span>
+              <span className="font-mono font-bold">{formatCurrency(cardCollected)}</span>
             </div>
             <div className="flex justify-between items-center text-[var(--foreground)]">
               <span className="flex items-center gap-1"><QrCode className="w-3.5 h-3.5 text-[var(--muted-foreground)]" /> UPI QR Receipts:</span>
-              <span className="font-mono font-bold">{formatCurrency(cashRegister.upiCollected)}</span>
+              <span className="font-mono font-bold">{formatCurrency(upiCollected)}</span>
             </div>
 
             <div className="pt-2 border-t border-[var(--border)] flex justify-between items-center text-sm font-extrabold text-[var(--foreground)]">
-              <span>Expected Cash in Drawer:</span>
-              <span className="text-[var(--primary)] font-mono">{formatCurrency(totalDrawerCash)}</span>
+              <span>Total Payments Collected:</span>
+              <span className="text-[var(--primary)] font-mono">{formatCurrency(totalPayments)}</span>
             </div>
           </div>
 
@@ -134,7 +134,7 @@ export const ShiftCloseModal: React.FC = () => {
           {closed ? (
             <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] font-semibold text-xs">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              Shift Closed for {cashRegister.activeReceptionist}! Closing...
+              Night Audit Closed by {staffName}! Closing...
             </div>
           ) : (
             <>

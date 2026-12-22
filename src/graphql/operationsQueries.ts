@@ -757,6 +757,10 @@ export const GET_NIGHT_AUDIT_PREVIEW = `
       adr
       revpar
       openPosCount
+      cashCollected
+      cardCollected
+      upiCollected
+      totalPayments
       noShowCandidates {
         id
         reservationCode

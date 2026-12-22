@@ -439,6 +439,10 @@ export interface NightAuditPreview {
   adr: number;
   revpar: number;
   openPosCount: number;
+  cashCollected?: number;
+  cardCollected?: number;
+  upiCollected?: number;
+  totalPayments?: number;
   noShowCandidates: Array<{
     id: number;
     reservationCode: string;
