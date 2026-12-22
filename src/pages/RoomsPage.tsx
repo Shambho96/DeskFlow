@@ -84,6 +84,7 @@ export const RoomsPage: React.FC = () => {
   const [selectedDrawerRoom, setSelectedDrawerRoom] = useState<BackendRoom | null>(null);
   const [newItemPopoverOpen, setNewItemPopoverOpen] = useState(false);
   const [quickStatusFilter, setQuickStatusFilter] = useState<'ALL' | LiveRoomStatus>('ALL');
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const displayedFloors = useMemo(() => {
     if (activeBuildingId === 'ALL') return backendFloors;
@@ -379,6 +380,7 @@ export const RoomsPage: React.FC = () => {
     const nextStatus = statusOrder[(currentIdx + 1) % statusOrder.length];
 
     try {
+      setActionError(null);
       await apiUpdateRoomStatus(Number(item.roomId), nextStatus);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to update room status.');
@@ -390,6 +392,7 @@ export const RoomsPage: React.FC = () => {
     const currentIdx = statusOrder.indexOf(rm.status);
     const nextStatus = statusOrder[(currentIdx + 1) % statusOrder.length];
     try {
+      setActionError(null);
       await apiUpdateRoomStatus(rm.id, nextStatus);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to update room status.');
@@ -399,6 +402,7 @@ export const RoomsPage: React.FC = () => {
   const handleDeleteRoom = async (roomId: number, roomNumber: string) => {
     if (!confirm(`Are you sure you want to delete room "${roomNumber}"?`)) return;
     try {
+      setActionError(null);
       await apiDeleteRoom(roomId);
       if (selectedItemId) setSelectedItemId(null);
     } catch (err: any) {
@@ -409,6 +413,7 @@ export const RoomsPage: React.FC = () => {
   const handleDeleteCategory = async (catId: number, catName: string) => {
     if (!confirm(`Delete category "${catName}"? Rooms assigned will keep baseline rates.`)) return;
     try {
+      setActionError(null);
       await deleteRoomCategory(catId);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to delete category.');
@@ -538,6 +543,19 @@ export const RoomsPage: React.FC = () => {
 
   return (
     <div className="space-y-4 text-left select-none pb-8 font-sans">
+      {actionError && (
+        <div className="p-3 rounded-xl bg-[var(--destructive)]/15 border border-[var(--destructive)]/30 text-[var(--destructive)] text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-[11px] font-bold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* ─── ZONE 1: PAGE HEADER & PRIMARY CREATION ACTIONS ────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div>

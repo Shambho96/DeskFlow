@@ -18,12 +18,16 @@ import {
   FileSpreadsheet,
   FileText,
   UtensilsCrossed,
+  XCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn, formatCurrency } from '../../lib/utils';
 import { graphqlRequest } from '../../lib/graphql';
 import { promoteWaitlistReservation } from '../../hooks/useOperations';
 import { diffNights } from '../../lib/bookingValidation';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
 import {
   isTerminalStatus,
   type BookingSource,
@@ -174,6 +178,11 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
 }) => {
   // View Details Dialog State
   const [selectedReservationId, setSelectedReservationId] = useState<number | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<ReservationRecord | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelRetained, setCancelRetained] = useState('0');
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [isColsMenuOpen, setIsColsMenuOpen] = useState(false);
   const colsMenuRef = useRef<HTMLDivElement | null>(null);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
@@ -656,7 +665,10 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                           {res.checkInDate.slice(5)} → {res.checkOutDate.slice(5)}
                         </div>
                         <div className="text-[11px] text-[var(--muted-foreground)]">
-                          {nights}N · {res.adultsCount}A{res.childrenCount > 0 ? ` ${res.childrenCount}C` : ''}
+                          {res.isHourlyBooking || res.checkInDate === res.checkOutDate
+                            ? `${res.bookedHours || 1}h Hourly`
+                            : `${nights}N`}{' '}
+                          · {res.adultsCount}A{res.childrenCount > 0 ? ` ${res.childrenCount}C` : ''}
                         </div>
                       </td>
                       )}
@@ -841,6 +853,23 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                               )}
                             </button>
                           )}
+                          {res.status === 'RESERVED' && onCancelReservation && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                setCancelTarget(res);
+                                setCancelReason('');
+                                setCancelRetained('0');
+                                setCancelError(null);
+                              }}
+                              className="px-2 py-1 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                              title="Cancel Reservation"
+                            >
+                              <XCircle className="w-3 h-3" />
+                              <span>Cancel</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={e => {
@@ -944,6 +973,122 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
         onMarkNoShow={onMarkNoShow}
         onFetchHistory={onFetchHistory}
       />
+
+      {/* ─── CANCEL RESERVATION REASON DIALOG ───────────────────────────────── */}
+      <Dialog
+        open={Boolean(cancelTarget)}
+        onOpenChange={open => {
+          if (!open && !cancelSubmitting) {
+            setCancelTarget(null);
+            setCancelError(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 space-y-4">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-rose-600 dark:text-rose-400">
+              <XCircle className="w-4 h-4" />
+              <span>Cancel Reservation {cancelTarget?.reservationCode}</span>
+            </DialogTitle>
+          </DialogHeader>
+
+          {cancelError && (
+            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold">
+              {cancelError}
+            </div>
+          )}
+
+          <form
+            onSubmit={async e => {
+              e.preventDefault();
+              if (!cancelTarget || !onCancelReservation) return;
+              if (!cancelReason.trim()) {
+                setCancelError('Please enter why this reservation is being cancelled.');
+                return;
+              }
+              let retainedVal: number | undefined;
+              const paid = Number(cancelTarget.paidAmount || 0);
+              if (paid > 0) {
+                const parsed = Number(cancelRetained);
+                if (!Number.isFinite(parsed) || parsed < 0 || parsed > paid) {
+                  setCancelError(`Retained fee must be between ₹0 and ₹${paid.toFixed(2)}.`);
+                  return;
+                }
+                retainedVal = Number(parsed.toFixed(2));
+              }
+              setCancelSubmitting(true);
+              setCancelError(null);
+              try {
+                await onCancelReservation(cancelTarget.id, cancelReason.trim(), retainedVal);
+                setCancelTarget(null);
+                setCancelReason('');
+              } catch (err: any) {
+                setCancelError(err?.message || 'Failed to cancel reservation.');
+              } finally {
+                setCancelSubmitting(false);
+              }
+            }}
+            className="space-y-3 text-left"
+          >
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Guest: <strong className="text-[var(--foreground)]">{cancelTarget?.guest.fullName}</strong> (
+              {cancelTarget?.checkInDate} → {cancelTarget?.checkOutDate})
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
+                Reason for Cancellation *
+              </label>
+              <Input
+                value={cancelReason}
+                onChange={e => setCancelReason(e.target.value)}
+                placeholder="e.g. Guest travel plans changed"
+                className="h-9 text-xs rounded-xl"
+                autoFocus
+                required
+              />
+            </div>
+
+            {cancelTarget && Number(cancelTarget.paidAmount || 0) > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
+                  Retained Cancellation Fee (₹0 – ₹{Number(cancelTarget.paidAmount).toFixed(2)})
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  max={Number(Number(cancelTarget.paidAmount).toFixed(2))}
+                  step="0.01"
+                  value={cancelRetained}
+                  onChange={e => setCancelRetained(e.target.value)}
+                  className="h-9 text-xs font-mono rounded-xl"
+                  required
+                />
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCancelTarget(null)}
+                disabled={cancelSubmitting}
+                className="rounded-xl text-xs cursor-pointer"
+              >
+                Keep Booking
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={cancelSubmitting}
+                className="rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+              >
+                {cancelSubmitting ? 'Cancelling...' : 'Confirm Cancel'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

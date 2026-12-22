@@ -214,50 +214,19 @@ export const TaxRulesTab: React.FC = () => {
         </div>
       )}
 
-      {/* Property Tax Identity & Toggles */}
+      {/* Property Tax Compliance Toggles (GSTIN / Legal Name / State live on Property Identity & Tax tab) */}
       <div className="p-4 rounded-2xl bg-[var(--muted)]/25 border border-[var(--border)] space-y-4">
-        <div className="flex items-center gap-2 text-xs font-bold text-[var(--foreground)]">
-          <Building2 className="w-4 h-4 text-[var(--primary)]" />
-          <span>Outlet GST Identity &amp; Compliance</span>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 text-xs font-bold text-[var(--foreground)]">
+            <Building2 className="w-4 h-4 text-[var(--primary)]" />
+            <span>Outlet GST Compliance &amp; Pricing Mode</span>
+          </div>
+          <span className="text-[11px] text-[var(--muted-foreground)]">
+            Manage GSTIN, Legal Name &amp; State under <strong>Property Identity &amp; Tax</strong>.
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
-              GSTIN Number
-            </label>
-            <Input
-              value={settings.gstin || ''}
-              onChange={e => updateSettingsField('gstin', e.target.value.toUpperCase())}
-              placeholder="e.g. 24ABCDE1234F1Z5"
-              className="h-8 text-xs font-mono rounded-xl bg-[var(--background)]"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
-              Legal Business Name
-            </label>
-            <Input
-              value={settings.legalName || ''}
-              onChange={e => updateSettingsField('legalName', e.target.value)}
-              placeholder="e.g. Mastiff Hospitality Pvt Ltd"
-              className="h-8 text-xs rounded-xl bg-[var(--background)]"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
-              State
-            </label>
-            <Input
-              value={settings.stateName || ''}
-              onChange={e => updateSettingsField('stateName', e.target.value)}
-              placeholder="e.g. Gujarat"
-              className="h-8 text-xs rounded-xl bg-[var(--background)]"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
           <button
             type="button"
             onClick={() => updateSettingsField('isSpecifiedPremises', !settings.isSpecifiedPremises)}
@@ -317,6 +286,36 @@ export const TaxRulesTab: React.FC = () => {
               </div>
             </div>
           </button>
+
+          <button
+            type="button"
+            onClick={() => updateSettingsField('isTaxInclusive', !settings.isTaxInclusive)}
+            className={cn(
+              'p-3 rounded-xl border text-left flex items-start gap-2.5 transition-colors cursor-pointer',
+              settings.isTaxInclusive
+                ? 'bg-[var(--primary)]/10 border-[var(--primary)]/40'
+                : 'bg-[var(--background)] border-[var(--border)] hover:bg-[var(--muted)]/40'
+            )}
+          >
+            <span
+              className={cn(
+                'w-4 h-4 mt-0.5 rounded-md border flex items-center justify-center shrink-0',
+                settings.isTaxInclusive
+                  ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-foreground)]'
+                  : 'border-[var(--border)] bg-[var(--card)]'
+              )}
+            >
+              {settings.isTaxInclusive && <Check className="w-3 h-3" />}
+            </span>
+            <div>
+              <div className="text-xs font-bold text-[var(--foreground)]">
+                Tax-Inclusive Pricing
+              </div>
+              <div className="text-[11px] text-[var(--muted-foreground)]">
+                Treat room &amp; folio prices as already including GST (no extra tax added on top).
+              </div>
+            </div>
+          </button>
         </div>
       </div>
 
@@ -360,10 +359,10 @@ export const TaxRulesTab: React.FC = () => {
                         type="number"
                         min={0}
                         step="0.01"
-                        value={rule.minAmount ?? ''}
+                        value={rule.minAmount != null ? Number(rule.minAmount.toFixed(2)) : ''}
                         onChange={e =>
                           updateRule(idx, {
-                            minAmount: e.target.value === '' ? null : Number(e.target.value),
+                            minAmount: e.target.value === '' ? null : Number(Number(e.target.value).toFixed(2)),
                           })
                         }
                         className="h-7 w-24 text-xs rounded-lg bg-[var(--background)] tabular-nums"
@@ -375,10 +374,10 @@ export const TaxRulesTab: React.FC = () => {
                         min={0}
                         step="0.01"
                         placeholder="No limit"
-                        value={rule.maxAmount ?? ''}
+                        value={rule.maxAmount != null ? Number(rule.maxAmount.toFixed(2)) : ''}
                         onChange={e =>
                           updateRule(idx, {
-                            maxAmount: e.target.value === '' ? null : Number(e.target.value),
+                            maxAmount: e.target.value === '' ? null : Number(Number(e.target.value).toFixed(2)),
                           })
                         }
                         className="h-7 w-24 text-xs rounded-lg bg-[var(--background)] tabular-nums"
@@ -390,8 +389,8 @@ export const TaxRulesTab: React.FC = () => {
                         min={0}
                         max={50}
                         step="0.5"
-                        value={rule.gstRate}
-                        onChange={e => updateRule(idx, { gstRate: Number(e.target.value) || 0 })}
+                        value={Number(rule.gstRate.toFixed(2))}
+                        onChange={e => updateRule(idx, { gstRate: Number(Number(e.target.value).toFixed(2)) || 0 })}
                         className="h-7 w-20 text-xs font-bold rounded-lg bg-[var(--background)] tabular-nums"
                       />
                     </td>

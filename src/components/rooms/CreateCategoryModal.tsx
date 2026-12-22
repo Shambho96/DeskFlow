@@ -34,6 +34,7 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [basePrice, setBasePrice] = useState<number>(3500);
+  const [hourlyRate, setHourlyRate] = useState<string>('');
   const [maxAdults, setMaxAdults] = useState<number>(2);
   const [maxChildren, setMaxChildren] = useState<number>(1);
   const [baseAdults, setBaseAdults] = useState<number>(2);
@@ -82,6 +83,7 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
         name: name.trim(),
         code: code.trim().toUpperCase() || undefined,
         basePrice: Number(basePrice),
+        hourlyRate: hourlyRate.trim() !== '' ? Number(hourlyRate) : undefined,
         maxAdults: Number(maxAdults),
         maxChildren: Number(maxChildren),
         baseAdults: Number(baseAdults),
@@ -148,7 +150,7 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">
                   Base Price (₹/Night) *
@@ -161,6 +163,21 @@ export const CreateCategoryModal: React.FC<CreateCategoryModalProps> = ({
                   onChange={e => setBasePrice(Number(e.target.value))}
                   className="h-9 font-bold font-mono text-xs rounded-xl"
                   required
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">
+                  Hourly Rate (₹/Hr)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="10"
+                  value={hourlyRate}
+                  onChange={e => setHourlyRate(e.target.value)}
+                  placeholder="Auto (1/12)"
+                  className="h-9 font-bold font-mono text-xs rounded-xl"
                 />
               </div>
 

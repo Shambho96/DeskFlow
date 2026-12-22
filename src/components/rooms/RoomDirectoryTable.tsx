@@ -224,7 +224,14 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
                   return (
                     <tr key={rm.id} className="hover:bg-[var(--muted)]/30 transition-colors">
                       <td className="py-3 px-4 font-mono font-bold text-xs text-[var(--foreground)]">
-                        #{rm.roomNumber}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>#{rm.roomNumber}</span>
+                          {rm.isSharedRoom && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[9px] font-sans font-bold bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30">
+                              Shared · {rm.bedCapacity || 1} beds
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-xs">
                         <span className="font-semibold text-[var(--foreground)]">{rm.buildingName || 'Main Tower'}</span>
@@ -292,6 +299,8 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
                           <Button
                             size="sm"
                             variant="ghost"
+                            aria-label={`Edit room ${rm.roomNumber}`}
+                            title={`Edit room ${rm.roomNumber}`}
                             onClick={() => onEditRoom(rm)}
                             className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer"
                           >
@@ -300,6 +309,8 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
                           <Button
                             size="sm"
                             variant="ghost"
+                            aria-label={`Delete room ${rm.roomNumber}`}
+                            title={`Delete room ${rm.roomNumber}`}
                             onClick={() => onDeleteRoom(rm.id, rm.roomNumber)}
                             className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--destructive)] hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 cursor-pointer"
                           >

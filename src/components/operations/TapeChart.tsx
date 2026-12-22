@@ -100,24 +100,30 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     []
   );
 
-  // Group rooms by Floor
+  // Group rooms by Floor (use human-readable floorNumber / floorName instead of raw DB floorId)
   const roomsByFloor = useMemo(() => {
-    const map = new Map<number | string, OperationsBoardRoom[]>();
+    const map = new Map<string, { label: string; sortNum: number; rooms: OperationsBoardRoom[] }>();
     rooms.forEach(rm => {
-      let floorKey: number | string = rm.floorId;
-      if (!floorKey) {
-        const match = rm.roomNumber.match(/^(\d)/);
-        floorKey = match ? parseInt(match[1]) : 1;
+      const fNum = rm.floorNumber;
+      const fName = rm.floorName?.trim();
+      const key = String(rm.floorId ?? fNum ?? 'unknown');
+      const label = fName
+        ? fNum != null
+          ? `Floor ${fNum} · ${fName}`
+          : fName
+        : fNum != null
+          ? `Floor ${fNum}`
+          : `Floor ${rm.floorId}`;
+      const sortNum = fNum != null ? Number(fNum) : Number(rm.floorId || 0);
+      if (!map.has(key)) {
+        map.set(key, { label, sortNum, rooms: [] });
       }
-      if (!map.has(floorKey)) {
-        map.set(floorKey, []);
-      }
-      map.get(floorKey)!.push(rm);
+      map.get(key)!.rooms.push(rm);
     });
 
-    const sorted = Array.from(map.entries()).sort((a, b) => Number(a[0]) - Number(b[0]));
-    sorted.forEach(([, rms]) => {
-      rms.sort((a, b) => a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true }));
+    const sorted = Array.from(map.entries()).sort((a, b) => a[1].sortNum - b[1].sortNum);
+    sorted.forEach(([, group]) => {
+      group.rooms.sort((a, b) => a.roomNumber.localeCompare(b.roomNumber, undefined, { numeric: true }));
     });
     return sorted;
   }, [rooms]);
@@ -160,13 +166,13 @@ export const TapeChart: React.FC<TapeChartProps> = ({
 
   // Group visible rooms (first visibleRoomCount in floor/room order) by Floor
   const visibleRoomsByFloor = useMemo(() => {
-    const sliced: Array<[number | string, OperationsBoardRoom[]]> = [];
+    const sliced: Array<[string, string, OperationsBoardRoom[]]> = [];
     let remaining = visibleRoomCount;
-    for (const [floorKey, floorRooms] of roomsByFloor) {
+    for (const [floorKey, group] of roomsByFloor) {
       if (remaining <= 0) break;
-      const take = floorRooms.slice(0, remaining);
+      const take = group.rooms.slice(0, remaining);
       if (take.length > 0) {
-        sliced.push([floorKey, take]);
+        sliced.push([floorKey, group.label, take]);
         remaining -= take.length;
       }
     }
@@ -454,12 +460,12 @@ export const TapeChart: React.FC<TapeChartProps> = ({
             </div>
           ) : (
             <div>
-              {visibleRoomsByFloor.map(([floorId, floorRooms]) => (
-                <div key={`floor-${floorId}`}>
+              {visibleRoomsByFloor.map(([floorKey, floorLabel, floorRooms]) => (
+                <div key={`floor-${floorKey}`}>
                   {/* Floor Header Bar */}
                   <div className="border-b border-[var(--border)] bg-[var(--muted)]/50">
                     <div className="px-4 py-1.5 text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider sticky left-0 w-fit">
-                      FLOOR {floorId}
+                      {floorLabel}
                     </div>
                   </div>
 

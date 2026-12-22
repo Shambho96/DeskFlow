@@ -79,20 +79,25 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
 
   const statusCounts = useMemo(() => {
     if (summary) {
+      const cleanAvail = isToday
+        ? Math.max(0, summary.availableRooms - (summary.cleaningRooms ?? 0))
+        : summary.availableRooms;
       return {
         ALL: summary.totalRooms,
-        AVAILABLE: summary.availableRooms,
+        AVAILABLE: cleanAvail,
         RESERVED: summary.reservedRooms,
         OCCUPIED: summary.occupiedRooms,
       };
     }
     return {
       ALL: rooms.length,
-      AVAILABLE: rooms.filter(r => r.computedStatus === 'AVAILABLE').length,
+      AVAILABLE: rooms.filter(
+        r => r.computedStatus === 'AVAILABLE' && !(isToday && r.roomStatus === 'CLEANING')
+      ).length,
       RESERVED: rooms.filter(r => r.computedStatus === 'RESERVED').length,
       OCCUPIED: rooms.filter(r => r.computedStatus === 'OCCUPIED').length,
     };
-  }, [summary, rooms]);
+  }, [summary, rooms, isToday]);
 
   const isServerPaginated = Boolean(onBoardLimitChange);
 
@@ -267,7 +272,12 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
         <div className="space-y-4">
           {visibleCategoryEntries.map(({ catKey, categoryName, allRooms: catRooms, visibleRooms }) => {
             const isCollapsed = !!collapsedCategories[catKey];
-            const availCount = catRooms.filter(r => r.computedStatus === 'AVAILABLE').length;
+            const cleaningCount = isToday
+              ? catRooms.filter(r => r.computedStatus === 'AVAILABLE' && r.roomStatus === 'CLEANING').length
+              : 0;
+            const availCount = catRooms.filter(
+              r => r.computedStatus === 'AVAILABLE' && !(isToday && r.roomStatus === 'CLEANING')
+            ).length;
             const occupiedCount = catRooms.filter(r => r.computedStatus === 'OCCUPIED').length;
             const reservedCount = catRooms.filter(r => r.computedStatus === 'RESERVED').length;
 
@@ -302,6 +312,11 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                       <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
                         {availCount} Available
                       </span>
+                      {cleaningCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-orange-500/10 text-orange-700 dark:text-orange-400 border border-orange-500/25">
+                          {cleaningCount} Cleaning
+                        </span>
+                      )}
                       <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/25">
                         {reservedCount} Reserved
                       </span>
