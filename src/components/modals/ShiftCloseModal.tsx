@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { DollarSign, CreditCard, QrCode, Lock, Printer, CheckCircle2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useModal } from '../../context/ModalContext';
 import { useHotel } from '../../context/HotelContext';
+import { useNightAudit } from '../../hooks/useOperations';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
@@ -10,21 +12,34 @@ import { formatCurrency } from '../../lib/utils';
 export const ShiftCloseModal: React.FC = () => {
   const { isShiftCloseOpen, closeShiftClose } = useModal();
   const { cashRegister } = useHotel();
+  const { preview, runNightAudit } = useNightAudit(undefined, isShiftCloseOpen);
 
   const [discrepancy, setDiscrepancy] = useState<number>(0);
   const [closingNotes, setClosingNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   // Inline success state — avoids alert() which exits browser fullscreen
   const [closed, setClosed] = useState(false);
 
   const totalDrawerCash = cashRegister.startingFloat + cashRegister.cashCollected;
 
-  const handleCloseShift = () => {
-    // Show inline success then close — avoids alert() which exits fullscreen
-    setClosed(true);
-    setTimeout(() => {
-      setClosed(false);
-      closeShiftClose();
-    }, 1800);
+  const handleCloseShift = async () => {
+    setSubmitting(true);
+    try {
+      await runNightAudit({
+        auditDate: preview?.auditDate,
+        notes: closingNotes.trim() || undefined,
+      });
+      toast.success('Night audit completed and shift locked.');
+      setClosed(true);
+      setTimeout(() => {
+        setClosed(false);
+        closeShiftClose();
+      }, 1500);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to run night audit.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -66,6 +81,27 @@ export const ShiftCloseModal: React.FC = () => {
               <span className="text-[var(--primary)] font-mono">{formatCurrency(totalDrawerCash)}</span>
             </div>
           </div>
+
+          {preview && (
+            <div className="p-3.5 rounded-xl bg-[var(--muted)]/40 border border-[var(--border)] space-y-1.5 text-[11px]">
+              <div className="flex justify-between font-bold text-[var(--foreground)]">
+                <span>Night Audit Date ({preview.auditDate})</span>
+                <span>{preview.isClosed ? 'Completed' : 'Pending'}</span>
+              </div>
+              <div className="flex justify-between text-[var(--muted-foreground)]">
+                <span>Occupied Rooms / No-Shows / Overstays:</span>
+                <span className="font-mono font-semibold text-[var(--foreground)]">
+                  {preview.occupiedRooms}/{preview.totalRooms} · {preview.noShowCandidates.length} NS · {preview.overstays.length} OS
+                </span>
+              </div>
+              <div className="flex justify-between text-[var(--muted-foreground)]">
+                <span>Room Revenue / ADR / RevPAR:</span>
+                <span className="font-mono font-semibold text-[var(--foreground)]">
+                  {formatCurrency(preview.roomRevenue)} · {formatCurrency(preview.adr)}
+                </span>
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
@@ -123,10 +159,11 @@ export const ShiftCloseModal: React.FC = () => {
                 </Button>
                 <Button
                   size="sm"
+                  disabled={submitting || Boolean(preview?.isClosed)}
                   className="bg-[var(--destructive)] hover:opacity-90 text-[var(--destructive-foreground)] font-bold gap-1.5 shadow-md"
                   onClick={handleCloseShift}
                 >
-                  <CheckCircle2 className="w-4 h-4" /> Lock & Close Shift
+                  <CheckCircle2 className="w-4 h-4" /> {submitting ? 'Running Audit...' : 'Lock & Close Shift'}
                 </Button>
               </div>
             </>

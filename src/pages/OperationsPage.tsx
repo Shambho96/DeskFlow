@@ -5,8 +5,6 @@ import {
   Kanban,
   Calendar,
   Sparkles,
-  CheckCircle2,
-  AlertCircle,
   Search,
   X,
   Layers,
@@ -14,9 +12,18 @@ import {
   Maximize2,
   Minimize2,
   Plus,
-  Zap
+  Zap,
+  Lock,
+  Users,
+  CalendarRange
 } from 'lucide-react';
-import { useOperations, useOperationsReservationsPage } from '../hooks/useOperations';
+import { toast } from 'sonner';
+import {
+  useOperations,
+  useOperationsReservationsPage,
+  useGroupBookings,
+  useCategoryRateOverrides,
+} from '../hooks/useOperations';
 import { useRooms } from '../hooks/useRooms';
 import { useModal } from '../context/ModalContext';
 import { addDaysToIsoDate, getTodayIsoDate, parseLocalIsoDate } from '../lib/bookingValidation';
@@ -158,24 +165,41 @@ export const OperationsPage: React.FC = () => {
   const [isOpsExpanded, setIsOpsExpanded] = useState(false);
   const operationsContainerRef = useRef<HTMLDivElement>(null);
 
-  // Notification state
-  const [notification, setNotification] = useState<{ message: string; type: 'success' | 'warning' } | null>(null);
-  const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
-    };
-  }, []);
-
   const showNotification = (message: string, type: 'success' | 'warning' = 'success') => {
-    if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
-    setNotification({ message, type });
-    notificationTimerRef.current = setTimeout(() => setNotification(null), 3500);
+    if (type === 'warning') {
+      toast.error(message);
+    } else {
+      toast.success(message);
+    }
   };
 
   // Modals
-  const { openNewReservation, openEditReservation, openFolio, isNewReservationOpen, isFolioOpen } = useModal();
+  const { openNewReservation, openEditReservation, openFolio, openShiftClose, isNewReservationOpen, isFolioOpen } = useModal();
+  const { categories: roomCategories } = useRooms(true);
+  const { createGroupBooking } = useGroupBookings(false);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [grpName, setGrpName] = useState('');
+  const [grpFirstName, setGrpFirstName] = useState('');
+  const [grpPhone, setGrpPhone] = useState('');
+  const [grpCheckIn, setGrpCheckIn] = useState(() => getTodayIsoDate());
+  const [grpCheckOut, setGrpCheckOut] = useState(() => addDaysToIsoDate(getTodayIsoDate(), 1));
+  const [grpCategoryId, setGrpCategoryId] = useState<string>('');
+  const [grpRoomsCount, setGrpRoomsCount] = useState(2);
+  const [grpAdvance, setGrpAdvance] = useState(0);
+  const [grpBusy, setGrpBusy] = useState(false);
+
+  const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [rcCategoryId, setRcCategoryId] = useState<string>('');
+  const [rcFromDate, setRcFromDate] = useState(() => getTodayIsoDate());
+  const [rcToDate, setRcToDate] = useState(() => addDaysToIsoDate(getTodayIsoDate(), 2));
+  const [rcRate, setRcRate] = useState('');
+  const [rcBusy, setRcBusy] = useState(false);
+  const { overrides: rateOverrides, upsertRateOverrides } = useCategoryRateOverrides(
+    rcFromDate,
+    rcToDate,
+    rcCategoryId ? Number(rcCategoryId) : undefined,
+    rateModalOpen
+  );
 
   // Hotel rooms & buildings metadata (shares SWR cache with HotelProvider)
   const { buildings, floors } = useRooms();
@@ -388,25 +412,25 @@ export const OperationsPage: React.FC = () => {
       if (pendingActionConfirm.type === 'CHECK_IN' && pendingActionConfirm.reservationId) {
         await checkInGuest(pendingActionConfirm.reservationId);
         showNotification(
-          `Checked in ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` into Room ${pendingActionConfirm.roomNumber}` : ''}! Room marked OCCUPIED.`,
+          `Checked in ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` into Room ${pendingActionConfirm.roomNumber}` : ''}. Room marked as occupied.`,
           'success'
         );
       } else if (pendingActionConfirm.type === 'CHECK_OUT' && pendingActionConfirm.reservationId) {
         await checkOutGuest(pendingActionConfirm.reservationId);
         showNotification(
-          `Checked out ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` from Room ${pendingActionConfirm.roomNumber}` : ''}! Room marked CLEANING for housekeeping.`,
+          `Checked out ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` from Room ${pendingActionConfirm.roomNumber}` : ''}. Room marked for cleaning.`,
           'success'
         );
       } else if (pendingActionConfirm.type === 'REVERT_CHECK_OUT' && pendingActionConfirm.reservationId) {
         await revertCheckOut(pendingActionConfirm.reservationId);
         showNotification(
-          `Moved ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` (Room ${pendingActionConfirm.roomNumber})` : ''} back to In-House (CHECKED_IN)! Room marked OCCUPIED.`,
+          `Moved ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` (Room ${pendingActionConfirm.roomNumber})` : ''} back to in-house.`,
           'success'
         );
       } else if (pendingActionConfirm.type === 'MARK_CLEANING' && pendingActionConfirm.roomId) {
         await markRoomForCleaning(pendingActionConfirm.roomId);
         showNotification(
-          `Room ${pendingActionConfirm.roomNumber || ''} sent back to Housekeeping cleaning queue (CLEANING).`,
+          `Room ${pendingActionConfirm.roomNumber || ''} sent back to housekeeping cleaning queue.`,
           'success'
         );
       }
@@ -422,7 +446,8 @@ export const OperationsPage: React.FC = () => {
   const handleUpdateTask = async (taskId: number, status: string, notes?: string) => {
     try {
       await updateHousekeepingTask(taskId, status, notes);
-      showNotification(`Housekeeping task updated to ${status.replace('_', ' ')}.`, 'success');
+      const formattedStatus = status.replace(/_/g, ' ').toLowerCase();
+      showNotification(`Housekeeping task updated to ${formattedStatus}.`, 'success');
     } catch (err: any) {
       console.error('Housekeeping update error:', err);
       showNotification(err.message || 'Failed to update housekeeping task.', 'warning');
@@ -492,24 +517,6 @@ export const OperationsPage: React.FC = () => {
         : 'space-y-4'
       }
     >
-      {/* Toast Notification Banner */}
-      {notification && (
-        <div
-          className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold border transition-all animate-in fade-in slide-in-from-top-2 bg-[var(--card)] text-[var(--foreground)] ${
-            notification.type === 'success'
-              ? 'border-[var(--primary)] shadow-[var(--primary)]/10'
-              : 'border-[var(--destructive)] shadow-[var(--destructive)]/10'
-          }`}
-        >
-          {notification.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-[var(--destructive)] shrink-0" />
-          )}
-          <span>{notification.message}</span>
-        </div>
-      )}
-
       {/* Zone 1: Clean Underlined 5-Tab Workspace Navigation + Quick Actions */}
       <Tabs
         value={activeMainTab}
@@ -574,6 +581,39 @@ export const OperationsPage: React.FC = () => {
               aria-label={isOpsExpanded ? 'Exit Fullscreen' : 'Enter Fullscreen Command Mode'}
             >
               {isOpsExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRateModalOpen(true)}
+              className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl cursor-pointer"
+              title="Dynamic Rate Calendar"
+            >
+              <CalendarRange className="w-3.5 h-3.5" />
+              <span>Rates</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setGroupModalOpen(true)}
+              className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl cursor-pointer"
+              title="Create Multi-Room Group Booking"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Group</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openShiftClose()}
+              className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl cursor-pointer"
+              title="Run Night Audit & Close Shift"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Night Audit</span>
             </Button>
 
             <Button
@@ -747,6 +787,11 @@ export const OperationsPage: React.FC = () => {
                         <SelectItem value="WEBSITE">Website</SelectItem>
                         <SelectItem value="DIRECT">Direct</SelectItem>
                         <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
+                        <SelectItem value="BOOKING_COM">Booking.com</SelectItem>
+                        <SelectItem value="MMT">MakeMyTrip</SelectItem>
+                        <SelectItem value="GOIBIBO">Goibibo</SelectItem>
+                        <SelectItem value="AGODA">Agoda</SelectItem>
+                        <SelectItem value="AIRBNB">Airbnb</SelectItem>
                         <SelectItem value="OTHER">Other / OTA</SelectItem>
                       </SelectContent>
                     </Select>
@@ -843,6 +888,7 @@ export const OperationsPage: React.FC = () => {
                       { id: 'UNASSIGNED', label: `Unassigned (${resStats.unassigned})` },
                       { id: 'OVERSTAY', label: `Overstay (${resStats.overstay})`, isOverstayBtn: true },
                       { id: 'RESERVED', label: 'Reserved' },
+                      { id: 'WAITLISTED', label: 'Waitlisted' },
                       { id: 'CHECKED_IN', label: 'Checked In' },
                       { id: 'CHECKED_OUT', label: 'Checked Out' },
                       { id: 'CANCELLED', label: 'Cancelled' },
@@ -1097,6 +1143,152 @@ export const OperationsPage: React.FC = () => {
                       : 'Confirm Move to In-House'}
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Group / Multi-Room Booking Modal (MISSING-01) */}
+      <Dialog open={groupModalOpen} onOpenChange={setGroupModalOpen}>
+        <DialogContent className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Users className="w-4 h-4 text-[var(--primary)]" />
+              Create Group / Multi-Room Booking
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--muted-foreground)]">
+              Book multiple rooms under one Group code with a combined advance payment.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async e => {
+              e.preventDefault();
+              const catId = Number(grpCategoryId || roomCategories[0]?.id);
+              if (!grpName.trim() || !grpFirstName.trim() || !grpPhone.trim() || !catId) {
+                toast.error('Please fill group name, leader name, phone, and category.');
+                return;
+              }
+              setGrpBusy(true);
+              try {
+                const rooms = Array.from({ length: Math.max(1, grpRoomsCount) }, () => ({
+                  categoryId: catId,
+                  adultsCount: 2,
+                  childrenCount: 0,
+                }));
+                const created = await createGroupBooking({
+                  groupName: grpName.trim(),
+                  leaderFirstName: grpFirstName.trim(),
+                  leaderPhone: grpPhone.trim(),
+                  checkInDate: grpCheckIn,
+                  checkOutDate: grpCheckOut,
+                  rooms,
+                  advancePayment: Number(grpAdvance || 0),
+                });
+                toast.success(`Created Group ${created.groupCode} (${created.roomCount} rooms).`);
+                setGroupModalOpen(false);
+                setGrpName('');
+              } catch (err: unknown) {
+                toast.error(err instanceof Error ? err.message : 'Failed to create group booking.');
+              } finally {
+                setGrpBusy(false);
+              }
+            }}
+            className="space-y-3 mt-2 text-xs"
+          >
+            <Input placeholder="Group / Event Name (e.g. Sharma Wedding)" value={grpName} onChange={e => setGrpName(e.target.value)} required className="h-9 text-xs" />
+            <div className="grid grid-cols-2 gap-2">
+              <Input placeholder="Leader Name" value={grpFirstName} onChange={e => setGrpFirstName(e.target.value)} required className="h-9 text-xs" />
+              <Input placeholder="Leader Phone" value={grpPhone} onChange={e => setGrpPhone(e.target.value)} required className="h-9 text-xs" />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Input type="date" value={grpCheckIn} onChange={e => setGrpCheckIn(e.target.value)} required className="h-9 text-xs" />
+              <Input type="date" value={grpCheckOut} min={grpCheckIn} onChange={e => setGrpCheckOut(e.target.value)} required className="h-9 text-xs" />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <select
+                value={grpCategoryId || String(roomCategories[0]?.id ?? '')}
+                onChange={e => setGrpCategoryId(e.target.value)}
+                className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-xs"
+              >
+                {roomCategories.filter(c => c.isActive !== false).map(c => (
+                  <option key={c.id} value={String(c.id)}>{c.name}</option>
+                ))}
+              </select>
+              <Input type="number" min={1} max={20} placeholder="Rooms" value={grpRoomsCount} onChange={e => setGrpRoomsCount(Number(e.target.value || 1))} className="h-9 text-xs" />
+              <Input type="number" min={0} placeholder="Advance ₹" value={grpAdvance} onChange={e => setGrpAdvance(Number(e.target.value || 0))} className="h-9 text-xs" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setGroupModalOpen(false)} className="h-8 text-xs">Cancel</Button>
+              <Button type="submit" size="sm" disabled={grpBusy} className="h-8 text-xs font-bold">{grpBusy ? 'Creating...' : 'Create Group'}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dynamic Rate Calendar Modal (MISSING-03) */}
+      <Dialog open={rateModalOpen} onOpenChange={setRateModalOpen}>
+        <DialogContent className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <CalendarRange className="w-4 h-4 text-[var(--primary)]" />
+              Dynamic Rate Calendar
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--muted-foreground)]">
+              Override nightly room rates for weekends, holidays, or peak dates.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async e => {
+              e.preventDefault();
+              const catId = Number(rcCategoryId || roomCategories[0]?.id);
+              if (!catId || !rcRate) {
+                toast.error('Select a category and enter a rate.');
+                return;
+              }
+              setRcBusy(true);
+              try {
+                await upsertRateOverrides({
+                  categoryId: catId,
+                  fromDate: rcFromDate,
+                  toDate: rcToDate,
+                  rate: Number(rcRate),
+                });
+                toast.success('Updated dynamic rate overrides.');
+              } catch (err: unknown) {
+                toast.error(err instanceof Error ? err.message : 'Failed to update rate overrides.');
+              } finally {
+                setRcBusy(false);
+              }
+            }}
+            className="space-y-3 mt-2 text-xs"
+          >
+            <select
+              value={rcCategoryId || String(roomCategories[0]?.id ?? '')}
+              onChange={e => setRcCategoryId(e.target.value)}
+              className="w-full h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs"
+            >
+              {roomCategories.filter(c => c.isActive !== false).map(c => (
+                <option key={c.id} value={String(c.id)}>{c.name} (Base ₹{c.basePrice})</option>
+              ))}
+            </select>
+            <div className="grid grid-cols-3 gap-2">
+              <Input type="date" value={rcFromDate} onChange={e => setRcFromDate(e.target.value)} required className="h-9 text-xs" />
+              <Input type="date" value={rcToDate} min={rcFromDate} onChange={e => setRcToDate(e.target.value)} required className="h-9 text-xs" />
+              <Input type="number" min={0} step={50} placeholder="Rate ₹" value={rcRate} onChange={e => setRcRate(e.target.value)} required className="h-9 text-xs" />
+            </div>
+            {rateOverrides.length > 0 && (
+              <div className="max-h-32 overflow-y-auto rounded-lg border border-[var(--border)] divide-y divide-[var(--border)] text-[11px]">
+                {rateOverrides.map(ov => (
+                  <div key={ov.id} className="flex justify-between px-2.5 py-1.5">
+                    <span className="font-mono">{ov.rateDate}</span>
+                    <span className="font-bold">₹{ov.rate}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setRateModalOpen(false)} className="h-8 text-xs">Close</Button>
+              <Button type="submit" size="sm" disabled={rcBusy} className="h-8 text-xs font-bold">{rcBusy ? 'Saving...' : 'Save Rate Override'}</Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

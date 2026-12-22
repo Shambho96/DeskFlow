@@ -1,4 +1,5 @@
 import React, { useState, useCallback, Suspense, lazy } from 'react';
+import { toast } from 'sonner';
 import {
   DndContext,
   closestCenter,
@@ -179,7 +180,7 @@ export const ReportingPage: React.FC = () => {
   const handleDuplicateCard = useCallback(async (card: CustomReportCard) => {
     if (!activeDashboard) return;
     if (cardCount >= 10) {
-      alert('Maximum 10 charts limit reached for this dashboard.');
+      toast.warning('Maximum 10 charts limit reached for this dashboard.');
       return;
     }
     await addReportCard({

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { toast } from 'sonner';
 import {
   Layers,
   Sparkles,
@@ -358,7 +359,7 @@ export const RoomsPage: React.FC = () => {
       setShowAddFloorInput(false);
       setActiveFloorId(String(created.id));
     } catch (err: any) {
-      alert(err?.message || 'Failed to create floor');
+      toast.error(err?.message || 'Failed to create floor.');
     }
   };
 
@@ -367,7 +368,7 @@ export const RoomsPage: React.FC = () => {
     try {
       await deleteFloor(floorId);
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete floor');
+      toast.error(err?.message || 'Failed to delete floor.');
     }
   };
 
@@ -380,7 +381,7 @@ export const RoomsPage: React.FC = () => {
     try {
       await apiUpdateRoomStatus(Number(item.roomId), nextStatus);
     } catch (err: any) {
-      alert(err?.message || 'Failed to update room status');
+      toast.error(err?.message || 'Failed to update room status.');
     }
   };
 
@@ -391,7 +392,7 @@ export const RoomsPage: React.FC = () => {
     try {
       await apiUpdateRoomStatus(rm.id, nextStatus);
     } catch (err: any) {
-      alert(err?.message || 'Failed to update room status');
+      toast.error(err?.message || 'Failed to update room status.');
     }
   };
 
@@ -401,7 +402,7 @@ export const RoomsPage: React.FC = () => {
       await apiDeleteRoom(roomId);
       if (selectedItemId) setSelectedItemId(null);
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete room');
+      toast.error(err?.message || 'Failed to delete room.');
     }
   };
 
@@ -410,7 +411,7 @@ export const RoomsPage: React.FC = () => {
     try {
       await deleteRoomCategory(catId);
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete category');
+      toast.error(err?.message || 'Failed to delete category.');
     }
   };
 
@@ -445,7 +446,7 @@ export const RoomsPage: React.FC = () => {
         floorIdsBottomToTop: bottomToTopIds
       });
     } catch (err: any) {
-      alert(err?.message || 'Failed to reorder floors');
+      toast.error(err?.message || 'Failed to reorder floors.');
     }
   };
 
@@ -469,7 +470,7 @@ export const RoomsPage: React.FC = () => {
     try {
       await updateRoom(roomIdToMove, { floorId: targetFloorId });
     } catch (err: any) {
-      alert(err?.message || 'Failed to move room to target floor');
+      toast.error(err?.message || 'Failed to move room to target floor.');
     }
   };
 

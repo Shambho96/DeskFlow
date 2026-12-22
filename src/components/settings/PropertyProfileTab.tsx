@@ -141,6 +141,26 @@ export const PropertyProfileTab: React.FC = () => {
     });
   }
 
+  const [earlyCheckinGraceMins, setEarlyCheckinGraceMins] = useState(60);
+  const [earlyCheckinFee, setEarlyCheckinFee] = useState(0);
+  const [lateCheckoutGraceMins, setLateCheckoutGraceMins] = useState(60);
+  const [lateCheckoutFee, setLateCheckoutFee] = useState(0);
+  const [freeCancelHoursBefore, setFreeCancelHoursBefore] = useState(24);
+  const [cancelPenaltyType, setCancelPenaltyType] = useState('NONE');
+  const [cancelPenaltyValue, setCancelPenaltyValue] = useState(0);
+  const [syncedPolicyKey, setSyncedPolicyKey] = useState('');
+  const livePolicyKey = `${bookingPolicy.earlyCheckinGraceMins}:${bookingPolicy.earlyCheckinFee}:${bookingPolicy.lateCheckoutGraceMins}:${bookingPolicy.lateCheckoutFee}:${bookingPolicy.freeCancelHoursBefore}:${bookingPolicy.cancelPenaltyType}:${bookingPolicy.cancelPenaltyValue}`;
+  if (livePolicyKey !== syncedPolicyKey) {
+    setSyncedPolicyKey(livePolicyKey);
+    setEarlyCheckinGraceMins(bookingPolicy.earlyCheckinGraceMins ?? 60);
+    setEarlyCheckinFee(bookingPolicy.earlyCheckinFee ?? 0);
+    setLateCheckoutGraceMins(bookingPolicy.lateCheckoutGraceMins ?? 60);
+    setLateCheckoutFee(bookingPolicy.lateCheckoutFee ?? 0);
+    setFreeCancelHoursBefore(bookingPolicy.freeCancelHoursBefore ?? 24);
+    setCancelPenaltyType(bookingPolicy.cancelPenaltyType ?? 'NONE');
+    setCancelPenaltyValue(bookingPolicy.cancelPenaltyValue ?? 0);
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload: PropertyProfileConfig = {
@@ -171,6 +191,13 @@ export const PropertyProfileTab: React.FC = () => {
         defaultCheckInTime: checkInTime,
         defaultCheckOutTime: checkOutTime,
         turnoverBufferMinutes,
+        earlyCheckinGraceMins,
+        earlyCheckinFee,
+        lateCheckoutGraceMins,
+        lateCheckoutFee,
+        freeCancelHoursBefore,
+        cancelPenaltyType,
+        cancelPenaltyValue,
       });
     } catch {
       // keep local fallback if policy save fails
@@ -426,6 +453,96 @@ export const PropertyProfileTab: React.FC = () => {
                 <span className="text-[10px] text-[var(--muted-foreground)] mt-1 block">
                   Gap after checkout before the next guest can book the same room (e.g. 30 min).
                 </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-[var(--border)]">
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Early Check-In Fee (₹)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={earlyCheckinFee}
+                  onChange={e => setEarlyCheckinFee(Number(e.target.value || 0))}
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Early Check-In Grace (Mins)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={earlyCheckinGraceMins}
+                  onChange={e => setEarlyCheckinGraceMins(Number(e.target.value || 0))}
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Late Check-Out Fee (₹)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={lateCheckoutFee}
+                  onChange={e => setLateCheckoutFee(Number(e.target.value || 0))}
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Late Check-Out Grace (Mins)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={lateCheckoutGraceMins}
+                  onChange={e => setLateCheckoutGraceMins(Number(e.target.value || 0))}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-[var(--border)]">
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Free Cancel Window (Hours Before Check-In)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={freeCancelHoursBefore}
+                  onChange={e => setFreeCancelHoursBefore(Number(e.target.value || 0))}
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Cancel Penalty Rule
+                </label>
+                <select
+                  value={cancelPenaltyType}
+                  onChange={e => setCancelPenaltyType(e.target.value)}
+                  className="w-full h-9 rounded-md border border-[var(--input)] bg-[var(--background)] px-2.5 text-xs"
+                >
+                  <option value="NONE">Manual / Staff Determined</option>
+                  <option value="ONE_NIGHT">1 Night Charge</option>
+                  <option value="PERCENT">Percentage (%)</option>
+                  <option value="FIXED">Fixed Amount (₹)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Penalty Value (₹ or %)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={cancelPenaltyValue}
+                  onChange={e => setCancelPenaltyValue(Number(e.target.value || 0))}
+                  disabled={cancelPenaltyType === 'NONE' || cancelPenaltyType === 'ONE_NIGHT'}
+                />
               </div>
             </div>
           </CardContent>

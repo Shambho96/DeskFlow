@@ -10,6 +10,7 @@ import {
   DollarSign,
   ExternalLink,
   Globe,
+  ImageDown,
   PartyPopper,
   Phone,
   PieChart as PieChartIcon,
@@ -22,7 +23,9 @@ import {
   Wrench,
   Zap
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { downloadChartAsPng } from '../lib/exportChartPng';
 import { Button } from '../components/ui/Button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { DatePicker } from '../components/ui/DatePicker';
@@ -55,6 +58,30 @@ export const DashboardPage: React.FC = () => {
   const [isTaggedDialogOpen, setIsTaggedDialogOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isInstantBookingOpen, setIsInstantBookingOpen] = useState(false);
+  const [exportingChartKey, setExportingChartKey] = useState<string | null>(null);
+
+  const trendChartRef = useRef<HTMLDivElement | null>(null);
+  const channelChartRef = useRef<HTMLDivElement | null>(null);
+  const categoryChartRef = useRef<HTMLDivElement | null>(null);
+  const retentionChartRef = useRef<HTMLDivElement | null>(null);
+  const heatmapChartRef = useRef<HTMLDivElement | null>(null);
+
+  const handleExportChartPng = async (
+    key: string,
+    container: HTMLElement | null,
+    title: string,
+    subtitle?: string
+  ) => {
+    setExportingChartKey(key);
+    try {
+      await downloadChartAsPng({ container, title, subtitle });
+      toast.success('Chart downloaded as PNG.');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to export chart image.');
+    } finally {
+      setExportingChartKey(null);
+    }
+  };
 
   // Initialize selected date to today (YYYY-MM-DD local)
   const [selectedDate, setSelectedDate] = useState<string>(() => {
@@ -427,6 +454,23 @@ export const DashboardPage: React.FC = () => {
                     Area Curve
                   </button>
                 </div>
+                <button
+                  type="button"
+                  disabled={exportingChartKey === 'trend' || weeklyTrend.length === 0}
+                  onClick={() =>
+                    void handleExportChartPng(
+                      'trend',
+                      trendChartRef.current,
+                      '7-Day Revenue & Occupancy Trend',
+                      `${propertyName} · ${TODAY}`
+                    )
+                  }
+                  className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--muted)] border border-transparent hover:border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  title="Download chart as PNG"
+                  aria-label="Download chart as PNG"
+                >
+                  <ImageDown className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
 
@@ -444,7 +488,7 @@ export const DashboardPage: React.FC = () => {
           </CardHeader>
 
           <CardContent className="p-3 sm:p-5 pt-4">
-            <div className="h-72 sm:h-80 w-full min-h-[290px]">
+            <div ref={trendChartRef} className="h-72 sm:h-80 w-full min-h-[290px]">
               {weeklyTrend.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-[var(--muted-foreground)]">
                   No historical trend data available for this range.
@@ -462,16 +506,35 @@ export const DashboardPage: React.FC = () => {
 
         {/* BOOKING CHANNELS MIX DONUT (col-span-12 md:col-span-6 lg:col-span-4) */}
         <Card className="col-span-12 md:col-span-6 lg:col-span-4 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
-          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <PieChartIcon className="w-4 h-4 text-[var(--primary)]" />
-              Booking Source Mix
-            </CardTitle>
-            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-              Active channel distribution &amp; source share
-            </p>
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)] flex flex-row items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <PieChartIcon className="w-4 h-4 text-[var(--primary)]" />
+                Booking Source Mix
+              </CardTitle>
+              <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                Active channel distribution &amp; source share
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={exportingChartKey === 'channel' || totalActiveBookings === 0}
+              onClick={() =>
+                void handleExportChartPng(
+                  'channel',
+                  channelChartRef.current,
+                  'Booking Source Mix',
+                  `${propertyName} · ${TODAY}`
+                )
+              }
+              className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--muted)] border border-transparent hover:border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+              title="Download chart as PNG"
+              aria-label="Download chart as PNG"
+            >
+              <ImageDown className="w-3.5 h-3.5" />
+            </button>
           </CardHeader>
-          <CardContent className="p-5 space-y-3">
+          <CardContent ref={channelChartRef} className="p-5 space-y-3">
             <VisxDonutChart
               data={channelMix}
               totalCount={totalActiveBookings}
@@ -578,17 +641,36 @@ export const DashboardPage: React.FC = () => {
 
         {/* ROOM CATEGORY PERFORMANCE & ADR (col-span-12 lg:col-span-5) */}
         <Card className="col-span-12 lg:col-span-5 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
-          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-[var(--primary)]" />
-              Category Performance &amp; ADR
-            </CardTitle>
-            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-              Occupancy % and nightly yield by category
-            </p>
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)] flex flex-row items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-[var(--primary)]" />
+                Category Performance &amp; ADR
+              </CardTitle>
+              <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                Occupancy % and nightly yield by category
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={exportingChartKey === 'category' || categoryPerformance.length === 0}
+              onClick={() =>
+                void handleExportChartPng(
+                  'category',
+                  categoryChartRef.current,
+                  'Category Performance & ADR',
+                  `${propertyName} · ${TODAY}`
+                )
+              }
+              className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--muted)] border border-transparent hover:border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+              title="Download chart as PNG"
+              aria-label="Download chart as PNG"
+            >
+              <ImageDown className="w-3.5 h-3.5" />
+            </button>
           </CardHeader>
           <CardContent className="p-5">
-            <div className="h-56 w-full">
+            <div ref={categoryChartRef} className="h-56 w-full">
               {categoryPerformance.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-[var(--muted-foreground)]">
                   No category data available.
@@ -602,16 +684,35 @@ export const DashboardPage: React.FC = () => {
 
         {/* NEW VS REPEAT GUESTS DONUT (col-span-12 md:col-span-6 lg:col-span-4) */}
         <Card className="col-span-12 md:col-span-6 lg:col-span-4 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs flex flex-col justify-between">
-          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-[var(--primary)]" />
-              New vs. Repeat Guests
-            </CardTitle>
-            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-              Guest retention split &amp; revenue contribution
-            </p>
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)] flex flex-row items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-[var(--primary)]" />
+                New vs. Repeat Guests
+              </CardTitle>
+              <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                Guest retention split &amp; revenue contribution
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={exportingChartKey === 'retention' || guestRetention.totalGuests === 0}
+              onClick={() =>
+                void handleExportChartPng(
+                  'retention',
+                  retentionChartRef.current,
+                  'New vs. Repeat Guests',
+                  `${propertyName} · ${TODAY}`
+                )
+              }
+              className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--muted)] border border-transparent hover:border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+              title="Download chart as PNG"
+              aria-label="Download chart as PNG"
+            >
+              <ImageDown className="w-3.5 h-3.5" />
+            </button>
           </CardHeader>
-          <CardContent className="p-5 space-y-3">
+          <CardContent ref={retentionChartRef} className="p-5 space-y-3">
             <VisxDonutChart
               data={guestRetentionSlices}
               totalCount={guestRetention.totalGuests}
@@ -658,16 +759,35 @@ export const DashboardPage: React.FC = () => {
 
         {/* DAILY OPERATIONS & COMPLAINT CALENDAR HEATMAP (col-span-12 lg:col-span-8) */}
         <Card className="col-span-12 lg:col-span-8 min-w-0 hover:border-[var(--primary)]/40 transition-all shadow-xs">
-          <CardHeader className="p-5 pb-2 border-b border-[var(--border)]">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[var(--primary)]" />
-              Daily Operations &amp; Guest Issue Heatmap Grid
-            </CardTitle>
-            <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-              Powered by @visx/heatmap • Departmental incident and complaint intensity by weekday
-            </p>
+          <CardHeader className="p-5 pb-2 border-b border-[var(--border)] flex flex-row items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[var(--primary)]" />
+                Daily Operations &amp; Guest Issue Heatmap Grid
+              </CardTitle>
+              <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                Powered by @visx/heatmap • Departmental incident and complaint intensity by weekday
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={exportingChartKey === 'heatmap' || heatmapData.length === 0}
+              onClick={() =>
+                void handleExportChartPng(
+                  'heatmap',
+                  heatmapChartRef.current,
+                  'Daily Operations & Guest Issue Heatmap',
+                  `${propertyName} · ${TODAY}`
+                )
+              }
+              className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--muted)] border border-transparent hover:border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+              title="Download chart as PNG"
+              aria-label="Download chart as PNG"
+            >
+              <ImageDown className="w-3.5 h-3.5" />
+            </button>
           </CardHeader>
-          <CardContent className="p-5">
+          <CardContent ref={heatmapChartRef} className="p-5">
             <VisxHeatmapChart data={heatmapData} height={200} />
           </CardContent>
         </Card>
