@@ -169,6 +169,9 @@ export interface HousekeepingTaskRecord {
   notes?: string;
   startedAt?: string;
   completedAt?: string;
+  roomStatus?: string | null;
+  hasArrivalToday?: boolean;
+  arrivalGuestName?: string | null;
 }
 
 export interface HousekeepingBoardPayload {

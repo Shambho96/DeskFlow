@@ -7,6 +7,7 @@ import { TimePicker } from '../ui/TimePicker';
 import { useUser } from '../../hooks/useUser';
 import { useOutlets } from '../../hooks/useOutlets';
 import { useBookingPolicy } from '../../hooks/useBookingPolicy';
+import { useTaxRules, updateTaxConfigApi } from '../../hooks/useTaxRules';
 
 interface PropertyProfileConfig {
   hotelName: string;
@@ -73,6 +74,7 @@ export const PropertyProfileTab: React.FC = () => {
   const { user } = useUser();
   const { outlets } = useOutlets(Boolean(user));
   const { policy: bookingPolicy, updateBookingPolicy } = useBookingPolicy(Boolean(user));
+  const { taxSettings, taxRules, refreshTaxRules } = useTaxRules(Boolean(user));
   const activeOutlet = useMemo(
     () => outlets.find(o => o.id === Number(user?.active_outlet_id)),
     [outlets, user?.active_outlet_id]
@@ -128,13 +130,16 @@ export const PropertyProfileTab: React.FC = () => {
     setConfig(prev => ({ ...prev, turnoverBufferMinutes: Math.max(0, Math.min(360, Number.isFinite(v) ? v : 0)) }));
   const [isSaved, setIsSaved] = useState(false);
 
-  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}:${bookingPolicy.defaultCheckInTime}:${bookingPolicy.defaultCheckOutTime}:${bookingPolicy.turnoverBufferMinutes}`;
+  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}:${bookingPolicy.defaultCheckInTime}:${bookingPolicy.defaultCheckOutTime}:${bookingPolicy.turnoverBufferMinutes}:${taxSettings?.gstin ?? ''}:${taxSettings?.legalName ?? ''}:${taxSettings?.stateName ?? ''}`;
   const [prevOutletSyncKey, setPrevOutletSyncKey] = useState(outletSyncKey);
   if (outletSyncKey !== prevOutletSyncKey) {
     setPrevOutletSyncKey(outletSyncKey);
     const loaded = loadConfig();
     setConfig({
       ...loaded,
+      legalEntity: taxSettings?.legalName || loaded.legalEntity,
+      gstin: taxSettings?.gstin || loaded.gstin,
+      state: taxSettings?.stateName || loaded.state,
       checkInTime: bookingPolicy.defaultCheckInTime || loaded.checkInTime,
       checkOutTime: bookingPolicy.defaultCheckOutTime || loaded.checkOutTime,
       turnoverBufferMinutes: bookingPolicy.turnoverBufferMinutes ?? loaded.turnoverBufferMinutes,
@@ -174,6 +179,28 @@ export const PropertyProfileTab: React.FC = () => {
       });
     } catch {
       // keep local fallback if policy save fails
+    }
+    try {
+      await updateTaxConfigApi({
+        gstin: gstin.trim().toUpperCase() || null,
+        legalName: legalEntity.trim() || null,
+        stateName: state.trim() || null,
+        isSpecifiedPremises: taxSettings?.isSpecifiedPremises ?? false,
+        showCgstSgstSplit: taxSettings?.showCgstSgstSplit ?? true,
+        isTaxInclusive: taxSettings?.isTaxInclusive ?? false,
+        rules: taxRules.map(r => ({
+          chargeCategory: r.chargeCategory,
+          minAmount: r.minAmount ?? null,
+          maxAmount: r.maxAmount ?? null,
+          gstRate: r.gstRate,
+          sacCode: r.sacCode ?? null,
+          description: r.description ?? null,
+          isActive: r.isActive,
+        })),
+      });
+      await refreshTaxRules();
+    } catch {
+      // keep local fallback if tax identity save fails
     }
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);

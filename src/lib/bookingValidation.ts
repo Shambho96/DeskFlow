@@ -122,9 +122,11 @@ export function calculateStayFinancialsExact(
     checkInTime?: string;
     checkOutTime?: string;
     hourlyRate?: number | null;
+    isTaxInclusive?: boolean;
   }
 ): StayFinancialCalculation {
   const isHourly = Boolean(checkIn && checkOut && checkIn === checkOut);
+  const isTaxInclusive = Boolean(options?.isTaxInclusive);
   const rate = roundMoneyHalfUp(Math.max(0, nightlyRate));
   if (isHourly) {
     const bookedHours = computeBookedHours(
@@ -137,10 +139,15 @@ export function calculateStayFinancialsExact(
       options?.hourlyRate != null && options.hourlyRate > 0
         ? roundMoneyHalfUp(options.hourlyRate)
         : roundMoneyHalfUp(rate / 12);
-    const subtotal = roundMoneyHalfUp(resolvedHourlyRate * bookedHours);
-    const gstRate = resolveRoomGstFraction(resolvedHourlyRate, taxRules);
-    const gstTax = roundMoneyHalfUp(subtotal * gstRate);
-    const grandTotal = roundMoneyHalfUp(subtotal + gstTax);
+    const gross = roundMoneyHalfUp(resolvedHourlyRate * bookedHours);
+    const slabBasis = Math.max(resolvedHourlyRate, gross);
+    const gstRate = resolveRoomGstFraction(slabBasis, taxRules);
+    const subtotal =
+      isTaxInclusive && gstRate > 0
+        ? roundMoneyHalfUp((gross * 100) / (100 + gstRate * 100))
+        : gross;
+    const gstTax = isTaxInclusive ? roundMoneyHalfUp(gross - subtotal) : roundMoneyHalfUp(subtotal * gstRate);
+    const grandTotal = isTaxInclusive ? gross : roundMoneyHalfUp(subtotal + gstTax);
     return {
       nights: 0,
       nightlyRate: rate,
@@ -154,10 +161,14 @@ export function calculateStayFinancialsExact(
     };
   }
   const nights = diffNights(checkIn, checkOut);
-  const subtotal = roundMoneyHalfUp(rate * nights);
+  const gross = roundMoneyHalfUp(rate * nights);
   const gstRate = resolveRoomGstFraction(rate, taxRules);
-  const gstTax = roundMoneyHalfUp(subtotal * gstRate);
-  const grandTotal = roundMoneyHalfUp(subtotal + gstTax);
+  const subtotal =
+    isTaxInclusive && gstRate > 0
+      ? roundMoneyHalfUp((gross * 100) / (100 + gstRate * 100))
+      : gross;
+  const gstTax = isTaxInclusive ? roundMoneyHalfUp(gross - subtotal) : roundMoneyHalfUp(subtotal * gstRate);
+  const grandTotal = isTaxInclusive ? gross : roundMoneyHalfUp(subtotal + gstTax);
   return {
     nights,
     nightlyRate: rate,

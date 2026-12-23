@@ -173,6 +173,13 @@ export const GET_OPERATIONS_TAPE_CHART = `
         categoryName
         checkInDate
         checkOutDate
+        checkInTime
+        checkOutTime
+        isHourlyBooking
+        bookedHours
+        actualCheckInTime
+        actualCheckOutTime
+        eta
         status
         bookingSource
         adultsCount
@@ -207,6 +214,9 @@ export const GET_HOUSEKEEPING_BOARD = `
         notes
         startedAt
         completedAt
+        roomStatus
+        hasArrivalToday
+        arrivalGuestName
       }
     }
   }

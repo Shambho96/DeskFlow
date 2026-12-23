@@ -138,7 +138,7 @@ export const NewReservationModal: React.FC = () => {
     false
   );
   const { activeSpecialRequests, activeGuestTags } = useHotelPreferences(isNewReservationOpen);
-  const { taxRules } = useTaxRules(isNewReservationOpen);
+  const { taxRules, taxSettings } = useTaxRules(isNewReservationOpen);
   const { mealPlans, rules: mealPlanRules } = useMealPlans(isNewReservationOpen);
   const [selectedMealPlanId, setSelectedMealPlanId] = useState<number | null>(null);
   const [customTagInput, setCustomTagInput] = useState('');
@@ -166,6 +166,8 @@ export const NewReservationModal: React.FC = () => {
     prefillReservation,
     editingReservation,
     isNewReservationOpen,
+    policyIn: bookingPolicy.defaultCheckInTime,
+    policyOut: bookingPolicy.defaultCheckOutTime,
   });
 
   useEffect(() => {
@@ -177,20 +179,41 @@ export const NewReservationModal: React.FC = () => {
   if (
     prevSyncState.prefillReservation !== prefillReservation ||
     prevSyncState.editingReservation !== editingReservation ||
-    prevSyncState.isNewReservationOpen !== isNewReservationOpen
+    prevSyncState.isNewReservationOpen !== isNewReservationOpen ||
+    (isNewReservationOpen &&
+      !editingReservation &&
+      (prevSyncState.policyIn !== bookingPolicy.defaultCheckInTime ||
+        prevSyncState.policyOut !== bookingPolicy.defaultCheckOutTime))
   ) {
+    const policyOnlyChanged =
+      prevSyncState.prefillReservation === prefillReservation &&
+      prevSyncState.editingReservation === editingReservation &&
+      prevSyncState.isNewReservationOpen === isNewReservationOpen;
     setPrevSyncState({
       prefillReservation,
       editingReservation,
       isNewReservationOpen,
+      policyIn: bookingPolicy.defaultCheckInTime,
+      policyOut: bookingPolicy.defaultCheckOutTime,
     });
 
-    if (isNewReservationOpen) {
+    if (policyOnlyChanged) {
+      if (checkInTime === '12:00' && bookingPolicy.defaultCheckInTime) {
+        setCheckInTime(bookingPolicy.defaultCheckInTime);
+      }
+      if (checkOutTime === '11:00' && bookingPolicy.defaultCheckOutTime) {
+        setCheckOutTime(bookingPolicy.defaultCheckOutTime);
+      }
+    } else if (isNewReservationOpen) {
       setBookingMode('RESERVED');
       setConfirmPriceChange(false);
       setBlacklistOverrideReason('');
       setErrorMessage(null);
       setPhoneError('');
+      if (!editingReservation) {
+        setCheckInTime(bookingPolicy.defaultCheckInTime || '12:00');
+        setCheckOutTime(bookingPolicy.defaultCheckOutTime || '11:00');
+      }
     }
 
     if (prefillReservation && isNewReservationOpen) {
@@ -301,23 +324,43 @@ export const NewReservationModal: React.FC = () => {
 
   const matchedAvailCategory = categoryAvailability.find(c => c.categoryId === selectedCategoryId);
   const resolvedHourlyRate = matchedAvailCategory?.hourlyRate ?? null;
+  const isTaxInclusive = Boolean(taxSettings?.isTaxInclusive);
 
-  const {
-    nights,
-    subtotal,
-    gstRate,
-    gstTax,
-    grandTotal: roomGrandTotal,
-    isHourly = false,
-    bookedHours = 0,
-    hourlyRate: effectiveHourlyRate = 0,
-  } = calculateStayFinancialsExact(checkIn, checkOut, nightlyRate, taxRules, {
+  const editPricingUnchanged = Boolean(
+    editingReservation &&
+      !categoryChangedInEdit &&
+      checkIn === editingReservation.checkInDate &&
+      checkOut === editingReservation.checkOutDate
+  );
+
+  const computedFinancials = calculateStayFinancialsExact(checkIn, checkOut, nightlyRate, taxRules, {
     checkInTime,
     checkOutTime,
     hourlyRate: resolvedHourlyRate,
+    isTaxInclusive,
   });
+  const nights = computedFinancials.nights;
+  const isHourly = Boolean(computedFinancials.isHourly);
+  const bookedHours = computedFinancials.bookedHours ?? 0;
+  const effectiveHourlyRate = computedFinancials.hourlyRate ?? 0;
+  const subtotal =
+    editPricingUnchanged && editingReservation
+      ? editingReservation.totalRoomCharges
+      : computedFinancials.subtotal;
+  const gstTax =
+    editPricingUnchanged && editingReservation
+      ? editingReservation.taxAmount
+      : computedFinancials.gstTax;
+  const gstRate =
+    editPricingUnchanged && editingReservation && editingReservation.totalRoomCharges > 0
+      ? Number((editingReservation.taxAmount / editingReservation.totalRoomCharges).toFixed(4))
+      : computedFinancials.gstRate;
+  const roomGrandTotal =
+    editPricingUnchanged && editingReservation
+      ? editingReservation.grandTotal
+      : computedFinancials.grandTotal;
   const mealPreview = calculateMealPlanPreview({
-    mealPlanId: selectedMealPlanId,
+    mealPlanId: editingReservation ? null : selectedMealPlanId,
     mealPlans,
     rules: mealPlanRules,
     checkIn,
@@ -326,6 +369,7 @@ export const NewReservationModal: React.FC = () => {
     children,
     nightlyRate,
     taxRules,
+    isTaxInclusive,
   });
   const grandTotal = Number((roomGrandTotal + mealPreview.total).toFixed(2));
   const selectedMealPlan = mealPlans.find(p => p.id === selectedMealPlanId);
@@ -942,8 +986,8 @@ export const NewReservationModal: React.FC = () => {
                   setConfirmPriceChange(false);
                 }
               }}
-              mealPlans={mealPlans}
-              selectedMealPlanId={selectedMealPlanId}
+              mealPlans={editingReservation ? [] : mealPlans}
+              selectedMealPlanId={editingReservation ? null : selectedMealPlanId}
               onSelectMealPlanId={setSelectedMealPlanId}
             />
           )}

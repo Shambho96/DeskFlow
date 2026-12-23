@@ -53,20 +53,26 @@ export const SpecialRequestsAndTagsTab: React.FC = () => {
     }
   };
 
-  // Persist reservation tags to backend
+  // Persist reservation tags to backend (preserving any existing chargeable/price metadata)
   const persistReservationTags = async (updated: string[]) => {
     setSaveStatus('saving');
     try {
-      const items = updated.map((label, idx) => ({
-        code: label.replace(/\s+/g, '_').toUpperCase(),
-        label,
-        category: 'ROOM',
-        isChargeable: false,
-        price: 0,
-        icon: 'Sparkles',
-        displayOrder: idx + 1,
-        isActive: true,
-      }));
+      const existingByLabel = new Map(
+        (specialRequests || []).map(r => [r.label.toUpperCase(), r])
+      );
+      const items = updated.map((label, idx) => {
+        const existing = existingByLabel.get(label.toUpperCase());
+        return {
+          code: existing?.code || label.replace(/\s+/g, '_').toUpperCase(),
+          label,
+          category: existing?.category || 'ROOM',
+          isChargeable: existing?.isChargeable ?? false,
+          price: existing?.price ?? 0,
+          icon: existing?.icon || 'Sparkles',
+          displayOrder: idx + 1,
+          isActive: existing?.isActive ?? true,
+        };
+      });
       await saveRequests(items);
       setSaveStatus('saved');
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);

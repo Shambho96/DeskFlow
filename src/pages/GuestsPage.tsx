@@ -41,6 +41,10 @@ export const GuestsPage: React.FC = () => {
     stays,
     isLoading,
     createGuest,
+    updateGuest,
+    verifyKyc,
+    addNote,
+    setBlacklist,
   } = useGuestCRM();
 
   const [viewMode, setViewMode] = useState<'split' | 'grid' | 'list'>('split');
@@ -262,6 +266,17 @@ export const GuestsPage: React.FC = () => {
                     {pill.name}
                   </button>
                 ))}
+                <button
+                  onClick={() => setTierCode('BLACKLIST')}
+                  className={cn(
+                    'px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
+                    tierCode === 'BLACKLIST'
+                      ? 'bg-[var(--destructive)] text-white shadow-sm'
+                      : 'bg-[var(--destructive)]/10 text-[var(--destructive)] hover:bg-[var(--destructive)]/20'
+                  )}
+                >
+                  Blacklisted
+                </button>
               </div>
             </div>
 
@@ -295,9 +310,16 @@ export const GuestsPage: React.FC = () => {
                           {(g.fullName || 'G').trim().slice(0, 2)}
                         </div>
                         <div className="min-w-0 leading-tight">
-                          <p className="font-extrabold text-sm text-[var(--foreground)] truncate">
-                            {g.fullName}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="font-extrabold text-sm text-[var(--foreground)] truncate">
+                              {g.fullName}
+                            </p>
+                            {g.isBlacklisted && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-[var(--destructive)]/15 text-[var(--destructive)] border border-[var(--destructive)]/30 shrink-0">
+                                Blacklisted
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-[var(--muted-foreground)] font-mono mt-0.5 truncate">
                             <PhoneNumberDisplay value={g.phone} />
                           </p>
@@ -327,7 +349,66 @@ export const GuestsPage: React.FC = () => {
             onClose={() => setSelectedGuestId(null)}
             onNewBooking={openNewReservation}
             onOpenFolio={openFolio}
+            onUpdateGuest={updateGuest}
+            onVerifyKyc={verifyKyc}
+            onAddNote={addNote}
+            onSetBlacklist={setBlacklist}
           />
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* SHARED SEARCH & TIER FILTER BAR FOR GRID / TABLE VIEWS    */}
+      {/* ========================================================= */}
+      {viewMode !== 'split' && (
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-2xs">
+          <div className="relative w-full md:w-72">
+            <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3.5 top-2.5" />
+            <Input
+              placeholder="Search by name or number..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="h-9 pl-9 pr-3 rounded-xl bg-[var(--muted)]/50 border-[var(--border)] text-xs text-[var(--foreground)]"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+            <button
+              onClick={() => setTierCode('ALL')}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
+                tierCode === 'ALL'
+                  ? 'bg-[var(--primary)] text-white shadow-sm'
+                  : 'bg-[var(--muted)]/60 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]'
+              )}
+            >
+              All
+            </button>
+            {tiers.map(pill => (
+              <button
+                key={pill.tierCode}
+                onClick={() => setTierCode(pill.tierCode)}
+                className={cn(
+                  'px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
+                  tierCode === pill.tierCode
+                    ? 'bg-[var(--primary)] text-white shadow-sm'
+                    : 'bg-[var(--muted)]/60 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]'
+                )}
+              >
+                {pill.name}
+              </button>
+            ))}
+            <button
+              onClick={() => setTierCode('BLACKLIST')}
+              className={cn(
+                'px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
+                tierCode === 'BLACKLIST'
+                  ? 'bg-[var(--destructive)] text-white shadow-sm'
+                  : 'bg-[var(--destructive)]/10 text-[var(--destructive)] hover:bg-[var(--destructive)]/20'
+              )}
+            >
+              Blacklisted
+            </button>
+          </div>
         </div>
       )}
 

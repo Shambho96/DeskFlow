@@ -26,12 +26,16 @@ export const CreateGuestModal: React.FC<CreateGuestModalProps> = ({
   const [newGuestEmail, setNewGuestEmail] = useState('');
   const [newGuestIdType, setNewGuestIdType] = useState('Passport');
   const [newGuestIdNum, setNewGuestIdNum] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [gstNumber, setGstNumber] = useState('');
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError(null);
     if (!newGuestName.trim()) return;
 
     const normalized = normalizePhoneNumber(newGuestPhone, newGuestPhoneCountry);
@@ -49,6 +53,8 @@ export const CreateGuestModal: React.FC<CreateGuestModalProps> = ({
       lastName,
       phone: normalized,
       email: newGuestEmail.trim() || undefined,
+      companyName: companyName.trim() || undefined,
+      gstNumber: gstNumber.trim().toUpperCase() || undefined,
       idType: newGuestIdType.toUpperCase(),
       idNumber: newGuestIdNum.trim() || undefined,
       idVerified: Boolean(newGuestIdNum.trim()),
@@ -63,8 +69,11 @@ export const CreateGuestModal: React.FC<CreateGuestModalProps> = ({
       setNewGuestPhoneError('');
       setNewGuestEmail('');
       setNewGuestIdNum('');
+      setCompanyName('');
+      setGstNumber('');
+      setSubmitError(null);
     } catch (err: any) {
-      alert(err.message || 'Failed to create guest profile');
+      setSubmitError(err?.message || 'Failed to create guest profile');
     } finally {
       setIsSubmitting(false);
     }
@@ -87,6 +96,11 @@ export const CreateGuestModal: React.FC<CreateGuestModalProps> = ({
           </button>
         </CardHeader>
         <CardContent className="p-5 space-y-3 text-xs">
+          {submitError && (
+            <div className="p-3 rounded-xl bg-[var(--destructive)]/10 border border-[var(--destructive)]/30 text-[var(--destructive)] text-xs font-semibold">
+              {submitError}
+            </div>
+          )}
           <form onSubmit={handleCreate} className="space-y-3">
             <div>
               <label className="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">
@@ -153,6 +167,26 @@ export const CreateGuestModal: React.FC<CreateGuestModalProps> = ({
                   value={newGuestIdNum}
                   onChange={e => setNewGuestIdNum(e.target.value)}
                   className="h-9 text-xs rounded-xl font-mono"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">Company Name (B2B)</label>
+                <Input
+                  placeholder="e.g. Acme Corp Pvt Ltd"
+                  value={companyName}
+                  onChange={e => setCompanyName(e.target.value)}
+                  className="h-9 text-xs rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[var(--muted-foreground)] mb-1">Guest GSTIN</label>
+                <Input
+                  placeholder="e.g. 27ABCDE1234F1Z5"
+                  value={gstNumber}
+                  onChange={e => setGstNumber(e.target.value.toUpperCase())}
+                  className="h-9 text-xs rounded-xl font-mono uppercase"
                 />
               </div>
             </div>

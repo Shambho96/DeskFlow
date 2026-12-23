@@ -223,17 +223,25 @@ export const EditRoomModal: React.FC<EditRoomModalProps> = ({
                 <Select
                   value={status}
                   onValueChange={(val) => setStatus(val as LiveRoomStatus)}
+                  disabled={room.status === 'OCCUPIED'}
                 >
                   <SelectTrigger className="w-full h-9 rounded-xl border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs font-bold text-[var(--foreground)]">
                     <SelectValue placeholder="Select Status" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="AVAILABLE">AVAILABLE (Vacant)</SelectItem>
-                    <SelectItem value="OCCUPIED">OCCUPIED (In-house)</SelectItem>
+                    {room.status === 'OCCUPIED' && (
+                      <SelectItem value="OCCUPIED">OCCUPIED (In-house · Locked)</SelectItem>
+                    )}
                     <SelectItem value="CLEANING">CLEANING (Dirty)</SelectItem>
                     <SelectItem value="MAINTENANCE">MAINTENANCE (Repair)</SelectItem>
                   </SelectContent>
                 </Select>
+                {room.status === 'OCCUPIED' && (
+                  <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
+                    Managed via Front Desk Check-Out.
+                  </p>
+                )}
               </div>
             </div>
 

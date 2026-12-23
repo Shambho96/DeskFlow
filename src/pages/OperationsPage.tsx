@@ -7,6 +7,7 @@ import {
   Sparkles,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Search,
   X,
   Layers,
@@ -115,6 +116,7 @@ export const OperationsPage: React.FC = () => {
     balanceDue?: number;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [resPage, setResPage] = useState(1);
   const [resPageSize, setResPageSize] = useState(10);
   const [resStatusFilter, setResStatusFilter] = useState<ReservationStatusFilter>('ALL');
@@ -342,6 +344,7 @@ export const OperationsPage: React.FC = () => {
       handleOpenAssignModal(res, 'CHECK_IN');
       return;
     }
+    setConfirmError(null);
     setPendingActionConfirm({
       type: 'CHECK_IN',
       reservationId,
@@ -353,6 +356,7 @@ export const OperationsPage: React.FC = () => {
 
   const requestCheckOutConfirm = (reservationId: number, resObj?: ReservationRecord) => {
     const res = resObj || findReservationById(reservationId);
+    setConfirmError(null);
     setPendingActionConfirm({
       type: 'CHECK_OUT',
       reservationId,
@@ -364,6 +368,7 @@ export const OperationsPage: React.FC = () => {
   };
 
   const requestRevertCheckOutConfirm = (reservation: ReservationRecord) => {
+    setConfirmError(null);
     setPendingActionConfirm({
       type: 'REVERT_CHECK_OUT',
       reservationId: reservation.id,
@@ -374,6 +379,7 @@ export const OperationsPage: React.FC = () => {
   };
 
   const requestMarkCleaningConfirm = (room: OperationsBoardRoom) => {
+    setConfirmError(null);
     setPendingActionConfirm({
       type: 'MARK_CLEANING',
       roomId: room.id,
@@ -384,6 +390,7 @@ export const OperationsPage: React.FC = () => {
   const executeConfirmedAction = async () => {
     if (!pendingActionConfirm) return;
     setConfirmBusy(true);
+    setConfirmError(null);
     try {
       if (pendingActionConfirm.type === 'CHECK_IN' && pendingActionConfirm.reservationId) {
         await checkInGuest(pendingActionConfirm.reservationId);
@@ -411,9 +418,12 @@ export const OperationsPage: React.FC = () => {
         );
       }
       setPendingActionConfirm(null);
+      setConfirmError(null);
     } catch (err: any) {
       console.error('Status transition error:', err);
-      showNotification(err.message || 'Action failed. Please check room status.', 'warning');
+      const msg = err?.message || 'Action failed. Please check room status.';
+      setConfirmError(msg);
+      showNotification(msg, 'warning');
     } finally {
       setConfirmBusy(false);
     }
@@ -806,7 +816,11 @@ export const OperationsPage: React.FC = () => {
                         <SelectItem value="ALL">All Floors</SelectItem>
                         {floors.map(f => (
                           <SelectItem key={f.id} value={String(f.id)}>
-                            Floor {f.name || f.floorNumber}
+                            {f.name
+                              ? /floor/i.test(f.name)
+                                ? f.name
+                                : `Floor ${f.name}`
+                              : `Floor ${f.floorNumber}`}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -1007,7 +1021,10 @@ export const OperationsPage: React.FC = () => {
       <Dialog
         open={Boolean(pendingActionConfirm)}
         onOpenChange={open => {
-          if (!open && !confirmBusy) setPendingActionConfirm(null);
+          if (!open && !confirmBusy) {
+            setPendingActionConfirm(null);
+            setConfirmError(null);
+          }
         }}
       >
         <DialogContent
@@ -1068,13 +1085,22 @@ export const OperationsPage: React.FC = () => {
               )}
             </DialogDescription>
           </DialogHeader>
+          {confirmError && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{confirmError}</span>
+            </div>
+          )}
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={confirmBusy}
-              onClick={() => setPendingActionConfirm(null)}
+              onClick={() => {
+                setPendingActionConfirm(null);
+                setConfirmError(null);
+              }}
               className="h-8 px-3 text-xs font-semibold rounded-xl cursor-pointer"
             >
               Cancel

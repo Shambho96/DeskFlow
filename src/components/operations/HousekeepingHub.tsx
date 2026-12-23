@@ -61,6 +61,7 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
   isLoading
 }) => {
   const [confirmAction, setConfirmAction] = useState<PendingTaskConfirm | null>(null);
+  const [confirmNotes, setConfirmNotes] = useState<string>('');
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
   const [localSearchQuery, setLocalSearchQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -136,24 +137,29 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
         : nextStatus === 'COMPLETED'
           ? {
               title: `Mark Room ${task.roomNumber} Cleaned?`,
-              description: `Completing this task will release Room ${task.roomNumber} from CLEANING to AVAILABLE for new guests.`,
+              description:
+                task.roomStatus === 'AVAILABLE'
+                  ? `Completing this service task marks it as Cleaned. Room ${task.roomNumber} is already AVAILABLE for guests.`
+                  : `Completing this task will release Room ${task.roomNumber} from CLEANING to AVAILABLE for guest check-in.`,
               actionLabel: 'Confirm & Mark Cleaned',
             }
           : {
-              title: `Inspect & Release Room ${task.roomNumber}?`,
-              description: `Supervisor verification will mark Room ${task.roomNumber} as Inspected & Ready (AVAILABLE).`,
-              actionLabel: 'Confirm & Release Room',
+              title: `Mark Room ${task.roomNumber} Inspected?`,
+              description: `Room ${task.roomNumber} is already AVAILABLE for guests. Supervisor sign-off marks this task as Inspected & Verified.`,
+              actionLabel: 'Confirm Inspection',
             };
+    setConfirmNotes(task.notes || '');
     setConfirmAction({ task, nextStatus, ...config });
   };
 
   const handleConfirmUpdate = async () => {
     if (!confirmAction) return;
     const { task, nextStatus } = confirmAction;
+    const notesToSend = confirmNotes.trim() || undefined;
     setConfirmAction(null);
     setBusyTaskId(task.id);
     try {
-      await onUpdateTask(task.id, nextStatus);
+      await onUpdateTask(task.id, nextStatus, notesToSend);
     } finally {
       setBusyTaskId(null);
     }
@@ -270,7 +276,11 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                   <SelectItem value="ALL">All Floors</SelectItem>
                   {floors.map(f => (
                     <SelectItem key={f.id} value={String(f.id)}>
-                      Floor {f.name || f.floorNumber}
+                      {f.name
+                        ? /floor/i.test(f.name)
+                          ? f.name
+                          : `Floor ${f.name}`
+                        : `Floor ${f.floorNumber}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -339,7 +349,7 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                     </div>
 
                     <div className="text-left space-y-0.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold text-[var(--foreground)]">
                           {t.taskType.replace('_', ' ')}
                         </span>
@@ -349,6 +359,16 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                         <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', statusBadge.className)}>
                           {statusBadge.label}
                         </span>
+                        {t.hasArrivalToday && (t.status === 'PENDING' || t.status === 'IN_PROGRESS') && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-600 text-white shadow-2xs">
+                            ARRIVAL TODAY · RUSH{t.arrivalGuestName ? ` (${t.arrivalGuestName})` : ''}
+                          </span>
+                        )}
+                        {t.roomStatus === 'AVAILABLE' && (t.status === 'PENDING' || t.status === 'IN_PROGRESS') && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                            Room Ready · Service Task
+                          </span>
+                        )}
                       </div>
                       {t.notes && (
                         <p className="text-[11px] text-[var(--muted-foreground)] italic">{t.notes}</p>
@@ -402,7 +422,7 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                         ) : (
                           <ShieldCheck className="w-3.5 h-3.5" />
                         )}
-                        {busyTaskId === t.id ? 'Updating...' : 'Inspect & Release'}
+                        {busyTaskId === t.id ? 'Updating...' : 'Mark Inspected'}
                       </Button>
                     )}
 
@@ -492,6 +512,17 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
               {confirmAction?.description}
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-1.5 pt-2 text-left">
+            <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
+              Housekeeping Notes (Optional)
+            </label>
+            <Input
+              value={confirmNotes}
+              onChange={e => setConfirmNotes(e.target.value)}
+              placeholder="Add cleaning / inspection remarks..."
+              className="h-8 text-xs rounded-xl bg-[var(--background)]"
+            />
+          </div>
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
             <Button
               type="button"

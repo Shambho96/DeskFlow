@@ -193,9 +193,20 @@ export function calculateMealPlanPreview(params: {
   children: number;
   nightlyRate: number;
   taxRules?: OutletTaxRule[];
+  isTaxInclusive?: boolean;
 }): { subtotal: number; tax: number; total: number } {
-  const { mealPlanId, mealPlans, rules, checkIn, nights, adults, children, nightlyRate, taxRules } =
-    params;
+  const {
+    mealPlanId,
+    mealPlans,
+    rules,
+    checkIn,
+    nights,
+    adults,
+    children,
+    nightlyRate,
+    taxRules,
+    isTaxInclusive = false,
+  } = params;
   if (!mealPlanId) return { subtotal: 0, tax: 0, total: 0 };
   const plan = mealPlans.find(p => p.id === mealPlanId);
   if (!plan) return { subtotal: 0, tax: 0, total: 0 };
@@ -221,9 +232,15 @@ export function calculateMealPlanPreview(params: {
     if (perNight <= 0) continue;
 
     const qty = r.postOnce ? 1 : Math.max(1, nights);
-    const lineSub = roundHalfUp(perNight * qty);
+    const lineGross = roundHalfUp(perNight * qty);
     const rateFrac = resolveCategoryTaxFraction(r.chargeCategory, perNight, taxRules);
-    const lineTax = roundHalfUp(lineSub * rateFrac);
+    const lineSub =
+      isTaxInclusive && rateFrac > 0
+        ? roundHalfUp((lineGross * 100) / (100 + rateFrac * 100))
+        : lineGross;
+    const lineTax = isTaxInclusive
+      ? roundHalfUp(lineGross - lineSub)
+      : roundHalfUp(lineSub * rateFrac);
 
     subtotal += lineSub;
     tax += lineTax;

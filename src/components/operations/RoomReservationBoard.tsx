@@ -79,14 +79,13 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
 
   const statusCounts = useMemo(() => {
     if (summary) {
-      const cleanAvail = isToday
-        ? Math.max(0, summary.availableRooms - (summary.cleaningRooms ?? 0))
-        : summary.availableRooms;
       return {
         ALL: summary.totalRooms,
-        AVAILABLE: cleanAvail,
+        AVAILABLE: summary.availableRooms,
+        CLEANING: isToday ? (summary.cleaningRooms ?? 0) : 0,
         RESERVED: summary.reservedRooms,
         OCCUPIED: summary.occupiedRooms,
+        OOO: summary.oooRooms,
       };
     }
     return {
@@ -94,8 +93,17 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
       AVAILABLE: rooms.filter(
         r => r.computedStatus === 'AVAILABLE' && !(isToday && r.roomStatus === 'CLEANING')
       ).length,
+      CLEANING: isToday
+        ? rooms.filter(
+            r =>
+              r.roomStatus === 'CLEANING' &&
+              r.computedStatus !== 'OCCUPIED' &&
+              r.computedStatus !== 'OOO'
+          ).length
+        : 0,
       RESERVED: rooms.filter(r => r.computedStatus === 'RESERVED').length,
       OCCUPIED: rooms.filter(r => r.computedStatus === 'OCCUPIED').length,
+      OOO: rooms.filter(r => r.computedStatus === 'OOO').length,
     };
   }, [summary, rooms, isToday]);
 
@@ -204,8 +212,12 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
     <div className="space-y-4">
       {/* Sub-bar: Status Filter Pills */}
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-xs font-bold">
-          {(['ALL', 'AVAILABLE', 'RESERVED', 'OCCUPIED'] as const).map(tab => (
+        <div className="flex items-center gap-1.5 flex-wrap p-1 rounded-xl bg-[var(--muted)] border border-[var(--border)] text-xs font-bold">
+          {(
+            isToday
+              ? (['ALL', 'AVAILABLE', 'CLEANING', 'RESERVED', 'OCCUPIED', 'OOO'] as const)
+              : (['ALL', 'AVAILABLE', 'RESERVED', 'OCCUPIED', 'OOO'] as const)
+          ).map(tab => (
             <button
               key={tab}
               type="button"
@@ -217,7 +229,7 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                 }
               }}
               className={cn(
-                'px-3 py-1 rounded-lg transition-all',
+                'px-3 py-1 rounded-lg transition-all cursor-pointer',
                 activeStatusFilter === tab
                   ? 'bg-[var(--card)] text-[var(--foreground)] shadow-xs'
                   : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -225,8 +237,10 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
             >
               {tab === 'ALL' && `All (${statusCounts.ALL})`}
               {tab === 'AVAILABLE' && `Available (${statusCounts.AVAILABLE})`}
+              {tab === 'CLEANING' && `Cleaning (${statusCounts.CLEANING})`}
               {tab === 'RESERVED' && `Reserved (${statusCounts.RESERVED})`}
               {tab === 'OCCUPIED' && `Occupied (${statusCounts.OCCUPIED})`}
+              {tab === 'OOO' && `OOO (${statusCounts.OOO})`}
             </button>
           ))}
         </div>
@@ -273,13 +287,19 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
           {visibleCategoryEntries.map(({ catKey, categoryName, allRooms: catRooms, visibleRooms }) => {
             const isCollapsed = !!collapsedCategories[catKey];
             const cleaningCount = isToday
-              ? catRooms.filter(r => r.computedStatus === 'AVAILABLE' && r.roomStatus === 'CLEANING').length
+              ? catRooms.filter(
+                  r =>
+                    r.roomStatus === 'CLEANING' &&
+                    r.computedStatus !== 'OCCUPIED' &&
+                    r.computedStatus !== 'OOO'
+                ).length
               : 0;
             const availCount = catRooms.filter(
               r => r.computedStatus === 'AVAILABLE' && !(isToday && r.roomStatus === 'CLEANING')
             ).length;
             const occupiedCount = catRooms.filter(r => r.computedStatus === 'OCCUPIED').length;
             const reservedCount = catRooms.filter(r => r.computedStatus === 'RESERVED').length;
+            const oooCount = catRooms.filter(r => r.computedStatus === 'OOO').length;
 
             return (
               <div
@@ -323,6 +343,11 @@ export const RoomReservationBoard: React.FC<RoomReservationBoardProps> = ({
                       <span className="px-2 py-0.5 rounded-md bg-[var(--primary)]/10 text-[var(--primary)] border border-[var(--primary)]/25">
                         {occupiedCount} Occupied
                       </span>
+                      {oooCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-[var(--destructive)]/10 text-[var(--destructive)] border border-[var(--destructive)]/25">
+                          {oooCount} OOO
+                        </span>
+                      )}
                     </div>
 
                     <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
