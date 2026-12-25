@@ -294,6 +294,13 @@ export const StandardReportsTab: React.FC = () => {
   const [reportData, setReportData] = useState<StandardReportResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
+  const activeOutletId = user?.active_outlet_id ?? null;
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setReportData(null);
+    setRunError(null);
+  }
 
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);

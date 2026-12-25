@@ -764,18 +764,24 @@ export const GET_NIGHT_AUDIT_PREVIEW = `
       occupiedRooms
       occupancyPct
       roomRevenue
+      posRevenue
+      taxRevenue
       adr
       revpar
       openPosCount
       cashCollected
       cardCollected
       upiCollected
+      bankTransferCollected
+      refundsIssued
       totalPayments
       noShowCandidates {
         id
         reservationCode
         roomNumber
         balanceDue
+        paidAmount
+        checkInDate
         guest { id fullName }
       }
       overstays {
@@ -783,6 +789,18 @@ export const GET_NIGHT_AUDIT_PREVIEW = `
         reservationCode
         roomNumber
         balanceDue
+        checkOutDate
+        guest { id fullName }
+      }
+      pendingFolioBalances {
+        id
+        reservationCode
+        roomNumber
+        status
+        grandTotal
+        paidAmount
+        balanceDue
+        checkOutDate
         guest { id fullName }
       }
     }
@@ -799,11 +817,16 @@ export const GET_NIGHT_AUDIT_HISTORY = `
       totalRooms
       occupancyPct
       roomRevenue
+      posRevenue
+      taxRevenue
+      paymentsCollected
+      paymentBreakdown
       adr
       revpar
       noShowsMarked
       overstaysExtended
       notes
+      completedAt
     }
   }
 `;
@@ -814,12 +837,14 @@ export const RUN_NIGHT_AUDIT_MUTATION = `
     $markNoShowIds: [Int!]
     $extendOverstayIds: [Int!]
     $notes: String
+    $voidNoShowBalance: Boolean
   ) {
     runNightAudit(
       auditDate: $auditDate
       markNoShowIds: $markNoShowIds
       extendOverstayIds: $extendOverstayIds
       notes: $notes
+      voidNoShowBalance: $voidNoShowBalance
     ) {
       id
       auditDate
@@ -828,37 +853,53 @@ export const RUN_NIGHT_AUDIT_MUTATION = `
       totalRooms
       occupancyPct
       roomRevenue
+      posRevenue
+      taxRevenue
+      paymentsCollected
+      paymentBreakdown
       adr
       revpar
       noShowsMarked
       overstaysExtended
       notes
+      completedAt
     }
+  }
+`;
+
+const GROUP_BOOKING_FIELDS = `
+  id
+  groupCode
+  groupName
+  status
+  notes
+  leaderName
+  leaderPhone
+  checkInDate
+  checkOutDate
+  roomCount
+  grandTotal
+  paidAmount
+  balanceDue
+  reservations {
+    id
+    reservationCode
+    roomNumber
+    categoryName
+    status
+    checkInDate
+    checkOutDate
+    grandTotal
+    paidAmount
+    balanceDue
+    guest { id fullName }
   }
 `;
 
 export const GET_GROUP_BOOKINGS = `
   query GetGroupBookings {
     groupBookings {
-      id
-      groupCode
-      groupName
-      status
-      notes
-      roomCount
-      grandTotal
-      paidAmount
-      balanceDue
-      reservations {
-        id
-        reservationCode
-        roomNumber
-        categoryName
-        status
-        grandTotal
-        paidAmount
-        balanceDue
-      }
+      ${GROUP_BOOKING_FIELDS}
     }
   }
 `;
@@ -875,6 +916,7 @@ export const CREATE_GROUP_BOOKING_MUTATION = `
     $advancePayment: Float
     $paymentMethod: PaymentMethodEnum
     $notes: String
+    $instantCheckIn: Boolean
   ) {
     createGroupBooking(
       groupName: $groupName
@@ -887,15 +929,41 @@ export const CREATE_GROUP_BOOKING_MUTATION = `
       advancePayment: $advancePayment
       paymentMethod: $paymentMethod
       notes: $notes
+      instantCheckIn: $instantCheckIn
     ) {
-      id
-      groupCode
-      groupName
-      status
-      roomCount
-      grandTotal
-      paidAmount
-      balanceDue
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const GROUP_BULK_CHECK_IN_MUTATION = `
+  mutation GroupBulkCheckIn($groupId: Int!) {
+    groupBulkCheckIn(groupId: $groupId) {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const GROUP_BULK_CHECK_OUT_MUTATION = `
+  mutation GroupBulkCheckOut($groupId: Int!) {
+    groupBulkCheckOut(groupId: $groupId) {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const SETTLE_GROUP_PAYMENT_MUTATION = `
+  mutation SettleGroupPayment($groupId: Int!, $amount: Float!, $paymentMethod: PaymentMethodEnum) {
+    settleGroupPayment(groupId: $groupId, amount: $amount, paymentMethod: $paymentMethod) {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const CANCEL_GROUP_BOOKING_MUTATION = `
+  mutation CancelGroupBooking($groupId: Int!, $reason: String!) {
+    cancelGroupBooking(groupId: $groupId, reason: $reason) {
+      ${GROUP_BOOKING_FIELDS}
     }
   }
 `;
@@ -931,17 +999,35 @@ export const UPSERT_CATEGORY_RATE_OVERRIDES_MUTATION = `
     $fromDate: String!
     $toDate: String!
     $rate: Float!
+    $daysOfWeek: [Int!]
   ) {
     upsertCategoryRateOverrides(
       categoryId: $categoryId
       fromDate: $fromDate
       toDate: $toDate
       rate: $rate
+      daysOfWeek: $daysOfWeek
     ) {
       id
       categoryId
       rateDate
       rate
     }
+  }
+`;
+
+export const DELETE_CATEGORY_RATE_OVERRIDES_MUTATION = `
+  mutation DeleteCategoryRateOverrides(
+    $categoryId: Int!
+    $fromDate: String!
+    $toDate: String!
+    $daysOfWeek: [Int!]
+  ) {
+    deleteCategoryRateOverrides(
+      categoryId: $categoryId
+      fromDate: $fromDate
+      toDate: $toDate
+      daysOfWeek: $daysOfWeek
+    )
   }
 `;

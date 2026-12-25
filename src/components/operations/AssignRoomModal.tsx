@@ -39,7 +39,10 @@ export const AssignRoomModal: React.FC<AssignRoomModalProps> = ({
     reservation?.checkOutDate ?? '',
     mode === 'CHECK_IN' ? reservation?.categoryId : undefined,
     reservation?.id,
-    Boolean(isOpen && reservation)
+    Boolean(isOpen && reservation),
+    Boolean(reservation?.isSharedBooking),
+    reservation?.checkInTime,
+    reservation?.checkOutTime
   );
 
   const resetKey = `${isOpen ? '1' : '0'}:${reservation?.id ?? ''}:${mode}`;

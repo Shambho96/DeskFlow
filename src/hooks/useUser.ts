@@ -39,14 +39,15 @@ export function useUser() {
   // Listen for global auth session expiry events
   useEffect(() => {
     const handleSessionExpired = () => {
-      mutate(null as any, false);
+      void globalMutate(() => true, undefined, { revalidate: false });
+      void mutate(null as any, false);
     };
 
     window.addEventListener('auth:session-expired', handleSessionExpired);
     return () => {
       window.removeEventListener('auth:session-expired', handleSessionExpired);
     };
-  }, [mutate]);
+  }, [mutate, globalMutate]);
 
   // loggedOut is only true when there is NO user in memory and an error occurred
   const loggedOut = Boolean(error) && !user;
@@ -70,8 +71,9 @@ export function useUser() {
       }),
     });
 
-    // Instantly populate SWR cache with the authenticated user context
+    // Clear any stale cached data from a previous session before populating new user context
     resetRefreshCoordinator();
+    await globalMutate(key => key !== '/api/v1/auth/me', undefined, { revalidate: false });
     await mutate(res.user, false);
     return res;
   }
@@ -85,7 +87,8 @@ export function useUser() {
       await customFetch('/api/v1/auth/logout', { method: 'POST' });
     } finally {
       resetRefreshCoordinator();
-      // Clear SWR cache and set to null
+      // Wipe entire SWR cache so PII from previous tenant/user cannot leak on shared devices
+      await globalMutate(() => true, undefined, { revalidate: false });
       await mutate(null as any, false);
     }
   }

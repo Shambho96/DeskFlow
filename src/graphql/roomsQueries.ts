@@ -219,6 +219,9 @@ export const GET_CAMPUS_DATA_QUERY = `
       hourlyRate
       maxAdults
       maxChildren
+      baseAdults
+      extraAdultCharge
+      extraChildCharge
       amenities
       isActive
       roomCount

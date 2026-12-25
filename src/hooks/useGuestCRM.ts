@@ -175,13 +175,13 @@ export function useGuestCRM() {
   const [idVerifiedFilter, setIdVerifiedFilter] = useState<boolean | null>(null);
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
-  const [selectedGuestId, setSelectedGuestId] = useState<number | null>(null);
+  const [selectedGuestId, setSelectedGuestId] = useState<number | null | undefined>(undefined);
   const [prevOutletId, setPrevOutletId] = useState<number | null>(outletId);
 
   // Automatically reset selected guest and page when active outlet changes
   if (outletId !== prevOutletId) {
     setPrevOutletId(outletId);
-    setSelectedGuestId(null);
+    setSelectedGuestId(undefined);
     setPage(1);
   }
 
@@ -252,10 +252,10 @@ export function useGuestCRM() {
   const totalPages = guestsData?.crmGuests?.totalPages || 1;
   const stats = statsData?.crmGuestStats;
 
-  // Selected Guest
+  // Selected Guest (null = explicitly dismissed on mobile; undefined = initial desktop auto-select)
   const selectedGuest = useMemo(() => {
-    if (!guests.length) return null;
-    if (selectedGuestId) {
+    if (!guests.length || selectedGuestId === null) return null;
+    if (typeof selectedGuestId === 'number') {
       const match = guests.find(g => g.id === selectedGuestId);
       if (match) return match;
     }

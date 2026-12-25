@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BedDouble,
   ClipboardList,
@@ -16,16 +17,15 @@ import {
   Zap,
   Lock,
   Users,
-  CalendarRange
+  CalendarRange,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   useOperations,
   useOperationsReservationsPage,
-  useGroupBookings,
-  useCategoryRateOverrides,
 } from '../hooks/useOperations';
 import { useRooms } from '../hooks/useRooms';
+import { useUser } from '../hooks/useUser';
 import { useModal } from '../context/ModalContext';
 import { addDaysToIsoDate, getTodayIsoDate, parseLocalIsoDate } from '../lib/bookingValidation';
 
@@ -50,6 +50,8 @@ import {
   AssignRoomModal
 } from '../components/operations';
 import { InstantBookingModal } from '../components/modals/InstantBookingModal';
+import { DynamicRateModal } from '../components/modals/DynamicRateModal';
+import { GroupBookingModal } from '../components/modals/GroupBookingModal';
 import {
   OperationsFilterBar,
   OperationsDateFilterBar,
@@ -148,6 +150,8 @@ export const OperationsPage: React.FC = () => {
     mode: 'ASSIGN',
     reservation: null,
   });
+  const { user } = useUser();
+  const activeOutletId = user?.active_outlet_id ?? null;
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>('ALL');
   const [selectedFloorId, setSelectedFloorId] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -155,6 +159,14 @@ export const OperationsPage: React.FC = () => {
   const [cardSize, setCardSize] = useState<'compact' | 'mini'>('mini');
   const [boardStatusFilter, setBoardStatusFilter] = useState<BoardRoomStatusFilter>('ALL');
   const [boardLimit, setBoardLimit] = useState<number>(12);
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setSelectedBuildingId('ALL');
+    setSelectedFloorId('ALL');
+    setResPage(1);
+    setBoardLimit(12);
+  }
 
   useEffect(() => {
     if (searchQuery === debouncedBoardSearch) return;
@@ -175,33 +187,12 @@ export const OperationsPage: React.FC = () => {
     }
   };
 
-  // Modals
-  const { openNewReservation, openEditReservation, openFolio, openShiftClose, isNewReservationOpen, isFolioOpen } = useModal();
+  // Modals & Navigation
+  const navigate = useNavigate();
+  const { openNewReservation, openEditReservation, openFolio, isNewReservationOpen, isFolioOpen } = useModal();
   const { categories: roomCategories } = useRooms(true);
-  const { createGroupBooking } = useGroupBookings(false);
   const [groupModalOpen, setGroupModalOpen] = useState(false);
-  const [grpName, setGrpName] = useState('');
-  const [grpFirstName, setGrpFirstName] = useState('');
-  const [grpPhone, setGrpPhone] = useState('');
-  const [grpCheckIn, setGrpCheckIn] = useState(() => getTodayIsoDate());
-  const [grpCheckOut, setGrpCheckOut] = useState(() => addDaysToIsoDate(getTodayIsoDate(), 1));
-  const [grpCategoryId, setGrpCategoryId] = useState<string>('');
-  const [grpRoomsCount, setGrpRoomsCount] = useState(2);
-  const [grpAdvance, setGrpAdvance] = useState(0);
-  const [grpBusy, setGrpBusy] = useState(false);
-
   const [rateModalOpen, setRateModalOpen] = useState(false);
-  const [rcCategoryId, setRcCategoryId] = useState<string>('');
-  const [rcFromDate, setRcFromDate] = useState(() => getTodayIsoDate());
-  const [rcToDate, setRcToDate] = useState(() => addDaysToIsoDate(getTodayIsoDate(), 2));
-  const [rcRate, setRcRate] = useState('');
-  const [rcBusy, setRcBusy] = useState(false);
-  const { overrides: rateOverrides, upsertRateOverrides } = useCategoryRateOverrides(
-    rcFromDate,
-    rcToDate,
-    rcCategoryId ? Number(rcCategoryId) : undefined,
-    rateModalOpen
-  );
 
   // Hotel rooms & buildings metadata (shares SWR cache with HotelProvider)
   const { buildings, floors } = useRooms();
@@ -618,9 +609,9 @@ export const OperationsPage: React.FC = () => {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => openShiftClose()}
+              onClick={() => navigate('/night-audit')}
               className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl cursor-pointer"
-              title="Run Night Audit & Close Shift"
+              title="Open Night Audit & Business Day Close"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Night Audit</span>
@@ -1172,151 +1163,17 @@ export const OperationsPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Group / Multi-Room Booking Modal (MISSING-01) */}
-      <Dialog open={groupModalOpen} onOpenChange={setGroupModalOpen}>
-        <DialogContent className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-2">
-              <Users className="w-4 h-4 text-[var(--primary)]" />
-              Create Group / Multi-Room Booking
-            </DialogTitle>
-            <DialogDescription className="text-xs text-[var(--muted-foreground)]">
-              Book multiple rooms under one Group code with a combined advance payment.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={async e => {
-              e.preventDefault();
-              const catId = Number(grpCategoryId || roomCategories[0]?.id);
-              if (!grpName.trim() || !grpFirstName.trim() || !grpPhone.trim() || !catId) {
-                toast.error('Please fill group name, leader name, phone, and category.');
-                return;
-              }
-              setGrpBusy(true);
-              try {
-                const rooms = Array.from({ length: Math.max(1, grpRoomsCount) }, () => ({
-                  categoryId: catId,
-                  adultsCount: 2,
-                  childrenCount: 0,
-                }));
-                const created = await createGroupBooking({
-                  groupName: grpName.trim(),
-                  leaderFirstName: grpFirstName.trim(),
-                  leaderPhone: grpPhone.trim(),
-                  checkInDate: grpCheckIn,
-                  checkOutDate: grpCheckOut,
-                  rooms,
-                  advancePayment: Number(grpAdvance || 0),
-                });
-                toast.success(`Created Group ${created.groupCode} (${created.roomCount} rooms).`);
-                setGroupModalOpen(false);
-                setGrpName('');
-              } catch (err: unknown) {
-                toast.error(err instanceof Error ? err.message : 'Failed to create group booking.');
-              } finally {
-                setGrpBusy(false);
-              }
-            }}
-            className="space-y-3 mt-2 text-xs"
-          >
-            <Input placeholder="Group / Event Name (e.g. Sharma Wedding)" value={grpName} onChange={e => setGrpName(e.target.value)} required className="h-9 text-xs" />
-            <div className="grid grid-cols-2 gap-2">
-              <Input placeholder="Leader Name" value={grpFirstName} onChange={e => setGrpFirstName(e.target.value)} required className="h-9 text-xs" />
-              <Input placeholder="Leader Phone" value={grpPhone} onChange={e => setGrpPhone(e.target.value)} required className="h-9 text-xs" />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Input type="date" value={grpCheckIn} onChange={e => setGrpCheckIn(e.target.value)} required className="h-9 text-xs" />
-              <Input type="date" value={grpCheckOut} min={grpCheckIn} onChange={e => setGrpCheckOut(e.target.value)} required className="h-9 text-xs" />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <select
-                value={grpCategoryId || String(roomCategories[0]?.id ?? '')}
-                onChange={e => setGrpCategoryId(e.target.value)}
-                className="h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 text-xs"
-              >
-                {roomCategories.filter(c => c.isActive !== false).map(c => (
-                  <option key={c.id} value={String(c.id)}>{c.name}</option>
-                ))}
-              </select>
-              <Input type="number" min={1} max={20} placeholder="Rooms" value={grpRoomsCount} onChange={e => setGrpRoomsCount(Number(e.target.value || 1))} className="h-9 text-xs" />
-              <Input type="number" min={0} placeholder="Advance ₹" value={grpAdvance} onChange={e => setGrpAdvance(Number(e.target.value || 0))} className="h-9 text-xs" />
-            </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-              <Button type="button" variant="outline" size="sm" onClick={() => setGroupModalOpen(false)} className="h-8 text-xs">Cancel</Button>
-              <Button type="submit" size="sm" disabled={grpBusy} className="h-8 text-xs font-bold">{grpBusy ? 'Creating...' : 'Create Group'}</Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <GroupBookingModal
+        open={groupModalOpen}
+        onOpenChange={setGroupModalOpen}
+        categories={roomCategories}
+      />
 
-      {/* Dynamic Rate Calendar Modal (MISSING-03) */}
-      <Dialog open={rateModalOpen} onOpenChange={setRateModalOpen}>
-        <DialogContent className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-2">
-              <CalendarRange className="w-4 h-4 text-[var(--primary)]" />
-              Dynamic Rate Calendar
-            </DialogTitle>
-            <DialogDescription className="text-xs text-[var(--muted-foreground)]">
-              Override nightly room rates for weekends, holidays, or peak dates.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={async e => {
-              e.preventDefault();
-              const catId = Number(rcCategoryId || roomCategories[0]?.id);
-              if (!catId || !rcRate) {
-                toast.error('Select a category and enter a rate.');
-                return;
-              }
-              setRcBusy(true);
-              try {
-                await upsertRateOverrides({
-                  categoryId: catId,
-                  fromDate: rcFromDate,
-                  toDate: rcToDate,
-                  rate: Number(rcRate),
-                });
-                toast.success('Updated dynamic rate overrides.');
-              } catch (err: unknown) {
-                toast.error(err instanceof Error ? err.message : 'Failed to update rate overrides.');
-              } finally {
-                setRcBusy(false);
-              }
-            }}
-            className="space-y-3 mt-2 text-xs"
-          >
-            <select
-              value={rcCategoryId || String(roomCategories[0]?.id ?? '')}
-              onChange={e => setRcCategoryId(e.target.value)}
-              className="w-full h-9 rounded-md border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs"
-            >
-              {roomCategories.filter(c => c.isActive !== false).map(c => (
-                <option key={c.id} value={String(c.id)}>{c.name} (Base ₹{c.basePrice})</option>
-              ))}
-            </select>
-            <div className="grid grid-cols-3 gap-2">
-              <Input type="date" value={rcFromDate} onChange={e => setRcFromDate(e.target.value)} required className="h-9 text-xs" />
-              <Input type="date" value={rcToDate} min={rcFromDate} onChange={e => setRcToDate(e.target.value)} required className="h-9 text-xs" />
-              <Input type="number" min={0} step={50} placeholder="Rate ₹" value={rcRate} onChange={e => setRcRate(e.target.value)} required className="h-9 text-xs" />
-            </div>
-            {rateOverrides.length > 0 && (
-              <div className="max-h-32 overflow-y-auto rounded-lg border border-[var(--border)] divide-y divide-[var(--border)] text-[11px]">
-                {rateOverrides.map(ov => (
-                  <div key={ov.id} className="flex justify-between px-2.5 py-1.5">
-                    <span className="font-mono">{ov.rateDate}</span>
-                    <span className="font-bold">₹{ov.rate}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
-              <Button type="button" variant="outline" size="sm" onClick={() => setRateModalOpen(false)} className="h-8 text-xs">Close</Button>
-              <Button type="submit" size="sm" disabled={rcBusy} className="h-8 text-xs font-bold">{rcBusy ? 'Saving...' : 'Save Rate Override'}</Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <DynamicRateModal
+        open={rateModalOpen}
+        onOpenChange={setRateModalOpen}
+        categories={roomCategories}
+      />
     </div>
   );
 };

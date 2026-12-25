@@ -16,6 +16,7 @@ import {
   useOperations,
   useCategoryAvailability,
   useAvailableRooms,
+  useCategoryRateOverrides,
   checkDuplicateBookings,
 } from '../../hooks/useOperations';
 import { useHotelPreferences } from '../../hooks/useHotelPreferences';
@@ -26,6 +27,7 @@ import { useModal } from '../../context/ModalContext';
 import { getPhoneInputParts, normalizePhoneNumber } from '../../lib/phone';
 import {
   addDaysToIsoDate,
+  calculateDynamicStayFinancials,
   calculateStayFinancialsExact,
   getTodayIsoDate,
   parseLocalIsoDate,
@@ -323,15 +325,40 @@ export const NewReservationModal: React.FC = () => {
     ? availableRooms.find(r => r.roomNumber === selectedRoomNumber)
     : undefined;
 
-  // Rate resolution (BUG-07 + BUG-08):
+  // Rate resolution (BUG-07 + BUG-08 + Dynamic Rate Calendar MISSING-03):
   // - Edit mode with SAME category -> preserve negotiated ratePerNight from editingReservation
   // - New booking OR category changed -> honor Room.custom_price (effectivePrice) if pre-assigned, else category basePrice
+  // - Overnight stays also apply date-range CategoryRateOverride + extra adult/child charges
   const categoryChangedInEdit = Boolean(
     editingReservation && selectedCategory && selectedCategory.id !== editingReservation.categoryId
   );
-  const nightlyRate = editingReservation && !categoryChangedInEdit
+  const lastStayNight =
+    checkIn && checkOut && checkOut > checkIn ? addDaysToIsoDate(checkOut, -1) : checkIn;
+  const shouldFetchDynamicRates = Boolean(
+    isNewReservationOpen &&
+      selectedCategory?.id &&
+      checkIn &&
+      checkOut &&
+      checkOut > checkIn &&
+      (!editingReservation || categoryChangedInEdit)
+  );
+  const { overrides: stayRateOverrides } = useCategoryRateOverrides(
+    checkIn,
+    lastStayNight,
+    selectedCategory?.id,
+    shouldFetchDynamicRates
+  );
+
+  const baseNightlyRate = editingReservation && !categoryChangedInEdit
     ? editingReservation.ratePerNight
     : (matchedAvailRoom?.effectivePrice ?? selectedCategory?.basePrice ?? 2500);
+
+  const baseAdultsIncluded = selectedCategory?.baseAdults ?? 2;
+  const extraPaxFee =
+    !editingReservation || categoryChangedInEdit
+      ? Math.max(0, adults - baseAdultsIncluded) * (selectedCategory?.extraAdultCharge ?? 0) +
+        Math.max(0, children) * (selectedCategory?.extraChildCharge ?? 0)
+      : 0;
 
   const matchedAvailCategory = categoryAvailability.find(c => c.categoryId === selectedCategoryId);
   const resolvedHourlyRate = matchedAvailCategory?.hourlyRate ?? null;
@@ -344,12 +371,28 @@ export const NewReservationModal: React.FC = () => {
       checkOut === editingReservation.checkOutDate
   );
 
-  const computedFinancials = calculateStayFinancialsExact(checkIn, checkOut, nightlyRate, taxRules, {
-    checkInTime,
-    checkOutTime,
-    hourlyRate: resolvedHourlyRate,
-    isTaxInclusive,
-  });
+  const isSameDayCheck = Boolean(checkIn && checkOut && checkIn === checkOut);
+  const dynamicFinancials =
+    !isSameDayCheck && (!editingReservation || categoryChangedInEdit)
+      ? calculateDynamicStayFinancials(
+          checkIn,
+          checkOut,
+          baseNightlyRate,
+          stayRateOverrides,
+          taxRules,
+          { extraPaxFee, isTaxInclusive }
+        )
+      : null;
+
+  const computedFinancials =
+    dynamicFinancials ??
+    calculateStayFinancialsExact(checkIn, checkOut, baseNightlyRate, taxRules, {
+      checkInTime,
+      checkOutTime,
+      hourlyRate: resolvedHourlyRate,
+      isTaxInclusive,
+    });
+  const nightlyRate = computedFinancials.nightlyRate;
   const nights = computedFinancials.nights;
   const isHourly = Boolean(computedFinancials.isHourly);
   const bookedHours = computedFinancials.bookedHours ?? 0;
@@ -735,8 +778,8 @@ export const NewReservationModal: React.FC = () => {
           adultsCount: adults,
           childrenCount: children,
           isSharedBooking,
-          // Preserve negotiated rate when category is unchanged (BUG-07)
-          ratePerNight: categoryChangedInEdit ? (isHourly ? effectiveHourlyRate : nightlyRate) : undefined,
+          // Preserve negotiated rate when category is unchanged; let backend apply dynamic rates when category changes
+          ratePerNight: categoryChangedInEdit && isHourly ? effectiveHourlyRate : undefined,
           confirmPriceChange: categoryChangedInEdit ? confirmPriceChange : undefined,
           specialRequests,
           reservationNotes: reservationNotes.trim(),
@@ -767,7 +810,8 @@ export const NewReservationModal: React.FC = () => {
         adultsCount: adults,
         childrenCount: children,
         isSharedBooking,
-        ratePerNight: isHourly ? effectiveHourlyRate : nightlyRate,
+        // Let backend resolve dynamic date-range rates & extra pax fees authoritatively for overnight stays
+        ratePerNight: isHourly ? effectiveHourlyRate : undefined,
         advancePayment: asWaitlist ? 0 : paidDeposit,
         paymentMethod,
         idempotencyKey: idempotencyKeyRef.current,

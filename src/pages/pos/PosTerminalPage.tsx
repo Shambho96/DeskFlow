@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   UtensilsCrossed,
   ChefHat,
@@ -82,6 +82,7 @@ export const PosTerminalPage: React.FC = () => {
     settleOrder,
   } = usePos();
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [dietaryFilter, setDietaryFilter] = useState<'ALL' | 'VEG' | 'NON_VEG'>('ALL');
@@ -119,9 +120,44 @@ export const PosTerminalPage: React.FC = () => {
     );
   }, [orders, orderChannel, selectedTableNumber]);
 
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const channelParam = searchParams.get('channel');
+    const tableParam = searchParams.get('table');
+    if (
+      channelParam === 'DINE_IN' ||
+      channelParam === 'ROOM_SERVICE' ||
+      channelParam === 'TAKEAWAY' ||
+      channelParam === 'GUEST_QR'
+    ) {
+      setOrderChannel(channelParam);
+    }
+    if (tableParam) {
+      setSelectedTableNumber(tableParam);
+    }
+    if (channelParam || tableParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('channel');
+      next.delete('table');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setOrderChannel, setSelectedTableNumber, setSearchParams]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 3500);
   };
 
   // Filtered Menu Items

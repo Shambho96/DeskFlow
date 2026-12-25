@@ -18,6 +18,7 @@ import {
   useOperations,
   useCategoryAvailability,
   useAvailableRooms,
+  useCategoryRateOverrides,
 } from '../../hooks/useOperations';
 import { useBookingPolicy } from '../../hooks/useBookingPolicy';
 import { useTaxRules } from '../../hooks/useTaxRules';
@@ -25,6 +26,7 @@ import { calculateMealPlanPreview, useMealPlans } from '../../hooks/useMealPlans
 import { normalizePhoneNumber } from '../../lib/phone';
 import {
   addDaysToIsoDate,
+  calculateDynamicStayFinancials,
   calculateStayFinancialsExact,
   getTodayIsoDate,
   parseLocalIsoDate,
@@ -299,22 +301,43 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
   const matchedSelectedRoom = !assignAtCheckIn && selectedRoomNumber
     ? availableRooms.find(r => r.roomNumber === selectedRoomNumber)
     : undefined;
-  const nightlyRate = matchedSelectedRoom?.effectivePrice ?? selectedCategory?.basePrice ?? 0;
+  const lastStayNight =
+    checkIn && checkOut && checkOut > checkIn ? addDaysToIsoDate(checkOut, -1) : checkIn;
+  const { overrides: instantRateOverrides } = useCategoryRateOverrides(
+    checkIn,
+    lastStayNight,
+    selectedCategory?.id,
+    Boolean(isOpen && selectedCategory?.id && checkIn && checkOut && checkOut > checkIn)
+  );
+  const baseNightlyRate = matchedSelectedRoom?.effectivePrice ?? selectedCategory?.basePrice ?? 0;
+  const extraPaxFee =
+    Math.max(0, adults - (selectedCategory?.baseAdults ?? 2)) * (selectedCategory?.extraAdultCharge ?? 0);
   const matchedAvailCategory = categoryAvailability.find(c => c.categoryId === selectedCategory?.id);
   const isTaxInclusive = Boolean(taxSettings?.isTaxInclusive);
+  const isSameDayInstant = Boolean(checkIn && checkOut && checkIn === checkOut);
   const {
     nights,
+    nightlyRate,
     gstTax,
     grandTotal: roomGrandTotal,
     isHourly = false,
     bookedHours = 0,
     hourlyRate: effectiveHourlyRate = 0,
-  } = calculateStayFinancialsExact(checkIn, checkOut, nightlyRate, taxRules, {
-    checkInTime,
-    checkOutTime,
-    hourlyRate: matchedAvailCategory?.hourlyRate ?? null,
-    isTaxInclusive,
-  });
+  } = !isSameDayInstant
+    ? calculateDynamicStayFinancials(
+        checkIn,
+        checkOut,
+        baseNightlyRate,
+        instantRateOverrides,
+        taxRules,
+        { extraPaxFee, isTaxInclusive }
+      )
+    : calculateStayFinancialsExact(checkIn, checkOut, baseNightlyRate, taxRules, {
+        checkInTime,
+        checkOutTime,
+        hourlyRate: matchedAvailCategory?.hourlyRate ?? null,
+        isTaxInclusive,
+      });
   const mealPreview = calculateMealPlanPreview({
     mealPlanId: selectedMealPlanId,
     mealPlans,
@@ -424,7 +447,8 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
         bookingSource: 'WALKIN',
         adultsCount: adults,
         childrenCount: 0,
-        ratePerNight: isHourly ? effectiveHourlyRate : nightlyRate,
+        // Let backend resolve dynamic date-range rates & extra pax fees authoritatively for overnight stays
+        ratePerNight: isHourly ? effectiveHourlyRate : undefined,
         advancePayment: advanceDeposit,
         paymentMethod: 'CASH',
         idempotencyKey: idempotencyKeyRef.current,

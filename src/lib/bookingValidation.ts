@@ -181,6 +181,83 @@ export function calculateStayFinancialsExact(
   };
 }
 
+export interface DynamicStayBreakdown extends StayFinancialCalculation {
+  nightlyBreakdown: Array<{ date: string; rate: number; isOverride: boolean }>;
+  hasOverrides: boolean;
+}
+
+/** Exact per-night pricing matching backend `resolve_nightly_rates` + `compute_nightly_room_charges`. */
+export function calculateDynamicStayFinancials(
+  checkIn: string,
+  checkOut: string,
+  baseNightlyRate: number,
+  overrides: Array<{ rateDate: string; rate: number }>,
+  taxRules?: TaxSlabRule[],
+  options?: {
+    extraPaxFee?: number;
+    isTaxInclusive?: boolean;
+  }
+): DynamicStayBreakdown {
+  const nights = diffNights(checkIn, checkOut);
+  const extraPax = roundMoneyHalfUp(Math.max(0, options?.extraPaxFee ?? 0));
+  const base = roundMoneyHalfUp(Math.max(0, baseNightlyRate));
+  const isTaxInclusive = Boolean(options?.isTaxInclusive);
+  const overrideMap = new Map<string, number>();
+  for (const ov of overrides) {
+    overrideMap.set(ov.rateDate, roundMoneyHalfUp(Math.max(0, ov.rate)));
+  }
+
+  const nightlyBreakdown: Array<{ date: string; rate: number; isOverride: boolean }> = [];
+  let rawSum = 0;
+  let totalSub = 0;
+  let totalTax = 0;
+  let totalGrand = 0;
+  let hasOverrides = false;
+  const seenRates = new Set<number>();
+
+  for (let i = 0; i < nights; i++) {
+    const stayDate = addDaysToIsoDate(checkIn, i);
+    const isOv = overrideMap.has(stayDate);
+    if (isOv) hasOverrides = true;
+    const dayRate = roundMoneyHalfUp((isOv ? overrideMap.get(stayDate)! : base) + extraPax);
+    nightlyBreakdown.push({ date: stayDate, rate: dayRate, isOverride: isOv });
+    rawSum = roundMoneyHalfUp(rawSum + dayRate);
+
+    const frac = resolveRoomGstFraction(dayRate, taxRules);
+    seenRates.add(frac);
+    const sub =
+      isTaxInclusive && frac > 0
+        ? roundMoneyHalfUp((dayRate * 100) / (100 + frac * 100))
+        : dayRate;
+    const tax = isTaxInclusive ? roundMoneyHalfUp(dayRate - sub) : roundMoneyHalfUp(sub * frac);
+    const grand = isTaxInclusive ? dayRate : roundMoneyHalfUp(sub + tax);
+    totalSub = roundMoneyHalfUp(totalSub + sub);
+    totalTax = roundMoneyHalfUp(totalTax + tax);
+    totalGrand = roundMoneyHalfUp(totalGrand + grand);
+  }
+
+  const avgRate = nights > 0 ? roundMoneyHalfUp(rawSum / nights) : base;
+  const gstRate =
+    seenRates.size === 1
+      ? Array.from(seenRates)[0]
+      : totalSub > 0
+        ? Number((totalTax / totalSub).toFixed(4))
+        : 0;
+
+  return {
+    nights,
+    nightlyRate: avgRate,
+    subtotal: totalSub,
+    gstRate,
+    gstTax: totalTax,
+    grandTotal: totalGrand,
+    isHourly: false,
+    bookedHours: 0,
+    nightlyBreakdown,
+    hasOverrides,
+  };
+}
+
 /**
  * Policy 4 / BUG-16: Mandatory, structurally valid, non-placeholder phone number check.
  * Returns null if valid, or a human-readable error message.

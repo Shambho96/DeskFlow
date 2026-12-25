@@ -184,6 +184,14 @@ export function usePos(options: UsePosOptions = {}) {
   const [rawSelectedTableNumber, setSelectedTableNumber] = useState<string>('');
   const [rawSelectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
   const [orderNotes, setOrderNotes] = useState<string>('');
+  const [prevOutletId, setPrevOutletId] = useState(outletId);
+  if (outletId !== prevOutletId) {
+    setPrevOutletId(outletId);
+    setCart([]);
+    setSelectedTableNumber('');
+    setSelectedRoomNumber('');
+    setOrderNotes('');
+  }
 
   const selectedTableNumber = useMemo(() => {
     if (tables.length === 0) return rawSelectedTableNumber;
@@ -213,7 +221,7 @@ export function usePos(options: UsePosOptions = {}) {
   const cartTax = useMemo(
     () =>
       Math.round(
-        cart.reduce((sum, item) => sum + (item.price * item.quantity * (item.taxRate || 5)) / 100, 0) * 100
+        cart.reduce((sum, item) => sum + (item.price * item.quantity * (item.taxRate ?? 5)) / 100, 0) * 100
       ) / 100,
     [cart]
   );

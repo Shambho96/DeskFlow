@@ -224,7 +224,12 @@ export const Step1GuestProfile: React.FC<Step1GuestProfileProps> = ({
               <SelectItem value="DIRECT">Direct Call / Phone Inquiry</SelectItem>
               <SelectItem value="WHATSAPP">WhatsApp Official Business</SelectItem>
               <SelectItem value="WEBSITE">Hotel Direct Website</SelectItem>
-              <SelectItem value="OTHER">Other Direct</SelectItem>
+              <SelectItem value="BOOKING_COM">Booking.com</SelectItem>
+              <SelectItem value="MMT">MakeMyTrip (MMT)</SelectItem>
+              <SelectItem value="GOIBIBO">Goibibo</SelectItem>
+              <SelectItem value="AGODA">Agoda</SelectItem>
+              <SelectItem value="AIRBNB">Airbnb</SelectItem>
+              <SelectItem value="OTHER">Other Channel</SelectItem>
             </SelectContent>
           </Select>
         </div>

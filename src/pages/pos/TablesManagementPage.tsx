@@ -103,7 +103,7 @@ export const TablesManagementPage: React.FC = () => {
   const handleOpenPosForTable = (tblNum: string) => {
     setSelectedTableNumber(tblNum);
     setOrderChannel('DINE_IN');
-    navigate('/pos');
+    navigate(`/pos?channel=DINE_IN&table=${encodeURIComponent(tblNum)}`);
   };
 
   const openAddFloorModal = () => {

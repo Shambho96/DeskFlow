@@ -101,7 +101,7 @@ export const DashboardPage: React.FC = () => {
   const activeOutlet = outlets.find(o => o.id === Number(user?.active_outlet_id));
 
   // Live Backend Dashboard Analytics Hook
-  const { analytics, isLoading, isValidating, refreshAnalytics } = useDashboardAnalytics({
+  const { analytics, isLoading, isValidating, error: analyticsError, refreshAnalytics } = useDashboardAnalytics({
     targetDate: selectedDate,
     trendDays: 7,
   });
@@ -263,8 +263,19 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* MAIN DASHBOARD CONTENT: SKELETON WHEN LOADING INITIAL DATA OR SWITCHING OUTLETS */}
-      {isLoading || !analytics ? (
+      {/* MAIN DASHBOARD CONTENT: ERROR / SKELETON / LIVE */}
+      {analyticsError && !analytics ? (
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center space-y-3 shadow-xs">
+          <p className="text-sm font-bold text-[var(--foreground)]">Unable to load dashboard analytics</p>
+          <p className="text-xs text-[var(--muted-foreground)] max-w-md mx-auto">
+            {analyticsError instanceof Error ? analyticsError.message : 'Please check your connection and try again.'}
+          </p>
+          <Button size="sm" variant="outline" onClick={() => refreshAnalytics()} className="gap-1.5 cursor-pointer">
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry
+          </Button>
+        </div>
+      ) : isLoading || !analytics ? (
         <DashboardPageSkeleton />
       ) : (
         <>

@@ -81,7 +81,7 @@ export const GuestSelfOrderPage: React.FC = () => {
   const roomParam = searchParams.get('room') || '302';
   const tableParam = searchParams.get('table');
 
-  const { data: qrData } = useSWR<GuestQrMenuResp>(
+  const { data: qrData, error: qrError } = useSWR<GuestQrMenuResp>(
     token ? ['guest_qr_menu', token] : null,
     () => graphqlRequest<GuestQrMenuResp>(GET_GUEST_QR_MENU_QUERY, { token }),
     { revalidateOnFocus: true, refreshInterval: 15000 }
@@ -139,6 +139,7 @@ export const GuestSelfOrderPage: React.FC = () => {
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
   const [cookingNotes, setCookingNotes] = useState('');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [confirmReceiveOrder, setConfirmReceiveOrder] = useState<PosOrder | null>(null);
   const [isConfirmingReceive, setIsConfirmingReceive] = useState(false);
 
@@ -183,6 +184,7 @@ export const GuestSelfOrderPage: React.FC = () => {
 
   const handlePlaceOrder = async () => {
     if (cart.length === 0 || isPlacingOrder) return;
+    setOrderError(null);
     setIsPlacingOrder(true);
     try {
       if (token) {
@@ -217,6 +219,8 @@ export const GuestSelfOrderPage: React.FC = () => {
         );
       }
       setIsCheckoutModalOpen(false);
+    } catch (err) {
+      setOrderError(err instanceof Error ? err.message : 'Unable to place order. Please try again.');
     } finally {
       setIsPlacingOrder(false);
     }
@@ -224,6 +228,7 @@ export const GuestSelfOrderPage: React.FC = () => {
 
   const handleConfirmOrderReceived = async () => {
     if (!token || !confirmReceiveOrder || isConfirmingReceive) return;
+    setOrderError(null);
     setIsConfirmingReceive(true);
     try {
       await graphqlRequest(CONFIRM_GUEST_QR_ORDER_RECEIVED_MUTATION, {
@@ -232,10 +237,34 @@ export const GuestSelfOrderPage: React.FC = () => {
       });
       setConfirmReceiveOrder(null);
       await mutate(['guest_qr_menu', token]);
+    } catch (err) {
+      setOrderError(err instanceof Error ? err.message : 'Unable to confirm delivery. Please try again.');
     } finally {
       setIsConfirmingReceive(false);
     }
   };
+
+  if (token && qrError && !qrData) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-white font-sans flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl p-6 text-center space-y-3 shadow-2xl">
+          <h1 className="text-base font-bold text-white">Self-Order Link Unavailable</h1>
+          <p className="text-xs text-zinc-400">
+            {qrError instanceof Error
+              ? qrError.message
+              : 'This room ordering link is invalid, expired, or your stay has been checked out.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void mutate(['guest_qr_menu', token])}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] text-white hover:opacity-90 cursor-pointer"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-zinc-950 text-white font-sans flex flex-col items-center">
@@ -655,20 +684,31 @@ export const GuestSelfOrderPage: React.FC = () => {
                     <span>Auto-Billed to Room Folio</span>
                   </p>
                   <p>
-                    No advance payment required. This ₹{cartGrandTotal.toFixed(2)} charge will be seamlessly added to Room {roomParam}'s checkout folio invoice.
+                    No advance payment required. This ₹{cartGrandTotal.toFixed(2)} charge will be seamlessly added to Room {displayRoom}'s checkout folio invoice.
                   </p>
                 </div>
+
+                {orderError && (
+                  <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-300">
+                    {orderError}
+                  </div>
+                )}
               </div>
 
               {/* Action */}
               <div className="p-4 border-t border-zinc-800 bg-zinc-850">
                 <button
                   type="button"
+                  disabled={isPlacingOrder}
                   onClick={handlePlaceOrder}
-                  className="w-full py-3.5 rounded-xl text-xs font-black bg-[var(--primary)] hover:opacity-90 text-white shadow-xl shadow-purple-950/50 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                  className="w-full py-3.5 rounded-xl text-xs font-black bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-white shadow-xl shadow-purple-950/50 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-98"
                 >
                   <Flame className="w-4 h-4" />
-                  <span>Confirm &bull; Place Order Now (₹{cartGrandTotal.toFixed(2)})</span>
+                  <span>
+                    {isPlacingOrder
+                      ? 'Placing Order...'
+                      : `Confirm • Place Order Now (₹${cartGrandTotal.toFixed(2)})`}
+                  </span>
                 </button>
               </div>
             </div>

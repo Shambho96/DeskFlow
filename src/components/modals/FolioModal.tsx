@@ -105,6 +105,16 @@ export const FolioModal: React.FC = () => {
     setCancelReason('');
     setCancelRetainedInput('0');
     setPaymentMethod('CASH');
+    setDiscountOpen(false);
+    setDiscountType('AMOUNT');
+    setDiscountValue('');
+    setDiscountReason('');
+    setRefundOpen(false);
+    setRefundMethod('UPI_QR');
+    setRefundReason('Early checkout / overpayment refund');
+    setCompanyOpen(false);
+    setCompanyName('');
+    setCompanyGstin('');
   }
 
   useEffect(() => {

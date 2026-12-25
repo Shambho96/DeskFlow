@@ -823,20 +823,26 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                               onClick={e => {
                                 e.stopPropagation();
                                 void (async () => {
-                                  let tok = res.posOrderToken;
-                                  if (!tok) {
-                                    const data = await graphqlRequest<{ ensureGuestOrderToken: string }>(
-                                      `mutation EnsureGuestOrderToken($reservationId: Int!) { ensureGuestOrderToken(reservationId: $reservationId) }`,
-                                      { reservationId: res.id }
+                                  try {
+                                    let tok = res.posOrderToken;
+                                    if (!tok) {
+                                      const data = await graphqlRequest<{ ensureGuestOrderToken: string }>(
+                                        `mutation EnsureGuestOrderToken($reservationId: Int!) { ensureGuestOrderToken(reservationId: $reservationId) }`,
+                                        { reservationId: res.id }
+                                      );
+                                      tok = data.ensureGuestOrderToken;
+                                    }
+                                    const url = `${window.location.origin}/guest-order/${tok}`;
+                                    await navigator.clipboard?.writeText(url);
+                                    setCopiedOrderLinkId(res.id);
+                                    setTimeout(() => {
+                                      setCopiedOrderLinkId(prev => (prev === res.id ? null : prev));
+                                    }, 2000);
+                                  } catch (err) {
+                                    toast.error(
+                                      err instanceof Error ? err.message : 'Failed to copy self-order link.'
                                     );
-                                    tok = data.ensureGuestOrderToken;
                                   }
-                                  const url = `${window.location.origin}/guest-order/${tok}`;
-                                  navigator.clipboard?.writeText(url);
-                                  setCopiedOrderLinkId(res.id);
-                                  setTimeout(() => {
-                                    setCopiedOrderLinkId(prev => (prev === res.id ? null : prev));
-                                  }, 2000);
                                 })();
                               }}
                               className="p-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 cursor-pointer"

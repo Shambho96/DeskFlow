@@ -257,10 +257,19 @@ export const EditTeamMemberModal: React.FC<EditTeamMemberModalProps> = ({
               />
             </div>
 
-            {/* Password field - MUST for Manager, not required for Staff */}
+            {/* Password field - MUST when promoting to Manager, optional when editing existing Manager */}
             <div>
               <label className="block font-medium text-[var(--foreground)] mb-1">
-                Password {role === 'MANAGER' ? <span className="text-[var(--destructive)]">*</span> : <span className="text-[var(--muted-foreground)] font-normal">(Not required for Staff)</span>}
+                Password{' '}
+                {role === 'MANAGER' ? (
+                  member.role !== 'MANAGER' ? (
+                    <span className="text-[var(--destructive)]">*</span>
+                  ) : (
+                    <span className="text-[var(--muted-foreground)] font-normal">(Leave blank to keep current)</span>
+                  )
+                ) : (
+                  <span className="text-[var(--muted-foreground)] font-normal">(Not required for Staff)</span>
+                )}
               </label>
               <div className="relative">
                 <Lock className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-2.5 top-2.5 pointer-events-none" />
@@ -268,9 +277,15 @@ export const EditTeamMemberModal: React.FC<EditTeamMemberModalProps> = ({
                   type="password"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  placeholder={role === 'MANAGER' ? 'Enter password (min. 6 chars)' : 'Staff accounts do not require password'}
+                  placeholder={
+                    role === 'MANAGER'
+                      ? member.role !== 'MANAGER'
+                        ? 'Enter password (min. 6 chars)'
+                        : 'Leave blank to keep existing password'
+                      : 'Staff accounts do not require password'
+                  }
                   disabled={role === 'STAFF'}
-                  required={role === 'MANAGER'}
+                  required={role === 'MANAGER' && member.role !== 'MANAGER'}
                   className="h-8.5 pl-8 text-xs disabled:opacity-50"
                 />
               </div>

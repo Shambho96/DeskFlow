@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '../ui/Select';
 import { syncMealPlansApi, useMealPlans } from '../../hooks/useMealPlans';
+import { useUser } from '../../hooks/useUser';
 
 export interface MealTypeItem {
   id: string;
@@ -220,6 +221,8 @@ const ToggleCell: React.FC<{
 );
 
 export const MealPlansTab: React.FC = () => {
+  const { user } = useUser();
+  const activeOutletId = user?.active_outlet_id ?? null;
   const {
     mealTypes: serverTypes,
     mealPlans: serverPlans,
@@ -234,6 +237,15 @@ export const MealPlansTab: React.FC = () => {
   const [filterPlanCode, setFilterPlanCode] = useState<string>('ALL');
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setDraftTypes(null);
+    setDraftPlans(null);
+    setDraftRules(null);
+    setFilterPlanCode('ALL');
+    setFeedback(null);
+  }
 
   const mealTypes: MealTypeItem[] =
     draftTypes ??

@@ -31,11 +31,17 @@ export function usePosRealtime(
     let ws: WebSocket | null = null;
     let reconnectTimer: number | null = null;
     let closed = false;
+    let attempt = 0;
+    let authRetryDone = false;
 
     const connect = () => {
       if (closed) return;
       try {
         ws = new WebSocket(buildPosWsUrl(outletId, guestToken));
+        ws.onopen = () => {
+          attempt = 0;
+          authRetryDone = false;
+        };
         ws.onmessage = event => {
           if (!onEventRef.current) {
             try {
@@ -58,14 +64,32 @@ export function usePosRealtime(
             onEventRef.current();
           }
         };
-        ws.onclose = () => {
-          if (!closed) {
-            reconnectTimer = window.setTimeout(connect, 3000);
+        ws.onclose = event => {
+          if (closed) return;
+          // 4401/4403 = unauthorized/forbidden: stop looping for guests; try a single token refresh for staff
+          if (event.code === 4401 || event.code === 4403) {
+            if (guestToken || authRetryDone) return;
+            authRetryDone = true;
+            void fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include' })
+              .then(res => {
+                if (res.ok && !closed) {
+                  reconnectTimer = window.setTimeout(connect, 1000);
+                }
+              })
+              .catch(() => {
+                // Auth session expired; stop reconnecting
+              });
+            return;
           }
+          const delay = Math.min(30_000, 3000 * Math.pow(2, Math.min(attempt, 4)));
+          attempt += 1;
+          reconnectTimer = window.setTimeout(connect, delay);
         };
       } catch {
         if (!closed) {
-          reconnectTimer = window.setTimeout(connect, 4000);
+          const delay = Math.min(30_000, 4000 * Math.pow(2, Math.min(attempt, 4)));
+          attempt += 1;
+          reconnectTimer = window.setTimeout(connect, delay);
         }
       }
     };

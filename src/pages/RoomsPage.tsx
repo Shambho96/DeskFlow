@@ -14,6 +14,7 @@ import {
   LayoutGrid
 } from 'lucide-react';
 import { useRooms } from '../hooks/useRooms';
+import { useUser } from '../hooks/useUser';
 import { CampusLayoutSkeleton } from '../components/skeletons';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -78,6 +79,8 @@ export const RoomsPage: React.FC = () => {
     deleteUtility,
   } = useRooms();
 
+  const { user } = useUser();
+  const activeOutletId = user?.active_outlet_id ?? null;
   const [activeBuildingId, setActiveBuildingId] = useState<'ALL' | number>('ALL');
   const [activeFloorId, setActiveFloorId] = useState<string>('ALL');
   const [visualViewMode, setVisualViewMode] = useState<'elevation' | 'canvas'>('elevation');
@@ -85,6 +88,15 @@ export const RoomsPage: React.FC = () => {
   const [newItemPopoverOpen, setNewItemPopoverOpen] = useState(false);
   const [quickStatusFilter, setQuickStatusFilter] = useState<'ALL' | LiveRoomStatus>('ALL');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setActiveBuildingId('ALL');
+    setActiveFloorId('ALL');
+    setSelectedDrawerRoom(null);
+    setQuickStatusFilter('ALL');
+    setActionError(null);
+  }
 
   const displayedFloors = useMemo(() => {
     if (activeBuildingId === 'ALL') return backendFloors;

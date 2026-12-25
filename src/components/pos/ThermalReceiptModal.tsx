@@ -1,6 +1,9 @@
 import React from 'react';
 import { X, Printer } from 'lucide-react';
 import type { PosOrder, PosKotTicket } from '../../types/pos';
+import { useUser } from '../../hooks/useUser';
+import { useOutlets, outletLabel } from '../../hooks/useOutlets';
+import { useTaxRules } from '../../hooks/useTaxRules';
 
 interface ThermalReceiptModalProps {
   isOpen: boolean;
@@ -17,7 +20,24 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
   kot,
   type,
 }) => {
+  const { user } = useUser();
+  const { outlets } = useOutlets(isOpen && Boolean(user));
+  const { taxSettings } = useTaxRules(isOpen && Boolean(user));
+
   if (!isOpen) return null;
+
+  const activeOutlet = outlets.find(o => o.id === Number(user?.active_outlet_id));
+  const outletName = activeOutlet ? outletLabel(activeOutlet) : 'Property F&B';
+  const receiptDateRaw = (type === 'KOT' ? kot?.createdAt : order?.createdAt) || new Date().toISOString();
+  const receiptDate = new Date(receiptDateRaw);
+  const formattedTime = Number.isNaN(receiptDate.getTime())
+    ? new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : receiptDate.toLocaleString([], {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
 
   const handlePrint = () => {
     window.print();
@@ -50,10 +70,12 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
           {/* Hotel Brand Header */}
           <div className="text-center pb-3 border-b border-dashed border-zinc-400 space-y-1">
             <h2 className="text-base font-black tracking-tight text-zinc-950 uppercase">
-              DESKFLOOW RESORT &amp; SPA
+              {taxSettings?.legalName || outletName}
             </h2>
-            <p className="text-[10px] text-zinc-600">Luxury Heritage Property &bull; F&amp;B Unit</p>
-            <p className="text-[10px] text-zinc-500">GSTIN: 27AABCT8891Q1ZP</p>
+            <p className="text-[10px] text-zinc-600">{outletName} &bull; F&amp;B Unit</p>
+            {taxSettings?.gstin && (
+              <p className="text-[10px] text-zinc-500">GSTIN: {taxSettings.gstin}</p>
+            )}
           </div>
 
           {/* Ticket Meta */}
@@ -64,7 +86,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
             </div>
             <div className="flex justify-between">
               <span>Date &amp; Time:</span>
-              <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+              <span>{formattedTime}</span>
             </div>
             <div className="flex justify-between">
               <span>Channel:</span>
@@ -104,9 +126,11 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                   <div key={idx} className="flex items-start justify-between text-xs">
                     <span className="w-8 font-bold">{it.quantity}x</span>
                     <div className="flex-1">
-                      <p className="font-semibold">{it.name}</p>
-                      {it.notes && (
-                        <p className="text-[10px] text-zinc-600 italic">*** Note: {it.notes} ***</p>
+                      <p className="font-semibold">{it.itemName || it.name}</p>
+                      {(it.specialInstructions || it.notes) && (
+                        <p className="text-[10px] text-zinc-600 italic">
+                          *** Note: {it.specialInstructions || it.notes} ***
+                        </p>
                       )}
                     </div>
                   </div>
@@ -136,11 +160,11 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
                 <span>₹{Number(order.subtotal || 0).toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-zinc-600">
-                <span>CGST (2.5%):</span>
+                <span>CGST:</span>
                 <span>₹{(Number(order.taxAmount || 0) / 2).toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-zinc-600">
-                <span>SGST (2.5%):</span>
+                <span>SGST:</span>
                 <span>₹{(Number(order.taxAmount || 0) / 2).toFixed(2)}</span>
               </div>
               <div className="flex justify-between font-black text-sm pt-1 border-t border-zinc-300 text-zinc-950">

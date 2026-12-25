@@ -107,6 +107,7 @@ export async function customFetch<T = any>(
   });
 
   // Intercept 401 Unauthorized: Trigger silent token refresh
+  let refreshAttemptedAndFailed = false;
   if (
     response.status === 401 &&
     !isRetry &&
@@ -119,6 +120,7 @@ export async function customFetch<T = any>(
       // Replay the exact original request with the renewed access_token cookie
       return customFetch<T>(endpoint, options, true);
     }
+    refreshAttemptedAndFailed = true;
   }
 
   if (!response.ok) {
@@ -127,7 +129,7 @@ export async function customFetch<T = any>(
 
     // Account deactivated guard: emit global event for clean redirect without hard page reloads
     const isDeactivated = response.status === 403 && String(message).toLowerCase().includes('deactivat');
-    const isPermanentAuthFail = response.status === 401 && isRetry;
+    const isPermanentAuthFail = response.status === 401 && (isRetry || refreshAttemptedAndFailed);
 
     if (
       !endpoint.includes('/auth/login') &&

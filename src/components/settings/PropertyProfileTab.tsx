@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { toast } from 'sonner';
 import { Building2, Save, CheckCircle2, Clock, MapPin, Receipt, Phone, Mail, Globe } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -29,41 +30,20 @@ interface PropertyProfileConfig {
 }
 
 function getDefaultPropertyProfile(outlet?: { id: number; name: string; city?: string; phone?: string | null }): PropertyProfileConfig {
-  const isKolhapur = outlet?.id === 2 || (outlet?.city || '').toLowerCase().includes('kolhapur');
-  if (isKolhapur) {
-    return {
-      hotelName: outlet?.name || 'Taj - Kolhapur',
-      legalEntity: 'Taj Hospitality Kolhapur Pvt Ltd',
-      gstin: '27DEMO4160K1Z5',
-      pan: 'DEMOT4160K',
-      invoicePrefix: 'INV-KLP-2026-',
-      startingNumber: '1001',
-      email: 'frontdesk.kolhapur@tajhotel.demo',
-      phone: outlet?.phone || '+91 231 265 0100',
-      website: 'https://tajkolhapur.deskfloow.demo',
-      address: 'Plot 14, Rankala Lake Road, Shahupuri',
-      city: outlet?.city || 'Kolhapur',
-      state: 'Maharashtra',
-      pincode: '416001',
-      checkInTime: '12:00',
-      checkOutTime: '11:00',
-      turnoverBufferMinutes: 30,
-    };
-  }
   return {
-    hotelName: outlet?.name || 'Taj- Mumbai',
-    legalEntity: 'Taj Hospitality India Pvt Ltd',
-    gstin: '27DEMO4000M1Z8',
-    pan: 'DEMOT4000M',
-    invoicePrefix: 'INV-MUM-2026-',
+    hotelName: outlet?.name || '',
+    legalEntity: '',
+    gstin: '',
+    pan: '',
+    invoicePrefix: 'INV-',
     startingNumber: '1001',
-    email: 'frontdesk.mumbai@tajhotel.demo',
-    phone: outlet?.phone || '+91 85304 71572',
-    website: 'https://tajmumbai.deskfloow.demo',
-    address: 'Apollo Bunder, Colaba Seaface',
-    city: outlet?.city || 'Mumbai',
-    state: 'Maharashtra',
-    pincode: '400001',
+    email: '',
+    phone: outlet?.phone || '',
+    website: '',
+    address: '',
+    city: outlet?.city || '',
+    state: '',
+    pincode: '',
     checkInTime: '12:00',
     checkOutTime: '11:00',
     turnoverBufferMinutes: 30,
@@ -191,6 +171,7 @@ export const PropertyProfileTab: React.FC = () => {
     } catch {
       // ignore quota errors
     }
+    let hadError = false;
     try {
       await updateBookingPolicy({
         defaultCheckInTime: checkInTime,
@@ -204,8 +185,9 @@ export const PropertyProfileTab: React.FC = () => {
         cancelPenaltyType,
         cancelPenaltyValue,
       });
-    } catch {
-      // keep local fallback if policy save fails
+    } catch (err: any) {
+      hadError = true;
+      toast.error(err?.message || 'Failed to save booking policy.');
     }
     try {
       await updateTaxConfigApi({
@@ -226,11 +208,14 @@ export const PropertyProfileTab: React.FC = () => {
         })),
       });
       await refreshTaxRules();
-    } catch {
-      // keep local fallback if tax identity save fails
+    } catch (err: any) {
+      hadError = true;
+      toast.error(err?.message || 'Failed to save tax identity settings.');
     }
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
+    if (!hadError) {
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    }
   };
 
   return (

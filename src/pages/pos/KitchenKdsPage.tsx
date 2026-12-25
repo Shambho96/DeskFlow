@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { toast } from 'sonner';
 import {
   Flame,
   Clock,
@@ -56,7 +57,23 @@ export const KitchenKdsPage: React.FC = () => {
   });
 
   const [activeStation, setActiveStation] = useState<KitchenStation | 'ALL'>('ALL');
+  const [busyKotId, setBusyKotId] = useState<number | null>(null);
   const [, setTick] = useState(0);
+
+  const handleAdvanceKot = async (
+    kotId: number,
+    nextStatus: 'IN_PROGRESS' | 'READY' | 'DISPATCHED'
+  ) => {
+    if (busyKotId === kotId) return;
+    setBusyKotId(kotId);
+    try {
+      await updateKotStatus(kotId, nextStatus);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update KOT status.');
+    } finally {
+      setBusyKotId(prev => (prev === kotId ? null : prev));
+    }
+  };
 
   // Live timer tick every second for real-time prep countdowns
   useEffect(() => {
@@ -242,8 +259,9 @@ export const KitchenKdsPage: React.FC = () => {
                     {/* Button: Accept & Cook */}
                     <button
                       type="button"
-                      onClick={() => updateKotStatus(kot.id, 'IN_PROGRESS')}
-                      className="w-full py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                      disabled={busyKotId === kot.id}
+                      onClick={() => void handleAdvanceKot(kot.id, 'IN_PROGRESS')}
+                      className="w-full py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-[var(--primary-foreground)] shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-98"
                     >
                       <Flame className="w-4 h-4" />
                       <span>Accept &amp; Start Cooking</span>
@@ -349,8 +367,9 @@ export const KitchenKdsPage: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => updateKotStatus(kot.id, 'READY')}
-                      className="w-full py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-neutral-950 shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                      disabled={busyKotId === kot.id}
+                      onClick={() => void handleAdvanceKot(kot.id, 'READY')}
+                      className="w-full py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-neutral-950 shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-98"
                     >
                       <CheckCircle2 className="w-4 h-4 text-neutral-950" />
                       <span>Mark Dishes Ready &amp; Expedite</span>
@@ -430,8 +449,9 @@ export const KitchenKdsPage: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => updateKotStatus(kot.id, 'DISPATCHED')}
-                      className="w-full py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                      disabled={busyKotId === kot.id}
+                      onClick={() => void handleAdvanceKot(kot.id, 'DISPATCHED')}
+                      className="w-full py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed active:scale-98"
                     >
                       <ArrowRight className="w-4 h-4" />
                       <span>Runner Picked Up &bull; Complete</span>
