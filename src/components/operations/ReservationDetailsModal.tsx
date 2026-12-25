@@ -15,7 +15,11 @@ import {
   MessageCircle,
   ShieldAlert,
   UtensilsCrossed,
+  UserPlus,
+  Trash2,
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { useReservationGuests } from '../../hooks/useOperations';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
 import { cn, formatCurrency } from '../../lib/utils';
@@ -80,6 +84,17 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedOrderLink, setCopiedOrderLink] = useState(false);
   const [generatedOrderToken, setGeneratedOrderToken] = useState<string | null>(null);
+  const [coName, setCoName] = useState('');
+  const [coPhone, setCoPhone] = useState('');
+  const [coIdType, setCoIdType] = useState('Aadhaar');
+  const [coIdNumber, setCoIdNumber] = useState('');
+  const [showAddCoGuest, setShowAddCoGuest] = useState(false);
+
+  const {
+    guests: accompanyingGuests,
+    addGuest: addAccompanyingGuest,
+    removeGuest: removeAccompanyingGuest,
+  } = useReservationGuests(reservation?.id ?? null, Boolean(reservation));
 
   const resolveOrderToken = async (): Promise<string> => {
     if (reservation?.posOrderToken) return reservation.posOrderToken;
@@ -401,6 +416,131 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
                   .join(' · ') || '—'}
               </div>
             </div>
+          </div>
+
+          <hr className="border-[var(--border)]" />
+
+          {/* Accompanying Guests (Legal Compliance) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                Accompanying Guests ({accompanyingGuests.length})
+              </div>
+              {!isTerminalStatus(reservation.status) && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddCoGuest(v => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                >
+                  <UserPlus className="w-3 h-3" /> Add Guest ID
+                </button>
+              )}
+            </div>
+
+            {showAddCoGuest && (
+              <div className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 space-y-2 text-xs">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Full Name *"
+                    value={coName}
+                    onChange={e => setCoName(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Phone (optional)"
+                    value={coPhone}
+                    onChange={e => setCoPhone(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs"
+                  />
+                  <select
+                    value={coIdType}
+                    onChange={e => setCoIdType(e.target.value)}
+                    className="h-8 px-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs"
+                  >
+                    <option value="Aadhaar">Aadhaar</option>
+                    <option value="Passport">Passport</option>
+                    <option value="Driving License">Driving License</option>
+                    <option value="Voter ID">Voter ID</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="ID Number"
+                    value={coIdNumber}
+                    onChange={e => setCoIdNumber(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowAddCoGuest(false)} className="h-7 text-[11px]">
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={async () => {
+                      if (!coName.trim()) {
+                        toast.error('Accompanying guest name is required.');
+                        return;
+                      }
+                      try {
+                        await addAccompanyingGuest({
+                          fullName: coName.trim(),
+                          phone: coPhone.trim() || undefined,
+                          idType: coIdType,
+                          idNumber: coIdNumber.trim() || undefined,
+                        });
+                        toast.success('Added accompanying guest.');
+                        setCoName('');
+                        setCoPhone('');
+                        setCoIdNumber('');
+                        setShowAddCoGuest(false);
+                      } catch (err: unknown) {
+                        toast.error(err instanceof Error ? err.message : 'Failed to add guest.');
+                      }
+                    }}
+                    className="h-7 text-[11px] font-bold"
+                  >
+                    Save Guest
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {accompanyingGuests.length > 0 && (
+              <div className="space-y-1">
+                {accompanyingGuests.map(cg => (
+                  <div
+                    key={cg.id}
+                    className="flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--muted)]/20 text-xs"
+                  >
+                    <div>
+                      <span className="font-semibold text-[var(--foreground)]">{cg.fullName}</span>
+                      {cg.idType && (
+                        <span className="ml-2 text-[11px] text-[var(--muted-foreground)]">
+                          {cg.idType}
+                          {cg.idNumber ? `: ${cg.idNumber}` : ''}
+                        </span>
+                      )}
+                    </div>
+                    {!isTerminalStatus(reservation.status) && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await removeAccompanyingGuest(cg.id);
+                          toast.success('Removed accompanying guest.');
+                        }}
+                        className="p-1 text-rose-500 hover:bg-rose-500/10 rounded cursor-pointer"
+                        title="Remove guest"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <hr className="border-[var(--border)]" />

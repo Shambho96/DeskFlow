@@ -20,8 +20,10 @@ import {
   UtensilsCrossed,
   XCircle,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn, formatCurrency } from '../../lib/utils';
 import { graphqlRequest } from '../../lib/graphql';
+import { promoteWaitlistReservation } from '../../hooks/useOperations';
 import { diffNights } from '../../lib/bookingValidation';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
 import { Button } from '../ui/Button';
@@ -39,6 +41,7 @@ export type ReservationStatusFilter =
   | 'UNASSIGNED'
   | 'OVERSTAY'
   | 'RESERVED'
+  | 'WAITLISTED'
   | 'CHECKED_IN'
   | 'CHECKED_OUT'
   | 'CANCELLED'
@@ -89,11 +92,17 @@ const SOURCE_BADGE: Record<BookingSource, string> = {
   WEBSITE: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/25',
   DIRECT: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
   WHATSAPP: 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/25',
+  BOOKING_COM: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25',
+  MMT: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25',
+  GOIBIBO: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/25',
+  AGODA: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/25',
+  AIRBNB: 'bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/25',
   OTHER: 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]',
 };
 
 const STATUS_BADGE: Record<string, string> = {
   RESERVED: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25',
+  WAITLISTED: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/25',
   CHECKED_IN: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
   CHECKED_OUT: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/25',
   CANCELLED: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25',
@@ -370,6 +379,7 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                 { id: 'UNASSIGNED', label: `Unassigned (${stats.unassigned})` },
                 { id: 'OVERSTAY', label: `Overstay (${stats.overstay})`, isOverstayBtn: true },
                 { id: 'RESERVED', label: 'Reserved' },
+                { id: 'WAITLISTED', label: 'Waitlisted' },
                 { id: 'CHECKED_IN', label: 'Checked In' },
                 { id: 'CHECKED_OUT', label: 'Checked Out' },
                 { id: 'CANCELLED', label: 'Cancelled' },
@@ -407,6 +417,11 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
               <option value="WEBSITE">Website</option>
               <option value="DIRECT">Direct</option>
               <option value="WHATSAPP">WhatsApp</option>
+              <option value="BOOKING_COM">Booking.com</option>
+              <option value="MMT">MakeMyTrip</option>
+              <option value="GOIBIBO">Goibibo</option>
+              <option value="AGODA">Agoda</option>
+              <option value="AIRBNB">Airbnb</option>
               <option value="OTHER">Other / OTA</option>
             </select>
 
@@ -766,6 +781,27 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                             >
                               <LogOut className="w-3 h-3" />
                               <span>Check Out</span>
+                            </button>
+                          )}
+                          {res.status === 'WAITLISTED' && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                void (async () => {
+                                  try {
+                                    await promoteWaitlistReservation(res.id);
+                                    toast.success(`Promoted ${res.reservationCode} to Reserved.`);
+                                  } catch (err: unknown) {
+                                    const msg = err instanceof Error ? err.message : 'Unable to promote waitlist booking.';
+                                    toast.error(msg);
+                                  }
+                                })();
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                              title="Promote waitlisted booking to Reserved"
+                            >
+                              Promote
                             </button>
                           )}
                           {!isTerminal && (

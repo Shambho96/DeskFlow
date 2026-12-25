@@ -3,10 +3,16 @@ export type BookingSource =
   | 'DIRECT'
   | 'WHATSAPP'
   | 'WEBSITE'
+  | 'BOOKING_COM'
+  | 'MMT'
+  | 'GOIBIBO'
+  | 'AGODA'
+  | 'AIRBNB'
   | 'OTHER';
 
 export type ReservationStatus =
   | 'RESERVED'
+  | 'WAITLISTED'
   | 'CHECKED_IN'
   | 'CHECKED_OUT'
   | 'CANCELLED'
@@ -99,6 +105,10 @@ export interface ReservationRecord {
   mealPlanId?: number;
   mealChargesTotal?: number;
   isSharedBooking?: boolean;
+  otaBookingRef?: string;
+  otaCommissionPct?: number;
+  isPrepaidByOta?: boolean;
+  guestNameSnapshot?: string;
 }
 
 export interface OperationsBoardRoom {
@@ -202,6 +212,8 @@ export interface FolioPaymentRecord {
   status: string;
   receiptNumber?: string;
   paymentDate: string;
+  transactionType?: string;
+  depositStatus?: string;
 }
 
 export interface GuestFolioRecord {
@@ -215,6 +227,11 @@ export interface GuestFolioRecord {
   paidAmount: number;
   balanceDue: number;
   refundDue: number;
+  discountAmount?: number;
+  discountReason?: string;
+  companyName?: string;
+  companyGstin?: string;
+  folioType?: string;
   lineItems: FolioLineItemRecord[];
   payments: FolioPaymentRecord[];
 }
@@ -251,6 +268,10 @@ export interface CreateReservationInput {
   blacklistOverrideReason?: string;
   mealPlanId?: number;
   isSharedBooking?: boolean;
+  isWaitlisted?: boolean;
+  otaBookingRef?: string;
+  otaCommissionPct?: number;
+  isPrepaidByOta?: boolean;
 }
 
 export interface SettlePaymentInput {
@@ -368,4 +389,75 @@ export interface UpdateReservationInput {
   reservationNotes?: string;
   confirmPriceChange?: boolean;
   blacklistOverrideReason?: string;
+}
+
+export interface MaintenanceTicketRecord {
+  id: number;
+  roomId: number;
+  roomNumber: string;
+  issueTitle: string;
+  description?: string;
+  severity: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+  blockedFromDate?: string;
+  blockedToDate?: string;
+  resolvedAt?: string;
+}
+
+export interface ReservationGuestRecord {
+  id: number;
+  reservationId: number;
+  guestId?: number;
+  fullName: string;
+  phone?: string;
+  idType?: string;
+  idNumber?: string;
+  nationality?: string;
+  isPrimary: boolean;
+  notes?: string;
+}
+
+export interface NightAuditRecord {
+  id: number;
+  auditDate: string;
+  status: string;
+  occupiedRooms: number;
+  totalRooms: number;
+  occupancyPct: number;
+  roomRevenue: number;
+  adr: number;
+  revpar: number;
+  noShowsMarked: number;
+  overstaysExtended: number;
+  notes?: string;
+}
+
+export interface NightAuditPreview {
+  auditDate: string;
+  isClosed: boolean;
+  totalRooms: number;
+  occupiedRooms: number;
+  occupancyPct: number;
+  roomRevenue: number;
+  adr: number;
+  revpar: number;
+  openPosCount: number;
+  cashCollected?: number;
+  cardCollected?: number;
+  upiCollected?: number;
+  totalPayments?: number;
+  noShowCandidates: Array<{
+    id: number;
+    reservationCode: string;
+    roomNumber?: string;
+    balanceDue: number;
+    guest: { id: number; fullName: string };
+  }>;
+  overstays: Array<{
+    id: number;
+    reservationCode: string;
+    roomNumber?: string;
+    balanceDue: number;
+    guest: { id: number; fullName: string };
+  }>;
 }

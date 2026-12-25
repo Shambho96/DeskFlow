@@ -7,10 +7,17 @@ import {
   Wallet,
   LogOut,
   Info,
+  Percent,
+  RotateCcw,
   XCircle,
 } from 'lucide-react';
 import { useModal } from '../../context/ModalContext';
-import { useOperations } from '../../hooks/useOperations';
+import {
+  useOperations,
+  applyFolioDiscount,
+  recordFolioRefund,
+  updateFolioCompanyBilling,
+} from '../../hooks/useOperations';
 import { useTaxRules } from '../../hooks/useTaxRules';
 import { cn, formatCurrency } from '../../lib/utils';
 import { getTodayIsoDate, roundMoneyHalfUp, validateManualPaymentAmount } from '../../lib/bookingValidation';
@@ -53,6 +60,17 @@ export const FolioModal: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [paymentAmountInput, setPaymentAmountInput] = useState<string>('');
   const [recordingPayment, setRecordingPayment] = useState(false);
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const [discountType, setDiscountType] = useState<'AMOUNT' | 'PERCENT'>('AMOUNT');
+  const [discountValue, setDiscountValue] = useState('');
+  const [discountReason, setDiscountReason] = useState('');
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [refundMethod, setRefundMethod] = useState<PaymentMethod>('UPI_QR');
+  const [refundReason, setRefundReason] = useState('Early checkout / overpayment refund');
+  const [companyOpen, setCompanyOpen] = useState(false);
+  const [companyName, setCompanyName] = useState('');
+  const [companyGstin, setCompanyGstin] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
   const [showCheckOutConfirm, setShowCheckOutConfirm] = useState(false);
   const [showCancelDialog, setShowCancelDialog] = useState(false);
@@ -518,12 +536,26 @@ export const FolioModal: React.FC = () => {
               <span className="text-[var(--muted-foreground)]">Total Folio Charges:</span>
               <span className="font-bold">{formatCurrency(totalAmount)}</span>
             </div>
+            {(liveFolio?.discountAmount ?? 0) > 0 && (
+              <div className="flex justify-between text-indigo-600 dark:text-indigo-400">
+                <span>Discount ({liveFolio?.discountReason || 'Applied'}):</span>
+                <span className="font-bold">-{formatCurrency(liveFolio?.discountAmount ?? 0)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-[var(--muted-foreground)]">Total Paid:</span>
               <span className="font-bold text-emerald-600 dark:text-emerald-400">
                 {formatCurrency(paidAmount)}
               </span>
             </div>
+            {liveFolio?.companyName && (
+              <div className="flex justify-between text-[11px] text-[var(--muted-foreground)]">
+                <span>B2B Billing:</span>
+                <span className="font-semibold text-[var(--foreground)]">
+                  {liveFolio.companyName} {liveFolio.companyGstin ? `(${liveFolio.companyGstin})` : ''}
+                </span>
+              </div>
+            )}
             <div className="pt-2 border-t border-[var(--border)] flex justify-between text-base font-black text-[var(--foreground)]">
               <span>{refundDue > 0 ? 'Refund Due to Guest:' : 'Remaining Balance Due:'}</span>
               <span
@@ -539,6 +571,231 @@ export const FolioModal: React.FC = () => {
               </span>
             </div>
           </div>
+
+          {/* Folio Quick Actions: Discount, Refund, B2B GSTIN */}
+          {liveFolio?.id && !isCancelledOrNoShow && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDiscountOpen(v => !v)}
+                  className="h-7 px-2.5 text-[11px] rounded-lg gap-1 cursor-pointer"
+                >
+                  <Percent className="w-3 h-3" /> Apply Discount
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setCompanyName(liveFolio.companyName || '');
+                    setCompanyGstin(liveFolio.companyGstin || '');
+                    setCompanyOpen(v => !v);
+                  }}
+                  className="h-7 px-2.5 text-[11px] rounded-lg gap-1 cursor-pointer"
+                >
+                  <Building2 className="w-3 h-3" /> Company / GSTIN
+                </Button>
+                {refundDue > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRefundOpen(v => !v)}
+                    className="h-7 px-2.5 text-[11px] rounded-lg gap-1 border-amber-500/40 text-amber-600 dark:text-amber-400 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Record Refund ({formatCurrency(refundDue)})
+                  </Button>
+                )}
+              </div>
+
+              {discountOpen && (
+                <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 space-y-2 text-xs">
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={discountType}
+                      onChange={e => setDiscountType(e.target.value as 'AMOUNT' | 'PERCENT')}
+                      className="h-8 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 text-xs"
+                    >
+                      <option value="AMOUNT">Flat (₹)</option>
+                      <option value="PERCENT">Percent (%)</option>
+                    </select>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      placeholder="Value"
+                      value={discountValue}
+                      onChange={e => setDiscountValue(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                    <Input
+                      placeholder="Reason (e.g. VIP)"
+                      value={discountReason}
+                      onChange={e => setDiscountReason(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setDiscountOpen(false)} className="h-7 text-[11px]">
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionBusy(true);
+                        setErrorMessage(null);
+                        try {
+                          await applyFolioDiscount({
+                            folioId: liveFolio.id,
+                            discountType,
+                            value: Number(discountValue),
+                            reason: discountReason.trim() || 'Manager discount',
+                          });
+                          const updated = await fetchGuestFolio(reservationId);
+                          if (updated) {
+                            setLiveFolio(updated);
+                            const rem = roundMoneyHalfUp(Math.max(0, updated.balanceDue));
+                            setPaymentAmountInput(rem > 0 ? String(rem) : '');
+                          }
+                          setDiscountOpen(false);
+                          setSuccessMessage('Folio discount applied.');
+                        } catch (err: unknown) {
+                          setErrorMessage(err instanceof Error ? err.message : 'Failed to apply discount.');
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
+                      className="h-7 text-[11px] font-bold"
+                    >
+                      Save Discount
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {companyOpen && (
+                <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--muted)]/30 space-y-2 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      placeholder="Company Name (e.g. Infosys Ltd)"
+                      value={companyName}
+                      onChange={e => setCompanyName(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                    <Input
+                      placeholder="Company GSTIN (15-char)"
+                      value={companyGstin}
+                      onChange={e => setCompanyGstin(e.target.value.toUpperCase())}
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setCompanyOpen(false)} className="h-7 text-[11px]">
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionBusy(true);
+                        setErrorMessage(null);
+                        try {
+                          await updateFolioCompanyBilling({
+                            folioId: liveFolio.id,
+                            companyName: companyName.trim() || undefined,
+                            companyGstin: companyGstin.trim() || undefined,
+                            folioType: companyName.trim() ? 'COMPANY' : 'PRIMARY',
+                          });
+                          const updated = await fetchGuestFolio(reservationId);
+                          if (updated) {
+                            setLiveFolio(updated);
+                            const rem = roundMoneyHalfUp(Math.max(0, updated.balanceDue));
+                            setPaymentAmountInput(rem > 0 ? String(rem) : '');
+                          }
+                          setCompanyOpen(false);
+                          setSuccessMessage('Company billing details updated.');
+                        } catch (err: unknown) {
+                          setErrorMessage(err instanceof Error ? err.message : 'Failed to update company billing.');
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
+                      className="h-7 text-[11px] font-bold"
+                    >
+                      Save B2B Details
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {refundOpen && refundDue > 0 && (
+                <div className="p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 space-y-2 text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={refundMethod}
+                      onChange={e => setRefundMethod(e.target.value as PaymentMethod)}
+                      className="h-8 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 text-xs"
+                    >
+                      {PAYMENT_METHOD_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <Input
+                      placeholder="Refund reason"
+                      value={refundReason}
+                      onChange={e => setRefundReason(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setRefundOpen(false)} className="h-7 text-[11px]">
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={actionBusy}
+                      onClick={async () => {
+                        setActionBusy(true);
+                        setErrorMessage(null);
+                        try {
+                          await recordFolioRefund({
+                            folioId: liveFolio.id,
+                            amount: refundDue,
+                            paymentMethod: refundMethod,
+                            reason: refundReason.trim() || 'Refund issued to guest',
+                          });
+                          const updated = await fetchGuestFolio(reservationId);
+                          if (updated) {
+                            setLiveFolio(updated);
+                            const rem = roundMoneyHalfUp(Math.max(0, updated.balanceDue));
+                            setPaymentAmountInput(rem > 0 ? String(rem) : '');
+                          }
+                          setRefundOpen(false);
+                          setSuccessMessage(`Recorded refund of ${formatCurrency(refundDue)}.`);
+                        } catch (err: unknown) {
+                          setErrorMessage(err instanceof Error ? err.message : 'Failed to record refund.');
+                        } finally {
+                          setActionBusy(false);
+                        }
+                      }}
+                      className="h-7 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white"
+                    >
+                      Confirm Refund {formatCurrency(refundDue)}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Manual Payment Recording Section (Method + Amount ONLY — No Payment Gateway) */}
           {canRecordPayment && (

@@ -7,6 +7,7 @@ import { ModalProvider } from './context/ModalProvider';
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './layouts/AppShell';
 import { LogoLoader } from './components/ui/LogoLoader';
+import { Toaster } from './components/ui/Sonner';
 
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage }))
@@ -95,6 +96,7 @@ export const App: React.FC = () => {
             </Routes>
             </Suspense>
           </BrowserRouter>
+          <Toaster />
         </ModalProvider>
       </HotelProvider>
     </ThemeProvider>

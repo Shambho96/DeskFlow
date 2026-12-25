@@ -16,6 +16,7 @@ import {
   useOperations,
   useCategoryAvailability,
   useAvailableRooms,
+  checkDuplicateBookings,
 } from '../../hooks/useOperations';
 import { useHotelPreferences } from '../../hooks/useHotelPreferences';
 import { useTaxRules } from '../../hooks/useTaxRules';
@@ -61,6 +62,16 @@ export const NewReservationModal: React.FC = () => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [duplicateWarnings, setDuplicateWarnings] = useState<
+    Array<{
+      id: number;
+      reservationCode: string;
+      status: string;
+      categoryName: string;
+      checkInDate: string;
+      checkOutDate: string;
+    }>
+  >([]);
 
   // Dates & Room
   const { policy: bookingPolicy } = useBookingPolicy(isNewReservationOpen);
@@ -648,7 +659,7 @@ export const NewReservationModal: React.FC = () => {
     }
   };
 
-  const handleFinish = async (isInstantCheckIn: boolean) => {
+  const handleFinish = async (isInstantCheckIn: boolean, asWaitlist = false) => {
     setErrorMessage(null);
 
     const err1 = validateStep1();
@@ -743,7 +754,7 @@ export const NewReservationModal: React.FC = () => {
         checkOutDate: checkOut,
         checkInTime,
         checkOutTime,
-        roomId: roomId || undefined,
+        roomId: asWaitlist ? undefined : (roomId || undefined),
         guestFirstName: firstName.trim(),
         guestLastName: lastName.trim() || 'Guest',
         guestPhone: normalizedPhone,
@@ -757,14 +768,15 @@ export const NewReservationModal: React.FC = () => {
         childrenCount: children,
         isSharedBooking,
         ratePerNight: isHourly ? effectiveHourlyRate : nightlyRate,
-        advancePayment: paidDeposit,
+        advancePayment: asWaitlist ? 0 : paidDeposit,
         paymentMethod,
         idempotencyKey: idempotencyKeyRef.current,
         purposeOfVisit: purposeOfVisit || undefined,
         dateOfBirth: dateOfBirth || undefined,
         city: city.trim() || undefined,
         state: stateRegion.trim() || undefined,
-        instantCheckIn: isInstantCheckIn,
+        instantCheckIn: asWaitlist ? false : isInstantCheckIn,
+        isWaitlisted: asWaitlist,
         blacklistOverrideReason: blacklistOverrideReason.trim() || undefined,
         mealPlanId: selectedMealPlanId ?? undefined,
       });
@@ -780,6 +792,23 @@ export const NewReservationModal: React.FC = () => {
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    const normalized =
+      isNewReservationOpen && !editingReservation && checkIn && checkOut
+        ? normalizePhoneNumber(phone, phoneCountry)
+        : null;
+    const timer = setTimeout(() => {
+      if (!normalized) {
+        setDuplicateWarnings([]);
+        return;
+      }
+      void checkDuplicateBookings(normalized, checkIn, checkOut)
+        .then(res => setDuplicateWarnings(res))
+        .catch(() => setDuplicateWarnings([]));
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [isNewReservationOpen, editingReservation, phone, phoneCountry, checkIn, checkOut]);
 
   return (
     <Dialog
@@ -863,6 +892,16 @@ export const NewReservationModal: React.FC = () => {
             })}
           </div>
         </div>
+
+        {/* Duplicate Booking Warning (MISSING-15) */}
+        {!editingReservation && duplicateWarnings.length > 0 && (
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>
+              Possible duplicate: {duplicateWarnings.map(d => `${d.reservationCode} (${d.categoryName}, ${d.checkInDate}→${d.checkOutDate})`).join(', ')} already exists for this phone.
+            </span>
+          </div>
+        )}
 
         {/* Error notification banner */}
         {errorMessage && (
@@ -1183,19 +1222,31 @@ export const NewReservationModal: React.FC = () => {
               </Button>
             ) : (
               bookingMode === 'RESERVED' ? (
-                <Button
-                  size="sm"
-                  onClick={() => handleFinish(false)}
-                  disabled={isSubmitting}
-                  className="bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] rounded-xl font-bold shadow-md cursor-pointer"
-                >
-                  {isSubmitting ? 'Saving...' : 'Save as Reserved'}
-                </Button>
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleFinish(false, true)}
+                    disabled={isSubmitting}
+                    className="rounded-xl font-semibold border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
+                    title="Save to waitlist without assigning a room (for sold-out dates)"
+                  >
+                    Add to Waitlist
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => handleFinish(false, false)}
+                    disabled={isSubmitting}
+                    className="bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] rounded-xl font-bold shadow-md cursor-pointer"
+                  >
+                    {isSubmitting ? 'Saving...' : 'Save as Reserved'}
+                  </Button>
+                </>
               ) : (
                 <Button
                   size="sm"
                   className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 font-bold rounded-xl shadow-md cursor-pointer"
-                  onClick={() => handleFinish(true)}
+                  onClick={() => handleFinish(true, false)}
                   disabled={isSubmitting}
                 >
                   <Key className="w-4 h-4" /> {isSubmitting ? 'Processing...' : 'Instant Check-In'}

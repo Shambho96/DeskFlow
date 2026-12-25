@@ -44,6 +44,10 @@ export interface CreateRoomCategoryInput {
   code?: string;
   maxAdults?: number;
   maxChildren?: number;
+  baseAdults?: number;
+  maxExtraBeds?: number;
+  extraAdultCharge?: number;
+  extraChildCharge?: number;
   amenities?: string[];
 }
 
@@ -54,6 +58,10 @@ export interface UpdateRoomCategoryInput {
   hourlyRate?: number | null;
   maxAdults?: number;
   maxChildren?: number;
+  baseAdults?: number;
+  maxExtraBeds?: number;
+  extraAdultCharge?: number;
+  extraChildCharge?: number;
   amenities?: string[];
   isActive?: boolean;
 }
