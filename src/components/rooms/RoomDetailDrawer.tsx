@@ -130,21 +130,30 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({
               {currentStatus.description}
             </p>
 
-            {/* Quick 1-Click Status Toggles */}
+            {/* Quick 1-Click Status Toggles (OCCUPIED is managed strictly via Front Desk Check-In/Out) */}
             <div className="pt-2 border-t border-[var(--border)] grid grid-cols-2 gap-2">
               {(['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'] as LiveRoomStatus[]).map(st => {
                 const conf = statusConfig[st];
                 const isActive = room.status === st;
+                const isLockedByPms = st === 'OCCUPIED' || room.status === 'OCCUPIED';
                 return (
                   <button
                     key={st}
                     type="button"
+                    disabled={isLockedByPms || isActive}
+                    title={
+                      isLockedByPms
+                        ? 'Occupied status is managed automatically by Front Desk Check-In / Check-Out'
+                        : `Set status to ${conf.label}`
+                    }
                     onClick={() => onUpdateStatus(room.id, st)}
                     className={cn(
-                      'py-2 px-2.5 rounded-xl text-[11px] font-bold border transition-all flex items-center justify-center gap-1.5 cursor-pointer',
+                      'py-2 px-2.5 rounded-xl text-[11px] font-bold border transition-all flex items-center justify-center gap-1.5',
                       isActive
                         ? `${conf.badge} shadow-xs scale-[1.02] ring-1 ring-current`
-                        : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]/50'
+                        : isLockedByPms
+                          ? 'bg-[var(--muted)]/40 border-[var(--border)] text-[var(--muted-foreground)]/60 cursor-not-allowed'
+                          : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--muted)]/50 cursor-pointer'
                     )}
                   >
                     <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', conf.dot)} />
@@ -153,6 +162,11 @@ export const RoomDetailDrawer: React.FC<RoomDetailDrawerProps> = ({
                 );
               })}
             </div>
+            {room.status === 'OCCUPIED' && (
+              <p className="text-[10px] text-[var(--muted-foreground)] italic">
+                In-house room status is locked while occupied. Use Front Desk Check-Out in Operations to vacate.
+              </p>
+            )}
           </div>
 
           {/* SECTION 2: PRICING & CATEGORY */}

@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import useSWR, { mutate as globalMutate } from 'swr';
 import { graphqlRequest } from '../lib/graphql';
+import { getTodayIsoDate } from '../lib/bookingValidation';
 import { useUser } from './useUser';
 import type {
   OperationsBoardPayload,
@@ -20,6 +21,10 @@ import type {
   AvailableRoom,
   RoomChangeQuote,
   ReservationAuditEntry,
+  MaintenanceTicketRecord,
+  ReservationGuestRecord,
+  NightAuditPreview,
+  NightAuditRecord,
 } from '../types/operations';
 
 import {
@@ -46,6 +51,29 @@ import {
   GET_CATEGORY_AVAILABILITY,
   UPDATE_RESERVATION_TAGS_NOTES_MUTATION,
   UPDATE_RESERVATION_MUTATION,
+  GET_MAINTENANCE_TICKETS,
+  CREATE_MAINTENANCE_TICKET_MUTATION,
+  RESOLVE_MAINTENANCE_TICKET_MUTATION,
+  PROMOTE_WAITLIST_RESERVATION_MUTATION,
+  GET_RESERVATION_GUESTS,
+  ADD_RESERVATION_GUEST_MUTATION,
+  REMOVE_RESERVATION_GUEST_MUTATION,
+  APPLY_FOLIO_DISCOUNT_MUTATION,
+  RECORD_FOLIO_REFUND_MUTATION,
+  UPDATE_FOLIO_COMPANY_BILLING_MUTATION,
+  GET_NIGHT_AUDIT_PREVIEW,
+  GET_NIGHT_AUDIT_HISTORY,
+  RUN_NIGHT_AUDIT_MUTATION,
+  GET_GROUP_BOOKINGS,
+  CREATE_GROUP_BOOKING_MUTATION,
+  GROUP_BULK_CHECK_IN_MUTATION,
+  GROUP_BULK_CHECK_OUT_MUTATION,
+  SETTLE_GROUP_PAYMENT_MUTATION,
+  CANCEL_GROUP_BOOKING_MUTATION,
+  CHECK_DUPLICATE_BOOKINGS_QUERY,
+  GET_CATEGORY_RATE_OVERRIDES,
+  UPSERT_CATEGORY_RATE_OVERRIDES_MUTATION,
+  DELETE_CATEGORY_RATE_OVERRIDES_MUTATION,
 } from '../graphql/operationsQueries';
 
 export {
@@ -485,18 +513,26 @@ export const useOperations = (
 export const useCategoryAvailability = (
   checkInDate: string,
   checkOutDate: string,
-  enabled: boolean = true
+  enabled: boolean = true,
+  checkInTime?: string,
+  checkOutTime?: string
 ) => {
   const { user } = useUser();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const key =
-    outletId && enabled && checkInDate && checkOutDate && checkOutDate > checkInDate
-      ? ['categoryAvailability', outletId, checkInDate, checkOutDate]
+    outletId && enabled && checkInDate && checkOutDate && checkOutDate >= checkInDate
+      ? ['categoryAvailability', outletId, checkInDate, checkOutDate, checkInTime ?? '', checkOutTime ?? '']
       : null;
 
   const { data, isLoading, mutate } = useSWR<{ categoryAvailability: CategoryAvailability[] }>(
     key,
-    () => graphqlRequest(GET_CATEGORY_AVAILABILITY, { checkInDate, checkOutDate }),
+    () =>
+      graphqlRequest(GET_CATEGORY_AVAILABILITY, {
+        checkInDate,
+        checkOutDate,
+        checkInTime: checkInTime ?? null,
+        checkOutTime: checkOutTime ?? null,
+      }),
     { revalidateOnFocus: false, dedupingInterval: 5000 }
   );
 
@@ -513,12 +549,14 @@ export const useAvailableRooms = (
   categoryId?: number,
   excludeReservationId?: number,
   enabled: boolean = true,
-  isSharedBooking: boolean = false
+  isSharedBooking: boolean = false,
+  checkInTime?: string,
+  checkOutTime?: string
 ) => {
   const { user } = useUser();
   const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
   const key =
-    outletId && enabled && checkInDate && checkOutDate && checkOutDate > checkInDate
+    outletId && enabled && checkInDate && checkOutDate && checkOutDate >= checkInDate
       ? [
           'availableRooms',
           outletId,
@@ -527,6 +565,8 @@ export const useAvailableRooms = (
           categoryId ?? 'ALL',
           excludeReservationId ?? 'NONE',
           isSharedBooking ? 'SHARED' : 'PRIVATE',
+          checkInTime ?? '',
+          checkOutTime ?? '',
         ]
       : null;
 
@@ -539,6 +579,8 @@ export const useAvailableRooms = (
         categoryId: categoryId ?? null,
         excludeReservationId: excludeReservationId ?? null,
         isSharedBooking,
+        checkInTime: checkInTime ?? null,
+        checkOutTime: checkOutTime ?? null,
       }),
     { revalidateOnFocus: false, dedupingInterval: 3000 }
   );
@@ -635,4 +677,446 @@ export const useOperationsReservationsPage = ({
     refreshReservations: mutate,
     fetchAllMatchingReservations,
   };
+};
+
+export const useMaintenanceTickets = (statusFilter?: string, enabled = true) => {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
+  const key = outletId && enabled ? ['maintenanceTickets', outletId, statusFilter || 'ALL'] : null;
+
+  const { data, error, isLoading, mutate } = useSWR<{
+    maintenanceTickets: MaintenanceTicketRecord[];
+  }>(
+    key,
+    () =>
+      graphqlRequest(GET_MAINTENANCE_TICKETS, {
+        status: statusFilter && statusFilter !== 'ALL' ? statusFilter : null,
+      }),
+    { revalidateOnFocus: false, dedupingInterval: 4000 }
+  );
+
+  const createTicket = useCallback(
+    async (vars: {
+      roomId: number;
+      issueTitle: string;
+      description?: string;
+      severity?: string;
+      blockedFromDate?: string;
+      blockedToDate?: string;
+    }) => {
+      const res = await graphqlRequest<{ createMaintenanceTicket: MaintenanceTicketRecord }>(
+        CREATE_MAINTENANCE_TICKET_MUTATION,
+        vars
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+      return res.createMaintenanceTicket;
+    },
+    [mutate]
+  );
+
+  const resolveTicket = useCallback(
+    async (ticketId: number, resolutionStatus = 'RESOLVED') => {
+      const res = await graphqlRequest<{ resolveMaintenanceTicket: MaintenanceTicketRecord }>(
+        RESOLVE_MAINTENANCE_TICKET_MUTATION,
+        { ticketId, resolutionStatus }
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+      return res.resolveMaintenanceTicket;
+    },
+    [mutate]
+  );
+
+  return {
+    tickets: data?.maintenanceTickets ?? [],
+    error,
+    isLoading,
+    refreshTickets: mutate,
+    createTicket,
+    resolveTicket,
+  };
+};
+
+export const promoteWaitlistReservation = async (reservationId: number, roomId?: number) => {
+  const res = await graphqlRequest<{ promoteWaitlistReservation: ReservationRecord }>(
+    PROMOTE_WAITLIST_RESERVATION_MUTATION,
+    { reservationId, roomId: roomId ?? null }
+  );
+  await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+  return res.promoteWaitlistReservation;
+};
+
+export const useReservationGuests = (reservationId: number | null, enabled = true) => {
+  const { data, error, isLoading, mutate } = useSWR<{
+    reservationGuests: ReservationGuestRecord[];
+  }>(
+    reservationId && enabled ? ['reservationGuests', reservationId] : null,
+    () => graphqlRequest(GET_RESERVATION_GUESTS, { reservationId }),
+    { revalidateOnFocus: false }
+  );
+
+  const addGuest = useCallback(
+    async (vars: {
+      fullName: string;
+      phone?: string;
+      idType?: string;
+      idNumber?: string;
+      nationality?: string;
+      notes?: string;
+    }) => {
+      if (!reservationId) return null;
+      const res = await graphqlRequest<{ addReservationGuest: ReservationGuestRecord }>(
+        ADD_RESERVATION_GUEST_MUTATION,
+        { reservationId, ...vars }
+      );
+      await mutate();
+      return res.addReservationGuest;
+    },
+    [reservationId, mutate]
+  );
+
+  const removeGuest = useCallback(
+    async (guestRecordId: number) => {
+      await graphqlRequest(REMOVE_RESERVATION_GUEST_MUTATION, { guestRecordId });
+      await mutate();
+    },
+    [mutate]
+  );
+
+  return {
+    guests: data?.reservationGuests ?? [],
+    error,
+    isLoading,
+    addGuest,
+    removeGuest,
+    refreshGuests: mutate,
+  };
+};
+
+export const applyFolioDiscount = async (vars: {
+  folioId: number;
+  discountType: 'AMOUNT' | 'PERCENT';
+  value: number;
+  reason: string;
+}) => {
+  const res = await graphqlRequest<{ applyFolioDiscount: GuestFolioRecord }>(
+    APPLY_FOLIO_DISCOUNT_MUTATION,
+    vars
+  );
+  await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+  return res.applyFolioDiscount;
+};
+
+export const recordFolioRefund = async (vars: {
+  folioId: number;
+  amount: number;
+  paymentMethod: string;
+  reason: string;
+  transactionRef?: string;
+}) => {
+  const res = await graphqlRequest(RECORD_FOLIO_REFUND_MUTATION, vars);
+  await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+  return res;
+};
+
+export const updateFolioCompanyBilling = async (vars: {
+  folioId: number;
+  folioType: string;
+  companyName?: string;
+  companyGstin?: string;
+}) => {
+  const res = await graphqlRequest(UPDATE_FOLIO_COMPANY_BILLING_MUTATION, vars);
+  await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+  return res;
+};
+
+export const useNightAudit = (auditDate?: string, enabled = true, historyEnabled = true) => {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
+  const effectiveDate = auditDate || getTodayIsoDate();
+
+  const {
+    data: previewData,
+    error: previewError,
+    isLoading: isPreviewLoading,
+    mutate: refreshPreview,
+  } = useSWR<{ nightAuditPreview: NightAuditPreview }>(
+    outletId && enabled ? ['nightAuditPreview', outletId, effectiveDate] : null,
+    () => graphqlRequest(GET_NIGHT_AUDIT_PREVIEW, { auditDate: effectiveDate }),
+    { revalidateOnFocus: false }
+  );
+
+  const {
+    data: historyData,
+    isLoading: isHistoryLoading,
+    mutate: refreshHistory,
+  } = useSWR<{ nightAuditHistory: NightAuditRecord[] }>(
+    outletId && enabled && historyEnabled ? ['nightAuditHistory', outletId] : null,
+    () => graphqlRequest(GET_NIGHT_AUDIT_HISTORY, { limit: 30 }),
+    { revalidateOnFocus: false }
+  );
+
+  const runNightAudit = useCallback(
+    async (vars: {
+      auditDate?: string;
+      markNoShowIds?: number[];
+      extendOverstayIds?: number[];
+      notes?: string;
+      voidNoShowBalance?: boolean;
+    }) => {
+      const res = await graphqlRequest<{ runNightAudit: NightAuditRecord }>(
+        RUN_NIGHT_AUDIT_MUTATION,
+        {
+          auditDate: vars.auditDate || effectiveDate,
+          markNoShowIds: vars.markNoShowIds || null,
+          extendOverstayIds: vars.extendOverstayIds || null,
+          notes: vars.notes || null,
+          voidNoShowBalance: Boolean(vars.voidNoShowBalance),
+        }
+      );
+      await Promise.all([refreshPreview(), refreshHistory()]);
+      await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+      return res.runNightAudit;
+    },
+    [effectiveDate, refreshPreview, refreshHistory]
+  );
+
+  return {
+    preview: previewData?.nightAuditPreview,
+    history: historyData?.nightAuditHistory ?? [],
+    previewError,
+    isPreviewLoading,
+    isHistoryLoading,
+    refreshPreview,
+    refreshHistory,
+    runNightAudit,
+  };
+};
+
+export interface GroupBookingItem {
+  id: number;
+  groupCode: string;
+  groupName: string;
+  status: string;
+  notes?: string;
+  leaderName?: string;
+  leaderPhone?: string;
+  checkInDate?: string;
+  checkOutDate?: string;
+  roomCount: number;
+  grandTotal: number;
+  paidAmount: number;
+  balanceDue: number;
+  reservations?: Array<{
+    id: number;
+    reservationCode: string;
+    roomNumber?: string;
+    categoryName: string;
+    status: string;
+    checkInDate?: string;
+    checkOutDate?: string;
+    grandTotal: number;
+    paidAmount: number;
+    balanceDue: number;
+    guest?: { id: number; fullName: string };
+  }>;
+}
+
+export const useGroupBookings = (enabled = true) => {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
+
+  const { data, isLoading, mutate } = useSWR<{ groupBookings: GroupBookingItem[] }>(
+    outletId && enabled ? ['groupBookings', outletId] : null,
+    () => graphqlRequest(GET_GROUP_BOOKINGS),
+    { revalidateOnFocus: false }
+  );
+
+  const createGroupBooking = useCallback(
+    async (vars: {
+      groupName: string;
+      leaderFirstName: string;
+      leaderLastName?: string;
+      leaderPhone: string;
+      checkInDate: string;
+      checkOutDate: string;
+      rooms: Array<{
+        categoryId: number;
+        roomId?: number;
+        adultsCount?: number;
+        childrenCount?: number;
+        ratePerNight?: number;
+        guestFirstName?: string;
+        guestLastName?: string;
+      }>;
+      advancePayment?: number;
+      paymentMethod?: string;
+      notes?: string;
+      instantCheckIn?: boolean;
+    }) => {
+      const res = await graphqlRequest<{ createGroupBooking: GroupBookingItem }>(
+        CREATE_GROUP_BOOKING_MUTATION,
+        vars
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+      return res.createGroupBooking;
+    },
+    [mutate]
+  );
+
+  const groupBulkCheckIn = useCallback(
+    async (groupId: number) => {
+      const res = await graphqlRequest<{ groupBulkCheckIn: GroupBookingItem }>(
+        GROUP_BULK_CHECK_IN_MUTATION,
+        { groupId }
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+      return res.groupBulkCheckIn;
+    },
+    [mutate]
+  );
+
+  const groupBulkCheckOut = useCallback(
+    async (groupId: number) => {
+      const res = await graphqlRequest<{ groupBulkCheckOut: GroupBookingItem }>(
+        GROUP_BULK_CHECK_OUT_MUTATION,
+        { groupId }
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+      return res.groupBulkCheckOut;
+    },
+    [mutate]
+  );
+
+  const settleGroupPayment = useCallback(
+    async (vars: { groupId: number; amount: number; paymentMethod?: string }) => {
+      const res = await graphqlRequest<{ settleGroupPayment: GroupBookingItem }>(
+        SETTLE_GROUP_PAYMENT_MUTATION,
+        vars
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+      return res.settleGroupPayment;
+    },
+    [mutate]
+  );
+
+  const cancelGroupBooking = useCallback(
+    async (groupId: number, reason: string) => {
+      const res = await graphqlRequest<{ cancelGroupBooking: GroupBookingItem }>(
+        CANCEL_GROUP_BOOKING_MUTATION,
+        { groupId, reason }
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && CORE_OPS_KEYS.has(String(k[0])));
+      return res.cancelGroupBooking;
+    },
+    [mutate]
+  );
+
+  return {
+    groups: data?.groupBookings ?? [],
+    isLoading,
+    refreshGroups: mutate,
+    createGroupBooking,
+    groupBulkCheckIn,
+    groupBulkCheckOut,
+    settleGroupPayment,
+    cancelGroupBooking,
+  };
+};
+
+export interface CategoryRateOverrideItem {
+  id: number;
+  categoryId: number;
+  rateDate: string;
+  rate: number;
+}
+
+export const useCategoryRateOverrides = (fromDate: string, toDate: string, categoryId?: number, enabled = true) => {
+  const { user } = useUser();
+  const outletId = user?.active_outlet_id ? Number(user.active_outlet_id) : null;
+
+  const { data, isLoading, mutate } = useSWR<{ categoryRateOverrides: CategoryRateOverrideItem[] }>(
+    outletId && enabled && fromDate && toDate && toDate >= fromDate
+      ? ['categoryRateOverrides', outletId, fromDate, toDate, categoryId ?? 'ALL']
+      : null,
+    () => graphqlRequest(GET_CATEGORY_RATE_OVERRIDES, { fromDate, toDate, categoryId: categoryId ?? null }),
+    { revalidateOnFocus: false }
+  );
+
+  const upsertRateOverrides = useCallback(
+    async (vars: {
+      categoryId: number;
+      fromDate: string;
+      toDate: string;
+      rate: number;
+      daysOfWeek?: number[];
+    }) => {
+      const res = await graphqlRequest<{ upsertCategoryRateOverrides: CategoryRateOverrideItem[] }>(
+        UPSERT_CATEGORY_RATE_OVERRIDES_MUTATION,
+        {
+          categoryId: vars.categoryId,
+          fromDate: vars.fromDate,
+          toDate: vars.toDate,
+          rate: vars.rate,
+          daysOfWeek: vars.daysOfWeek && vars.daysOfWeek.length > 0 ? vars.daysOfWeek : null,
+        }
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && String(k[0]) === 'categoryRateOverrides');
+      return res.upsertCategoryRateOverrides;
+    },
+    [mutate]
+  );
+
+  const deleteRateOverrides = useCallback(
+    async (vars: {
+      categoryId: number;
+      fromDate: string;
+      toDate: string;
+      daysOfWeek?: number[];
+    }) => {
+      const res = await graphqlRequest<{ deleteCategoryRateOverrides: number }>(
+        DELETE_CATEGORY_RATE_OVERRIDES_MUTATION,
+        {
+          categoryId: vars.categoryId,
+          fromDate: vars.fromDate,
+          toDate: vars.toDate,
+          daysOfWeek: vars.daysOfWeek && vars.daysOfWeek.length > 0 ? vars.daysOfWeek : null,
+        }
+      );
+      await mutate();
+      await globalMutate((k) => Array.isArray(k) && String(k[0]) === 'categoryRateOverrides');
+      return res.deleteCategoryRateOverrides;
+    },
+    [mutate]
+  );
+
+  return {
+    overrides: data?.categoryRateOverrides ?? [],
+    isLoading,
+    upsertRateOverrides,
+    deleteRateOverrides,
+    refreshOverrides: mutate,
+  };
+};
+
+export const checkDuplicateBookings = async (phone: string, checkInDate: string, checkOutDate: string) => {
+  const res = await graphqlRequest<{
+    checkDuplicateBookings: Array<{
+      id: number;
+      reservationCode: string;
+      status: string;
+      roomNumber?: string;
+      categoryName: string;
+      checkInDate: string;
+      checkOutDate: string;
+    }>;
+  }>(CHECK_DUPLICATE_BOOKINGS_QUERY, { phone, checkInDate, checkOutDate });
+  return res.checkDuplicateBookings ?? [];
 };

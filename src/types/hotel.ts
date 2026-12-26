@@ -84,8 +84,12 @@ export interface BackendRoomCategory {
   name: string;
   code: string | null;
   basePrice: number;
+  hourlyRate?: number | null;
   maxAdults: number;
   maxChildren: number;
+  baseAdults?: number;
+  extraAdultCharge?: number;
+  extraChildCharge?: number;
   amenities: string[];
   isActive: boolean;
   roomCount: number;

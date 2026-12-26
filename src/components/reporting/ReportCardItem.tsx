@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { toast } from 'sonner';
 import {
   GripVertical,
   Download,
+  ImageDown,
+  FileText,
   Edit2,
   Trash2,
   Copy,
@@ -14,6 +17,8 @@ import {
 } from 'lucide-react';
 import { ReportingChart } from '../charts';
 import { useReportExecution, downloadReportExcel } from '../../hooks/useReporting';
+import { downloadChartAsPng } from '../../lib/exportChartPng';
+import { exportReportToPdf } from '../../lib/exportReportPdf';
 import type { CustomReportCard } from '../../types/reporting';
 import { AVAILABLE_METRICS } from '../../types/reporting';
 
@@ -31,6 +36,8 @@ export const ReportCardItem: React.FC<ReportCardItemProps> = React.memo(({
   onDuplicate,
 }) => {
   const [isExpanded, setIsExpanded] = useState(true);
+  const [isExportingPng, setIsExportingPng] = useState(false);
+  const chartContainerRef = useRef<HTMLDivElement | null>(null);
 
   // DnD Kit Sortable Hook
   const {
@@ -195,6 +202,7 @@ export const ReportCardItem: React.FC<ReportCardItemProps> = React.memo(({
     <div
       ref={setNodeRef}
       style={style}
+      data-report-card="true"
       className={`rounded-2xl border transition-all ${
         isDragging
           ? 'opacity-40 border-dashed border-[var(--primary)] z-50 shadow-2xl scale-[0.98]'
@@ -222,8 +230,38 @@ export const ReportCardItem: React.FC<ReportCardItemProps> = React.memo(({
             </h3>
           </div>
 
-          {/* Action Controls: Export, Edit, Duplicate, Delete */}
+          {/* Action Controls: PNG, Export, Edit, Duplicate, Delete */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {card.chart_type !== 'table' && (
+              <button
+                type="button"
+                disabled={isLoading || isExportingPng || !reportData || reportData.rows.length === 0}
+                onClick={async () => {
+                  if (!isExpanded) {
+                    setIsExpanded(true);
+                  }
+                  setIsExportingPng(true);
+                  try {
+                    await downloadChartAsPng({
+                      container: chartContainerRef.current,
+                      title: card.title,
+                      subtitle: presetLabels[card.date_preset] || card.date_preset,
+                    });
+                    toast.success('Chart downloaded as PNG.');
+                  } catch (err: any) {
+                    toast.error(err?.message || 'Failed to export chart image.');
+                  } finally {
+                    setIsExportingPng(false);
+                  }
+                }}
+                className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--muted)] border border-transparent hover:border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                title="Download chart as PNG"
+                aria-label="Download chart as PNG"
+              >
+                <ImageDown className="w-3.5 h-3.5" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void downloadReportExcel(card)}
@@ -232,6 +270,65 @@ export const ReportCardItem: React.FC<ReportCardItemProps> = React.memo(({
             >
               <Download className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
               <span className="hidden xs:inline">Export</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isLoading || !reportData}
+              onClick={async () => {
+                if (!reportData) return;
+                try {
+                  const formatFieldLabel = (key: string): string => {
+                    const found = AVAILABLE_METRICS.find(m => m.key === key);
+                    if (found) return found.label;
+                    return key
+                      .replace(/_/g, ' ')
+                      .replace(/\b\w/g, c => c.toUpperCase());
+                  };
+                  const rawKeys =
+                    reportData.rows.length > 0
+                      ? Object.keys(reportData.rows[0])
+                      : ['period', ...card.selected_metrics];
+                  const cols = rawKeys.map(formatFieldLabel);
+                  const rowMatrix = reportData.rows.map(r => rawKeys.map(k => r[k] ?? ''));
+                  const summaryPills = Object.entries(reportData.meta?.summary || {}).map(
+                    ([k, v]) => {
+                      const mDef = AVAILABLE_METRICS.find(m => m.key === k);
+                      const label = formatFieldLabel(k);
+                      const formattedVal =
+                        mDef?.unit === '₹'
+                          ? `₹${Number(v).toLocaleString('en-IN')}`
+                          : mDef?.unit === '%'
+                            ? `${v}%`
+                            : v;
+                      return `${label}: ${formattedVal}`;
+                    }
+                  );
+                  const metricLabels = card.selected_metrics.map(formatFieldLabel).join(', ');
+                  const outletNames =
+                    reportData.meta?.outlet_names && reportData.meta.outlet_names.length > 0
+                      ? reportData.meta.outlet_names.join(', ')
+                      : undefined;
+                  await exportReportToPdf({
+                    title: card.title,
+                    outletName: outletNames,
+                    subtitle: `${presetLabels[card.date_preset] || card.date_preset} · ${metricLabels}`,
+                    columns: cols,
+                    rows: rowMatrix,
+                    summary: summaryPills,
+                    chartContainer: card.chart_type !== 'table' ? chartContainerRef.current : null,
+                  });
+                  toast.success('Report downloaded as PDF.');
+                } catch (err: unknown) {
+                  toast.error(err instanceof Error ? err.message : 'Failed to export PDF.');
+                }
+              }}
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-lg hover:bg-[var(--muted)] border border-transparent hover:border-[var(--border)] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              title="Export as PDF"
+              aria-label="Export as PDF"
+            >
+              <FileText className="w-3.5 h-3.5 text-rose-500" />
+              <span className="hidden xs:inline">PDF</span>
             </button>
 
             <button
@@ -387,7 +484,7 @@ export const ReportCardItem: React.FC<ReportCardItemProps> = React.memo(({
                   </table>
                 </div>
               ) : (
-                <div className="w-full">
+                <div ref={chartContainerRef} className="w-full">
                   <ReportingChart
                     chartType={card.chart_type as any}
                     rows={reportData.rows}

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { toast } from 'sonner';
 import {
   Layers,
   Sparkles,
@@ -13,6 +14,7 @@ import {
   LayoutGrid
 } from 'lucide-react';
 import { useRooms } from '../hooks/useRooms';
+import { useUser } from '../hooks/useUser';
 import { CampusLayoutSkeleton } from '../components/skeletons';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -77,12 +79,24 @@ export const RoomsPage: React.FC = () => {
     deleteUtility,
   } = useRooms();
 
+  const { user } = useUser();
+  const activeOutletId = user?.active_outlet_id ?? null;
   const [activeBuildingId, setActiveBuildingId] = useState<'ALL' | number>('ALL');
   const [activeFloorId, setActiveFloorId] = useState<string>('ALL');
   const [visualViewMode, setVisualViewMode] = useState<'elevation' | 'canvas'>('elevation');
   const [selectedDrawerRoom, setSelectedDrawerRoom] = useState<BackendRoom | null>(null);
   const [newItemPopoverOpen, setNewItemPopoverOpen] = useState(false);
   const [quickStatusFilter, setQuickStatusFilter] = useState<'ALL' | LiveRoomStatus>('ALL');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setActiveBuildingId('ALL');
+    setActiveFloorId('ALL');
+    setSelectedDrawerRoom(null);
+    setQuickStatusFilter('ALL');
+    setActionError(null);
+  }
 
   const displayedFloors = useMemo(() => {
     if (activeBuildingId === 'ALL') return backendFloors;
@@ -358,7 +372,7 @@ export const RoomsPage: React.FC = () => {
       setShowAddFloorInput(false);
       setActiveFloorId(String(created.id));
     } catch (err: any) {
-      alert(err?.message || 'Failed to create floor');
+      toast.error(err?.message || 'Failed to create floor.');
     }
   };
 
@@ -367,50 +381,62 @@ export const RoomsPage: React.FC = () => {
     try {
       await deleteFloor(floorId);
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete floor');
+      toast.error(err?.message || 'Failed to delete floor.');
     }
   };
 
   const handleCycleStatus = async (item: CanvasItem) => {
     if (!item.roomId) return;
-    const statusOrder: LiveRoomStatus[] = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'];
+    if (item.status === 'OCCUPIED') {
+      setActionError('Occupied rooms are managed by Front Desk Check-Out in Operations.');
+      return;
+    }
+    const statusOrder: LiveRoomStatus[] = ['AVAILABLE', 'CLEANING', 'MAINTENANCE'];
     const currentIdx = statusOrder.indexOf(item.status || 'AVAILABLE');
     const nextStatus = statusOrder[(currentIdx + 1) % statusOrder.length];
 
     try {
+      setActionError(null);
       await apiUpdateRoomStatus(Number(item.roomId), nextStatus);
     } catch (err: any) {
-      alert(err?.message || 'Failed to update room status');
+      toast.error(err?.message || 'Failed to update room status.');
     }
   };
 
   const handleCycleRoomStatus = async (rm: BackendRoom) => {
-    const statusOrder: LiveRoomStatus[] = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'];
+    if (rm.status === 'OCCUPIED') {
+      setActionError(`Room #${rm.roomNumber} is currently OCCUPIED. Use Front Desk Check-Out in Operations to vacate.`);
+      return;
+    }
+    const statusOrder: LiveRoomStatus[] = ['AVAILABLE', 'CLEANING', 'MAINTENANCE'];
     const currentIdx = statusOrder.indexOf(rm.status);
     const nextStatus = statusOrder[(currentIdx + 1) % statusOrder.length];
     try {
+      setActionError(null);
       await apiUpdateRoomStatus(rm.id, nextStatus);
     } catch (err: any) {
-      alert(err?.message || 'Failed to update room status');
+      toast.error(err?.message || 'Failed to update room status.');
     }
   };
 
   const handleDeleteRoom = async (roomId: number, roomNumber: string) => {
     if (!confirm(`Are you sure you want to delete room "${roomNumber}"?`)) return;
     try {
+      setActionError(null);
       await apiDeleteRoom(roomId);
       if (selectedItemId) setSelectedItemId(null);
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete room');
+      toast.error(err?.message || 'Failed to delete room.');
     }
   };
 
   const handleDeleteCategory = async (catId: number, catName: string) => {
     if (!confirm(`Delete category "${catName}"? Rooms assigned will keep baseline rates.`)) return;
     try {
+      setActionError(null);
       await deleteRoomCategory(catId);
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete category');
+      toast.error(err?.message || 'Failed to delete category.');
     }
   };
 
@@ -445,7 +471,7 @@ export const RoomsPage: React.FC = () => {
         floorIdsBottomToTop: bottomToTopIds
       });
     } catch (err: any) {
-      alert(err?.message || 'Failed to reorder floors');
+      toast.error(err?.message || 'Failed to reorder floors.');
     }
   };
 
@@ -469,7 +495,7 @@ export const RoomsPage: React.FC = () => {
     try {
       await updateRoom(roomIdToMove, { floorId: targetFloorId });
     } catch (err: any) {
-      alert(err?.message || 'Failed to move room to target floor');
+      toast.error(err?.message || 'Failed to move room to target floor.');
     }
   };
 
@@ -537,6 +563,19 @@ export const RoomsPage: React.FC = () => {
 
   return (
     <div className="space-y-4 text-left select-none pb-8 font-sans">
+      {actionError && (
+        <div className="p-3 rounded-xl bg-[var(--destructive)]/15 border border-[var(--destructive)]/30 text-[var(--destructive)] text-xs font-semibold flex items-center justify-between gap-2">
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-[11px] font-bold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* ─── ZONE 1: PAGE HEADER & PRIMARY CREATION ACTIONS ────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
         <div>
@@ -665,46 +704,50 @@ export const RoomsPage: React.FC = () => {
             <TabsList className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 w-full bg-transparent p-0 h-auto gap-0 rounded-none">
               <TabsTrigger
                 value="visual"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <Building2 className="w-4 h-4 shrink-0" />
-                <span>Floor Elevation ({backendRooms.length})</span>
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Elevation</span>
+                <span className="text-[11px] font-normal text-[var(--muted-foreground)] tabular-nums">({backendRooms.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="list"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <BedDouble className="w-4 h-4 shrink-0" />
-                <span>Room Directory ({backendRooms.length})</span>
+                <BedDouble className="w-3.5 h-3.5 shrink-0" />
+                <span>Directory</span>
+                <span className="text-[11px] font-normal text-[var(--muted-foreground)] tabular-nums">({backendRooms.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="categories"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <Tag className="w-4 h-4 shrink-0" />
-                <span>Pricing &amp; Categories ({backendCategories.length})</span>
+                <Tag className="w-3.5 h-3.5 shrink-0" />
+                <span>Categories</span>
+                <span className="text-[11px] font-normal text-[var(--muted-foreground)] tabular-nums">({backendCategories.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="facilities"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <span>Campus Facilities ({backendUtilities.length})</span>
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Facilities</span>
+                <span className="text-[11px] font-normal text-[var(--muted-foreground)] tabular-nums">({backendUtilities.length})</span>
               </TabsTrigger>
               <TabsTrigger
                 value="generator"
-                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-[var(--primary)]/5 data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-bold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
+                className="w-full justify-center rounded-none border-b-2 border-transparent data-[state=active]:border-[var(--primary)] data-[state=active]:bg-transparent data-[state=active]:text-[var(--primary)] data-[state=active]:shadow-none text-xs font-semibold gap-1.5 px-3 py-2.5 whitespace-nowrap cursor-pointer"
               >
-                <Layers className="w-4 h-4 shrink-0" />
-                <span>Bulk Generator</span>
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>Bulk Add</span>
               </TabsTrigger>
             </TabsList>
           </div>
 
           {/* TAB 1: VISUAL ELEVATION / 2D CANVAS */}
-          <TabsContent value="visual" className="mt-3 space-y-3">
-            {/* Compact Single-Row Filter Bar (matching PMS OperationsFilterBar) */}
-            <div className="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
+          <TabsContent value="visual" className="mt-4 space-y-4">
+            {/* Clean Inline Filter Row */}
+            <div className="py-1">
               <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
                 {/* Left: Building/Wing + Floor + Status Dropdowns */}
                 <div className="flex items-center gap-2 flex-wrap flex-1">
@@ -1004,9 +1047,14 @@ export const RoomsPage: React.FC = () => {
         onEdit={(rm) => setEditingRoom(rm)}
         onDelete={(id, num) => handleDeleteRoom(id, num)}
         onUpdateStatus={async (id, status) => {
-          await apiUpdateRoomStatus(id, status);
-          if (selectedDrawerRoom && selectedDrawerRoom.id === id) {
-            setSelectedDrawerRoom({ ...selectedDrawerRoom, status });
+          try {
+            setActionError(null);
+            await apiUpdateRoomStatus(id, status);
+            if (selectedDrawerRoom && selectedDrawerRoom.id === id) {
+              setSelectedDrawerRoom({ ...selectedDrawerRoom, status });
+            }
+          } catch (err: any) {
+            setActionError(err?.message || 'Failed to update room status');
           }
         }}
       />

@@ -13,8 +13,14 @@ import {
   Filter,
   Search,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Wrench,
+  Plus
 } from 'lucide-react';
+import { toast } from 'sonner';
+import { useMaintenanceTickets } from '../../hooks/useOperations';
+import { useRooms } from '../../hooks/useRooms';
+import { getTodayIsoDate } from '../../lib/bookingValidation';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/Dialog';
@@ -61,9 +67,45 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
   isLoading
 }) => {
   const [confirmAction, setConfirmAction] = useState<PendingTaskConfirm | null>(null);
+  const [confirmNotes, setConfirmNotes] = useState<string>('');
   const [busyTaskId, setBusyTaskId] = useState<number | null>(null);
   const [localSearchQuery, setLocalSearchQuery] = useState('');
   const [page, setPage] = useState(1);
+
+  const { tickets: maintenanceTickets, createTicket, resolveTicket } = useMaintenanceTickets('OPEN');
+  const { allRooms } = useRooms(true);
+  const [oooModalOpen, setOooModalOpen] = useState(false);
+  const [oooRoomId, setOooRoomId] = useState<string>('');
+  const [oooFromDate, setOooFromDate] = useState<string>(() => getTodayIsoDate());
+  const [oooToDate, setOooToDate] = useState<string>(() => getTodayIsoDate());
+  const [oooIssue, setOooIssue] = useState<string>('');
+  const [oooSeverity, setOooSeverity] = useState<string>('MAJOR');
+  const [oooSubmitting, setOooSubmitting] = useState(false);
+
+  const handleScheduleOoo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!oooRoomId || !oooIssue.trim()) {
+      toast.error('Please select a room and enter the maintenance issue.');
+      return;
+    }
+    setOooSubmitting(true);
+    try {
+      await createTicket({
+        roomId: Number(oooRoomId),
+        issueTitle: oooIssue.trim(),
+        severity: oooSeverity,
+        blockedFromDate: oooFromDate,
+        blockedToDate: oooToDate,
+      });
+      toast.success('Scheduled OOO maintenance block.');
+      setOooModalOpen(false);
+      setOooIssue('');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to schedule OOO block.');
+    } finally {
+      setOooSubmitting(false);
+    }
+  };
 
   const searchQuery = externalSearchQuery !== undefined ? externalSearchQuery : localSearchQuery;
   const filterKey = `${searchQuery}|${selectedFloorId}|${selectedStatus}`;
@@ -136,24 +178,29 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
         : nextStatus === 'COMPLETED'
           ? {
               title: `Mark Room ${task.roomNumber} Cleaned?`,
-              description: `Completing this task will release Room ${task.roomNumber} from CLEANING to AVAILABLE for new guests.`,
+              description:
+                task.roomStatus === 'AVAILABLE'
+                  ? `Completing this service task marks it as Cleaned. Room ${task.roomNumber} is already AVAILABLE for guests.`
+                  : `Completing this task will release Room ${task.roomNumber} from CLEANING to AVAILABLE for guest check-in.`,
               actionLabel: 'Confirm & Mark Cleaned',
             }
           : {
-              title: `Inspect & Release Room ${task.roomNumber}?`,
-              description: `Supervisor verification will mark Room ${task.roomNumber} as Inspected & Ready (AVAILABLE).`,
-              actionLabel: 'Confirm & Release Room',
+              title: `Mark Room ${task.roomNumber} Inspected?`,
+              description: `Room ${task.roomNumber} is already AVAILABLE for guests. Supervisor sign-off marks this task as Inspected & Verified.`,
+              actionLabel: 'Confirm Inspection',
             };
+    setConfirmNotes(task.notes || '');
     setConfirmAction({ task, nextStatus, ...config });
   };
 
   const handleConfirmUpdate = async () => {
     if (!confirmAction) return;
     const { task, nextStatus } = confirmAction;
+    const notesToSend = confirmNotes.trim() || undefined;
     setConfirmAction(null);
     setBusyTaskId(task.id);
     try {
-      await onUpdateTask(task.id, nextStatus);
+      await onUpdateTask(task.id, nextStatus, notesToSend);
     } finally {
       setBusyTaskId(null);
     }
@@ -270,7 +317,11 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                   <SelectItem value="ALL">All Floors</SelectItem>
                   {floors.map(f => (
                     <SelectItem key={f.id} value={String(f.id)}>
-                      Floor {f.name || f.floorNumber}
+                      {f.name
+                        ? /floor/i.test(f.name)
+                          ? f.name
+                          : `Floor ${f.name}`
+                        : `Floor ${f.floorNumber}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -339,7 +390,7 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                     </div>
 
                     <div className="text-left space-y-0.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold text-[var(--foreground)]">
                           {t.taskType.replace('_', ' ')}
                         </span>
@@ -349,6 +400,16 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                         <span className={cn('px-2 py-0.5 rounded text-[10px] font-bold border', statusBadge.className)}>
                           {statusBadge.label}
                         </span>
+                        {t.hasArrivalToday && (t.status === 'PENDING' || t.status === 'IN_PROGRESS') && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-600 text-white shadow-2xs">
+                            ARRIVAL TODAY · RUSH{t.arrivalGuestName ? ` (${t.arrivalGuestName})` : ''}
+                          </span>
+                        )}
+                        {t.roomStatus === 'AVAILABLE' && (t.status === 'PENDING' || t.status === 'IN_PROGRESS') && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
+                            Room Ready · Service Task
+                          </span>
+                        )}
                       </div>
                       {t.notes && (
                         <p className="text-[11px] text-[var(--muted-foreground)] italic">{t.notes}</p>
@@ -402,7 +463,7 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
                         ) : (
                           <ShieldCheck className="w-3.5 h-3.5" />
                         )}
-                        {busyTaskId === t.id ? 'Updating...' : 'Inspect & Release'}
+                        {busyTaskId === t.id ? 'Updating...' : 'Mark Inspected'}
                       </Button>
                     )}
 
@@ -475,6 +536,159 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
         </div>
       )}
 
+      {/* Scheduled Date-Range OOO Maintenance Blocks */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs">
+        <div className="px-4 py-3 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[var(--muted)]/20">
+          <div>
+            <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+              <Wrench className="w-4 h-4 text-amber-500" />
+              Scheduled Room Maintenance (OOO Blocks)
+            </h3>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Block rooms for specific repair dates without closing non-overlapping dates
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setOooModalOpen(true)}
+            className="h-8 px-3 rounded-xl text-xs font-bold gap-1.5 bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Schedule OOO Block
+          </Button>
+        </div>
+        {maintenanceTickets.length === 0 ? (
+          <div className="p-6 text-center text-xs text-[var(--muted-foreground)]">
+            No active scheduled OOO maintenance blocks.
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--border)]">
+            {maintenanceTickets.map(ticket => (
+              <div key={ticket.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-[var(--foreground)]">Room {ticket.roomNumber}</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                      {ticket.severity}
+                    </span>
+                    {ticket.blockedFromDate && ticket.blockedToDate && (
+                      <span className="font-mono text-[11px] text-[var(--muted-foreground)]">
+                        {ticket.blockedFromDate} → {ticket.blockedToDate}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[var(--muted-foreground)]">{ticket.issueTitle}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      await resolveTicket(ticket.id, 'RESOLVED');
+                      toast.success(`Resolved OOO block for Room ${ticket.roomNumber}.`);
+                    } catch (err: unknown) {
+                      toast.error(err instanceof Error ? err.message : 'Failed to resolve ticket.');
+                    }
+                  }}
+                  className="h-7 px-3 rounded-lg text-[11px] font-semibold cursor-pointer self-start sm:self-center"
+                >
+                  Resolve &amp; Release
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Schedule OOO Maintenance Dialog */}
+      <Dialog open={oooModalOpen} onOpenChange={setOooModalOpen}>
+        <DialogContent className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 shadow-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Wrench className="w-4 h-4 text-amber-500" />
+              Schedule OOO Maintenance Block
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--muted-foreground)]">
+              Blocks the selected room only for the chosen date range (prevents bookings during repair).
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleScheduleOoo} className="space-y-3 mt-2 text-xs">
+            <div className="space-y-1">
+              <label className="font-semibold text-[var(--foreground)]">Room</label>
+              <select
+                value={oooRoomId}
+                onChange={e => setOooRoomId(e.target.value)}
+                required
+                className="w-full h-9 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-xs text-[var(--foreground)]"
+              >
+                <option value="">Select a room...</option>
+                {allRooms.filter(r => r.isActive !== false).map(r => (
+                  <option key={r.id} value={String(r.id)}>
+                    Room {r.roomNumber}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-1">
+                <label className="font-semibold text-[var(--foreground)]">From Date</label>
+                <Input
+                  type="date"
+                  value={oooFromDate}
+                  onChange={e => setOooFromDate(e.target.value)}
+                  required
+                  className="h-9 rounded-xl text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-[var(--foreground)]">To Date</label>
+                <Input
+                  type="date"
+                  value={oooToDate}
+                  min={oooFromDate}
+                  onChange={e => setOooToDate(e.target.value)}
+                  required
+                  className="h-9 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="col-span-2 space-y-1">
+                <label className="font-semibold text-[var(--foreground)]">Issue / Reason</label>
+                <Input
+                  value={oooIssue}
+                  onChange={e => setOooIssue(e.target.value)}
+                  placeholder="e.g. AC compressor repair"
+                  required
+                  className="h-9 rounded-xl text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-[var(--foreground)]">Severity</label>
+                <select
+                  value={oooSeverity}
+                  onChange={e => setOooSeverity(e.target.value)}
+                  className="w-full h-9 rounded-xl border border-[var(--border)] bg-[var(--background)] px-2 text-xs text-[var(--foreground)]"
+                >
+                  <option value="MINOR">Minor</option>
+                  <option value="MAJOR">Major</option>
+                  <option value="CRITICAL">Critical</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+              <Button type="button" variant="outline" size="sm" onClick={() => setOooModalOpen(false)} className="h-8 rounded-xl text-xs">
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={oooSubmitting} className="h-8 rounded-xl text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">
+                {oooSubmitting ? 'Scheduling...' : 'Confirm OOO Block'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       {/* Confirmation Dialog for Housekeeping Status Changes */}
       <Dialog open={Boolean(confirmAction)} onOpenChange={open => { if (!open) setConfirmAction(null); }}>
         <DialogContent
@@ -492,6 +706,17 @@ export const HousekeepingHub: React.FC<HousekeepingHubProps> = ({
               {confirmAction?.description}
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-1.5 pt-2 text-left">
+            <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
+              Housekeeping Notes (Optional)
+            </label>
+            <Input
+              value={confirmNotes}
+              onChange={e => setConfirmNotes(e.target.value)}
+              placeholder="Add cleaning / inspection remarks..."
+              className="h-8 text-xs rounded-xl bg-[var(--background)]"
+            />
+          </div>
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
             <Button
               type="button"

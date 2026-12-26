@@ -2,6 +2,7 @@ import React from 'react';
 import { BedDouble, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { cn, formatCurrency } from '../../lib/utils';
+import { getRoomStatusTheme } from '../../lib/roomStatusTheme';
 import type { BackendFloor, BackendRoom } from '../../types/hotel';
 
 export interface CanvasItem {
@@ -63,20 +64,20 @@ export const RoomCanvasPlan: React.FC<RoomCanvasPlanProps> = ({
   const canvasMinHeight = Math.max(750, maxBottom + 140);
 
   return (
-    <div className="relative w-full h-[640px] rounded-3xl bg-[var(--card)] border border-[var(--border)] overflow-hidden shadow-md flex flex-col">
+    <div className="relative w-full h-[640px] rounded-2xl bg-[var(--card)] border border-[var(--border)] overflow-hidden shadow-xs flex flex-col">
       {/* Bottom Left: Blueprint Status Legend & Tip */}
       <div className="absolute bottom-3 left-3 z-20 hidden sm:flex items-center gap-3 bg-[var(--card)]/90 backdrop-blur-md px-3 py-1.5 rounded-2xl border border-[var(--border)] shadow-xs text-[10px] text-[var(--muted-foreground)] font-bold pointer-events-none">
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-[var(--primary)]" /> Available
+          <span className={cn('w-2 h-2 rounded-full', getRoomStatusTheme('AVAILABLE').dot)} /> Available
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-[var(--foreground)]" /> Occupied
+          <span className={cn('w-2 h-2 rounded-full', getRoomStatusTheme('OCCUPIED').dot)} /> Occupied
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-[var(--muted-foreground)]" /> Cleaning
+          <span className={cn('w-2 h-2 rounded-full', getRoomStatusTheme('CLEANING').dot)} /> Cleaning
         </span>
         <span className="flex items-center gap-1">
-          <span className="w-2 h-2 rounded-full bg-[var(--destructive)]" /> Maintenance
+          <span className={cn('w-2 h-2 rounded-full', getRoomStatusTheme('MAINTENANCE').dot)} /> Maintenance
         </span>
         <span className="text-[var(--border)]">|</span>
         <span className="text-[var(--foreground)]/70">Drag to layout • Click for details</span>
@@ -136,18 +137,15 @@ export const RoomCanvasPlan: React.FC<RoomCanvasPlanProps> = ({
               const isSelected = selectedItemId === item.id;
               const isDragging = draggingItemId === item.id;
 
-              let statusBg = 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20 hover:bg-[var(--primary)]/15';
-              let statusDot = 'bg-[var(--primary)]';
-              if (item.status === 'OCCUPIED') {
-                statusBg = 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:bg-[var(--muted)]';
-                statusDot = 'bg-[var(--foreground)]';
-              } else if (item.status === 'CLEANING') {
-                statusBg = 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-[var(--muted)]/80';
-                statusDot = 'bg-[var(--muted-foreground)]';
-              } else if (item.status === 'MAINTENANCE') {
-                statusBg = 'bg-[var(--destructive)]/10 text-[var(--destructive)] border-[var(--destructive)]/20 hover:bg-[var(--destructive)]/15';
-                statusDot = 'bg-[var(--destructive)]';
-              }
+              const statusKey =
+                item.status === 'OCCUPIED' ||
+                item.status === 'CLEANING' ||
+                item.status === 'MAINTENANCE'
+                  ? item.status
+                  : 'AVAILABLE';
+              const statusTheme = getRoomStatusTheme(statusKey);
+              const statusBg = statusTheme.badge;
+              const statusDot = statusTheme.dot;
 
               return (
                 <div

@@ -18,10 +18,16 @@ import {
   FileSpreadsheet,
   FileText,
   UtensilsCrossed,
+  XCircle,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn, formatCurrency } from '../../lib/utils';
 import { graphqlRequest } from '../../lib/graphql';
+import { promoteWaitlistReservation } from '../../hooks/useOperations';
 import { diffNights } from '../../lib/bookingValidation';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/Dialog';
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
 import {
   isTerminalStatus,
   type BookingSource,
@@ -35,6 +41,7 @@ export type ReservationStatusFilter =
   | 'UNASSIGNED'
   | 'OVERSTAY'
   | 'RESERVED'
+  | 'WAITLISTED'
   | 'CHECKED_IN'
   | 'CHECKED_OUT'
   | 'CANCELLED'
@@ -85,11 +92,17 @@ const SOURCE_BADGE: Record<BookingSource, string> = {
   WEBSITE: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/25',
   DIRECT: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
   WHATSAPP: 'bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/25',
+  BOOKING_COM: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/25',
+  MMT: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25',
+  GOIBIBO: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/25',
+  AGODA: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/25',
+  AIRBNB: 'bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/25',
   OTHER: 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]',
 };
 
 const STATUS_BADGE: Record<string, string> = {
   RESERVED: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25',
+  WAITLISTED: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/25',
   CHECKED_IN: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/25',
   CHECKED_OUT: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/25',
   CANCELLED: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/25',
@@ -165,6 +178,11 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
 }) => {
   // View Details Dialog State
   const [selectedReservationId, setSelectedReservationId] = useState<number | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<ReservationRecord | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelRetained, setCancelRetained] = useState('0');
+  const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [isColsMenuOpen, setIsColsMenuOpen] = useState(false);
   const colsMenuRef = useRef<HTMLDivElement | null>(null);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
@@ -361,6 +379,7 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                 { id: 'UNASSIGNED', label: `Unassigned (${stats.unassigned})` },
                 { id: 'OVERSTAY', label: `Overstay (${stats.overstay})`, isOverstayBtn: true },
                 { id: 'RESERVED', label: 'Reserved' },
+                { id: 'WAITLISTED', label: 'Waitlisted' },
                 { id: 'CHECKED_IN', label: 'Checked In' },
                 { id: 'CHECKED_OUT', label: 'Checked Out' },
                 { id: 'CANCELLED', label: 'Cancelled' },
@@ -398,6 +417,11 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
               <option value="WEBSITE">Website</option>
               <option value="DIRECT">Direct</option>
               <option value="WHATSAPP">WhatsApp</option>
+              <option value="BOOKING_COM">Booking.com</option>
+              <option value="MMT">MakeMyTrip</option>
+              <option value="GOIBIBO">Goibibo</option>
+              <option value="AGODA">Agoda</option>
+              <option value="AIRBNB">Airbnb</option>
               <option value="OTHER">Other / OTA</option>
             </select>
 
@@ -641,7 +665,10 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                           {res.checkInDate.slice(5)} → {res.checkOutDate.slice(5)}
                         </div>
                         <div className="text-[11px] text-[var(--muted-foreground)]">
-                          {nights}N · {res.adultsCount}A{res.childrenCount > 0 ? ` ${res.childrenCount}C` : ''}
+                          {res.isHourlyBooking || res.checkInDate === res.checkOutDate
+                            ? `${res.bookedHours || 1}h Hourly`
+                            : `${nights}N`}{' '}
+                          · {res.adultsCount}A{res.childrenCount > 0 ? ` ${res.childrenCount}C` : ''}
                         </div>
                       </td>
                       )}
@@ -756,6 +783,27 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                               <span>Check Out</span>
                             </button>
                           )}
+                          {res.status === 'WAITLISTED' && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                void (async () => {
+                                  try {
+                                    await promoteWaitlistReservation(res.id);
+                                    toast.success(`Promoted ${res.reservationCode} to Reserved.`);
+                                  } catch (err: unknown) {
+                                    const msg = err instanceof Error ? err.message : 'Unable to promote waitlist booking.';
+                                    toast.error(msg);
+                                  }
+                                })();
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                              title="Promote waitlisted booking to Reserved"
+                            >
+                              Promote
+                            </button>
+                          )}
                           {!isTerminal && (
                             <button
                               type="button"
@@ -775,20 +823,26 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                               onClick={e => {
                                 e.stopPropagation();
                                 void (async () => {
-                                  let tok = res.posOrderToken;
-                                  if (!tok) {
-                                    const data = await graphqlRequest<{ ensureGuestOrderToken: string }>(
-                                      `mutation EnsureGuestOrderToken($reservationId: Int!) { ensureGuestOrderToken(reservationId: $reservationId) }`,
-                                      { reservationId: res.id }
+                                  try {
+                                    let tok = res.posOrderToken;
+                                    if (!tok) {
+                                      const data = await graphqlRequest<{ ensureGuestOrderToken: string }>(
+                                        `mutation EnsureGuestOrderToken($reservationId: Int!) { ensureGuestOrderToken(reservationId: $reservationId) }`,
+                                        { reservationId: res.id }
+                                      );
+                                      tok = data.ensureGuestOrderToken;
+                                    }
+                                    const url = `${window.location.origin}/guest-order/${tok}`;
+                                    await navigator.clipboard?.writeText(url);
+                                    setCopiedOrderLinkId(res.id);
+                                    setTimeout(() => {
+                                      setCopiedOrderLinkId(prev => (prev === res.id ? null : prev));
+                                    }, 2000);
+                                  } catch (err) {
+                                    toast.error(
+                                      err instanceof Error ? err.message : 'Failed to copy self-order link.'
                                     );
-                                    tok = data.ensureGuestOrderToken;
                                   }
-                                  const url = `${window.location.origin}/guest-order/${tok}`;
-                                  navigator.clipboard?.writeText(url);
-                                  setCopiedOrderLinkId(res.id);
-                                  setTimeout(() => {
-                                    setCopiedOrderLinkId(prev => (prev === res.id ? null : prev));
-                                  }, 2000);
                                 })();
                               }}
                               className="p-1.5 rounded-lg border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 cursor-pointer"
@@ -803,6 +857,23 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
                               ) : (
                                 <UtensilsCrossed className="w-3.5 h-3.5" />
                               )}
+                            </button>
+                          )}
+                          {res.status === 'RESERVED' && onCancelReservation && (
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                setCancelTarget(res);
+                                setCancelReason('');
+                                setCancelRetained('0');
+                                setCancelError(null);
+                              }}
+                              className="px-2 py-1 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                              title="Cancel Reservation"
+                            >
+                              <XCircle className="w-3 h-3" />
+                              <span>Cancel</span>
                             </button>
                           )}
                           <button
@@ -908,6 +979,122 @@ export const ReservationListTab: React.FC<ReservationListTabProps> = ({
         onMarkNoShow={onMarkNoShow}
         onFetchHistory={onFetchHistory}
       />
+
+      {/* ─── CANCEL RESERVATION REASON DIALOG ───────────────────────────────── */}
+      <Dialog
+        open={Boolean(cancelTarget)}
+        onOpenChange={open => {
+          if (!open && !cancelSubmitting) {
+            setCancelTarget(null);
+            setCancelError(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-md bg-[var(--card)] text-[var(--card-foreground)] border-[var(--border)] rounded-2xl p-5 space-y-4">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-rose-600 dark:text-rose-400">
+              <XCircle className="w-4 h-4" />
+              <span>Cancel Reservation {cancelTarget?.reservationCode}</span>
+            </DialogTitle>
+          </DialogHeader>
+
+          {cancelError && (
+            <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-semibold">
+              {cancelError}
+            </div>
+          )}
+
+          <form
+            onSubmit={async e => {
+              e.preventDefault();
+              if (!cancelTarget || !onCancelReservation) return;
+              if (!cancelReason.trim()) {
+                setCancelError('Please enter why this reservation is being cancelled.');
+                return;
+              }
+              let retainedVal: number | undefined;
+              const paid = Number(cancelTarget.paidAmount || 0);
+              if (paid > 0) {
+                const parsed = Number(cancelRetained);
+                if (!Number.isFinite(parsed) || parsed < 0 || parsed > paid) {
+                  setCancelError(`Retained fee must be between ₹0 and ₹${paid.toFixed(2)}.`);
+                  return;
+                }
+                retainedVal = Number(parsed.toFixed(2));
+              }
+              setCancelSubmitting(true);
+              setCancelError(null);
+              try {
+                await onCancelReservation(cancelTarget.id, cancelReason.trim(), retainedVal);
+                setCancelTarget(null);
+                setCancelReason('');
+              } catch (err: any) {
+                setCancelError(err?.message || 'Failed to cancel reservation.');
+              } finally {
+                setCancelSubmitting(false);
+              }
+            }}
+            className="space-y-3 text-left"
+          >
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Guest: <strong className="text-[var(--foreground)]">{cancelTarget?.guest.fullName}</strong> (
+              {cancelTarget?.checkInDate} → {cancelTarget?.checkOutDate})
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
+                Reason for Cancellation *
+              </label>
+              <Input
+                value={cancelReason}
+                onChange={e => setCancelReason(e.target.value)}
+                placeholder="e.g. Guest travel plans changed"
+                className="h-9 text-xs rounded-xl"
+                autoFocus
+                required
+              />
+            </div>
+
+            {cancelTarget && Number(cancelTarget.paidAmount || 0) > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1">
+                  Retained Cancellation Fee (₹0 – ₹{Number(cancelTarget.paidAmount).toFixed(2)})
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  max={Number(Number(cancelTarget.paidAmount).toFixed(2))}
+                  step="0.01"
+                  value={cancelRetained}
+                  onChange={e => setCancelRetained(e.target.value)}
+                  className="h-9 text-xs font-mono rounded-xl"
+                  required
+                />
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setCancelTarget(null)}
+                disabled={cancelSubmitting}
+                className="rounded-xl text-xs cursor-pointer"
+              >
+                Keep Booking
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={cancelSubmitting}
+                className="rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+              >
+                {cancelSubmitting ? 'Cancelling...' : 'Confirm Cancel'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

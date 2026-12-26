@@ -40,9 +40,14 @@ export interface ReorderFloorsInput {
 export interface CreateRoomCategoryInput {
   name: string;
   basePrice: number;
+  hourlyRate?: number | null;
   code?: string;
   maxAdults?: number;
   maxChildren?: number;
+  baseAdults?: number;
+  maxExtraBeds?: number;
+  extraAdultCharge?: number;
+  extraChildCharge?: number;
   amenities?: string[];
 }
 
@@ -50,8 +55,13 @@ export interface UpdateRoomCategoryInput {
   name?: string;
   code?: string;
   basePrice?: number;
+  hourlyRate?: number | null;
   maxAdults?: number;
   maxChildren?: number;
+  baseAdults?: number;
+  maxExtraBeds?: number;
+  extraAdultCharge?: number;
+  extraChildCharge?: number;
   amenities?: string[];
   isActive?: boolean;
 }
@@ -206,8 +216,12 @@ export const GET_CAMPUS_DATA_QUERY = `
       name
       code
       basePrice
+      hourlyRate
       maxAdults
       maxChildren
+      baseAdults
+      extraAdultCharge
+      extraChildCharge
       amenities
       isActive
       roomCount
@@ -316,6 +330,7 @@ export const CREATE_ROOM_CATEGORY_MUTATION = `
       name
       code
       basePrice
+      hourlyRate
       maxAdults
       maxChildren
       amenities
@@ -332,6 +347,7 @@ export const UPDATE_ROOM_CATEGORY_MUTATION = `
       name
       code
       basePrice
+      hourlyRate
       maxAdults
       maxChildren
       amenities

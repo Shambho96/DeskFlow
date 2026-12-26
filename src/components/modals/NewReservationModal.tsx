@@ -16,14 +16,19 @@ import {
   useOperations,
   useCategoryAvailability,
   useAvailableRooms,
+  useCategoryRateOverrides,
+  checkDuplicateBookings,
 } from '../../hooks/useOperations';
 import { useHotelPreferences } from '../../hooks/useHotelPreferences';
 import { useTaxRules } from '../../hooks/useTaxRules';
 import { calculateMealPlanPreview, useMealPlans } from '../../hooks/useMealPlans';
+import { useBookingPolicy } from '../../hooks/useBookingPolicy';
 import { useModal } from '../../context/ModalContext';
 import { getPhoneInputParts, normalizePhoneNumber } from '../../lib/phone';
 import {
   addDaysToIsoDate,
+  calculateDynamicStayFinancials,
+  calculateStayFinancialsExact,
   getTodayIsoDate,
   parseLocalIsoDate,
   validateAdvanceDeposit,
@@ -37,7 +42,6 @@ import {
   normalizeIdType,
   normalizeBookingSource,
   generateReservationIdempotencyKey,
-  calculateStayFinancials,
   type FoundGuestProfile,
 } from './reservation/reservationTypes';
 import { Step1GuestProfile } from './reservation/Step1GuestProfile';
@@ -60,16 +64,30 @@ export const NewReservationModal: React.FC = () => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [duplicateWarnings, setDuplicateWarnings] = useState<
+    Array<{
+      id: number;
+      reservationCode: string;
+      status: string;
+      categoryName: string;
+      checkInDate: string;
+      checkOutDate: string;
+    }>
+  >([]);
 
   // Dates & Room
+  const { policy: bookingPolicy } = useBookingPolicy(isNewReservationOpen);
   const [checkIn, setCheckIn] = useState(todayStr);
   const [checkOut, setCheckOut] = useState(() => addDaysToIsoDate(todayStr, 1));
+  const [checkInTime, setCheckInTime] = useState(() => bookingPolicy.defaultCheckInTime || '12:00');
+  const [checkOutTime, setCheckOutTime] = useState(() => bookingPolicy.defaultCheckOutTime || '11:00');
   const [adults, setAdults] = useState(2);
   const [children, setChildren] = useState(0);
 
   const activeCategories = categories.filter(c => c.isActive !== false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<number>(() => activeCategories[0]?.id || 1);
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
+  const [bookingMode, setBookingMode] = useState<'RESERVED' | 'INSTANT_CHECK_IN'>('RESERVED');
   const [assignAtCheckIn, setAssignAtCheckIn] = useState<boolean>(true);
   const [isSharedBooking, setIsSharedBooking] = useState<boolean>(false);
   const [reservationNotes, setReservationNotes] = useState<string>('');
@@ -112,7 +130,9 @@ export const NewReservationModal: React.FC = () => {
   const { availability: categoryAvailability } = useCategoryAvailability(
     checkIn,
     checkOut,
-    needsAvailability
+    needsAvailability,
+    checkInTime,
+    checkOutTime
   );
   const { rooms: availableRooms, isLoading: isAvailableRoomsLoading } = useAvailableRooms(
     checkIn,
@@ -120,7 +140,9 @@ export const NewReservationModal: React.FC = () => {
     undefined,
     editingReservation?.id,
     needsAvailability,
-    isSharedBooking
+    isSharedBooking,
+    checkInTime,
+    checkOutTime
   );
   const { createReservation, updateReservation, lookupGuestByPhone } = useOperations(
     checkIn,
@@ -129,7 +151,7 @@ export const NewReservationModal: React.FC = () => {
     false
   );
   const { activeSpecialRequests, activeGuestTags } = useHotelPreferences(isNewReservationOpen);
-  const { taxRules } = useTaxRules(isNewReservationOpen);
+  const { taxRules, taxSettings } = useTaxRules(isNewReservationOpen);
   const { mealPlans, rules: mealPlanRules } = useMealPlans(isNewReservationOpen);
   const [selectedMealPlanId, setSelectedMealPlanId] = useState<number | null>(null);
   const [customTagInput, setCustomTagInput] = useState('');
@@ -157,6 +179,8 @@ export const NewReservationModal: React.FC = () => {
     prefillReservation,
     editingReservation,
     isNewReservationOpen,
+    policyIn: bookingPolicy.defaultCheckInTime,
+    policyOut: bookingPolicy.defaultCheckOutTime,
   });
 
   useEffect(() => {
@@ -168,19 +192,41 @@ export const NewReservationModal: React.FC = () => {
   if (
     prevSyncState.prefillReservation !== prefillReservation ||
     prevSyncState.editingReservation !== editingReservation ||
-    prevSyncState.isNewReservationOpen !== isNewReservationOpen
+    prevSyncState.isNewReservationOpen !== isNewReservationOpen ||
+    (isNewReservationOpen &&
+      !editingReservation &&
+      (prevSyncState.policyIn !== bookingPolicy.defaultCheckInTime ||
+        prevSyncState.policyOut !== bookingPolicy.defaultCheckOutTime))
   ) {
+    const policyOnlyChanged =
+      prevSyncState.prefillReservation === prefillReservation &&
+      prevSyncState.editingReservation === editingReservation &&
+      prevSyncState.isNewReservationOpen === isNewReservationOpen;
     setPrevSyncState({
       prefillReservation,
       editingReservation,
       isNewReservationOpen,
+      policyIn: bookingPolicy.defaultCheckInTime,
+      policyOut: bookingPolicy.defaultCheckOutTime,
     });
 
-    if (isNewReservationOpen) {
+    if (policyOnlyChanged) {
+      if (checkInTime === '12:00' && bookingPolicy.defaultCheckInTime) {
+        setCheckInTime(bookingPolicy.defaultCheckInTime);
+      }
+      if (checkOutTime === '11:00' && bookingPolicy.defaultCheckOutTime) {
+        setCheckOutTime(bookingPolicy.defaultCheckOutTime);
+      }
+    } else if (isNewReservationOpen) {
+      setBookingMode('RESERVED');
       setConfirmPriceChange(false);
       setBlacklistOverrideReason('');
       setErrorMessage(null);
       setPhoneError('');
+      if (!editingReservation) {
+        setCheckInTime(bookingPolicy.defaultCheckInTime || '12:00');
+        setCheckOutTime(bookingPolicy.defaultCheckOutTime || '11:00');
+      }
     }
 
     if (prefillReservation && isNewReservationOpen) {
@@ -239,6 +285,8 @@ export const NewReservationModal: React.FC = () => {
       setReservationNotes(editingReservation.reservationNotes || '');
       setCheckIn(editingReservation.checkInDate);
       setCheckOut(editingReservation.checkOutDate);
+      setCheckInTime(editingReservation.checkInTime || bookingPolicy.defaultCheckInTime || '12:00');
+      setCheckOutTime(editingReservation.checkOutTime || bookingPolicy.defaultCheckOutTime || '11:00');
       setSelectedCategoryId(editingReservation.categoryId);
       if (editingReservation.roomNumber) {
         setSelectedRoomNumber(editingReservation.roomNumber);
@@ -249,6 +297,7 @@ export const NewReservationModal: React.FC = () => {
       }
       setAdults(editingReservation.adultsCount || 1);
       setChildren(editingReservation.childrenCount || 0);
+      setIsSharedBooking(Boolean(editingReservation.isSharedBooking));
       setPaidDeposit(0);
     }
   }
@@ -276,24 +325,96 @@ export const NewReservationModal: React.FC = () => {
     ? availableRooms.find(r => r.roomNumber === selectedRoomNumber)
     : undefined;
 
-  // Rate resolution (BUG-07 + BUG-08):
+  // Rate resolution (BUG-07 + BUG-08 + Dynamic Rate Calendar MISSING-03):
   // - Edit mode with SAME category -> preserve negotiated ratePerNight from editingReservation
   // - New booking OR category changed -> honor Room.custom_price (effectivePrice) if pre-assigned, else category basePrice
+  // - Overnight stays also apply date-range CategoryRateOverride + extra adult/child charges
   const categoryChangedInEdit = Boolean(
     editingReservation && selectedCategory && selectedCategory.id !== editingReservation.categoryId
   );
-  const nightlyRate = editingReservation && !categoryChangedInEdit
+  const lastStayNight =
+    checkIn && checkOut && checkOut > checkIn ? addDaysToIsoDate(checkOut, -1) : checkIn;
+  const shouldFetchDynamicRates = Boolean(
+    isNewReservationOpen &&
+      selectedCategory?.id &&
+      checkIn &&
+      checkOut &&
+      checkOut > checkIn &&
+      (!editingReservation || categoryChangedInEdit)
+  );
+  const { overrides: stayRateOverrides } = useCategoryRateOverrides(
+    checkIn,
+    lastStayNight,
+    selectedCategory?.id,
+    shouldFetchDynamicRates
+  );
+
+  const baseNightlyRate = editingReservation && !categoryChangedInEdit
     ? editingReservation.ratePerNight
     : (matchedAvailRoom?.effectivePrice ?? selectedCategory?.basePrice ?? 2500);
 
-  const { nights, subtotal, gstRate, gstTax, grandTotal: roomGrandTotal } = calculateStayFinancials(
-    checkIn,
-    checkOut,
-    nightlyRate,
-    taxRules
+  const baseAdultsIncluded = selectedCategory?.baseAdults ?? 2;
+  const extraPaxFee =
+    !editingReservation || categoryChangedInEdit
+      ? Math.max(0, adults - baseAdultsIncluded) * (selectedCategory?.extraAdultCharge ?? 0) +
+        Math.max(0, children) * (selectedCategory?.extraChildCharge ?? 0)
+      : 0;
+
+  const matchedAvailCategory = categoryAvailability.find(c => c.categoryId === selectedCategoryId);
+  const resolvedHourlyRate = matchedAvailCategory?.hourlyRate ?? null;
+  const isTaxInclusive = Boolean(taxSettings?.isTaxInclusive);
+
+  const editPricingUnchanged = Boolean(
+    editingReservation &&
+      !categoryChangedInEdit &&
+      checkIn === editingReservation.checkInDate &&
+      checkOut === editingReservation.checkOutDate
   );
+
+  const isSameDayCheck = Boolean(checkIn && checkOut && checkIn === checkOut);
+  const dynamicFinancials =
+    !isSameDayCheck && (!editingReservation || categoryChangedInEdit)
+      ? calculateDynamicStayFinancials(
+          checkIn,
+          checkOut,
+          baseNightlyRate,
+          stayRateOverrides,
+          taxRules,
+          { extraPaxFee, isTaxInclusive }
+        )
+      : null;
+
+  const computedFinancials =
+    dynamicFinancials ??
+    calculateStayFinancialsExact(checkIn, checkOut, baseNightlyRate, taxRules, {
+      checkInTime,
+      checkOutTime,
+      hourlyRate: resolvedHourlyRate,
+      isTaxInclusive,
+    });
+  const nightlyRate = computedFinancials.nightlyRate;
+  const nights = computedFinancials.nights;
+  const isHourly = Boolean(computedFinancials.isHourly);
+  const bookedHours = computedFinancials.bookedHours ?? 0;
+  const effectiveHourlyRate = computedFinancials.hourlyRate ?? 0;
+  const subtotal =
+    editPricingUnchanged && editingReservation
+      ? editingReservation.totalRoomCharges
+      : computedFinancials.subtotal;
+  const gstTax =
+    editPricingUnchanged && editingReservation
+      ? editingReservation.taxAmount
+      : computedFinancials.gstTax;
+  const gstRate =
+    editPricingUnchanged && editingReservation && editingReservation.totalRoomCharges > 0
+      ? Number((editingReservation.taxAmount / editingReservation.totalRoomCharges).toFixed(4))
+      : computedFinancials.gstRate;
+  const roomGrandTotal =
+    editPricingUnchanged && editingReservation
+      ? editingReservation.grandTotal
+      : computedFinancials.grandTotal;
   const mealPreview = calculateMealPlanPreview({
-    mealPlanId: selectedMealPlanId,
+    mealPlanId: editingReservation ? null : selectedMealPlanId,
     mealPlans,
     rules: mealPlanRules,
     checkIn,
@@ -302,6 +423,7 @@ export const NewReservationModal: React.FC = () => {
     children,
     nightlyRate,
     taxRules,
+    isTaxInclusive,
   });
   const grandTotal = Number((roomGrandTotal + mealPreview.total).toFixed(2));
   const selectedMealPlan = mealPlans.find(p => p.id === selectedMealPlanId);
@@ -326,7 +448,7 @@ export const NewReservationModal: React.FC = () => {
     setCheckIn(newDate);
     const inD = parseLocalIsoDate(newDate);
     const outD = parseLocalIsoDate(checkOut);
-    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD <= inD)) {
+    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD < inD)) {
       setCheckOut(addDaysToIsoDate(newDate, 1));
     }
   };
@@ -334,15 +456,31 @@ export const NewReservationModal: React.FC = () => {
   const handleCheckOutChange = (newDate: string) => {
     const inD = parseLocalIsoDate(checkIn);
     const outD = parseLocalIsoDate(newDate);
-    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD <= inD)) {
-      setCheckOut(addDaysToIsoDate(checkIn, 1));
+    if (!Number.isNaN(inD.getTime()) && (Number.isNaN(outD.getTime()) || outD < inD)) {
+      setCheckOut(checkIn);
     } else {
       setCheckOut(newDate);
+    }
+    if (newDate === checkIn && checkOutTime <= checkInTime) {
+      setCheckInTime('10:00');
+      setCheckOutTime('16:00');
     }
   };
 
   const setStayNights = (n: number) => {
     setCheckOut(addDaysToIsoDate(checkIn, n));
+    if (checkInTime === '10:00' && checkOutTime === '16:00') {
+      setCheckInTime(bookingPolicy.defaultCheckInTime || '12:00');
+      setCheckOutTime(bookingPolicy.defaultCheckOutTime || '11:00');
+    }
+  };
+
+  const handleSelectSameDayHourly = () => {
+    setCheckOut(checkIn);
+    if (checkOutTime <= checkInTime) {
+      setCheckInTime('10:00');
+      setCheckOutTime('16:00');
+    }
   };
 
   // Complete form reset (BUG-18)
@@ -351,11 +489,15 @@ export const NewReservationModal: React.FC = () => {
     setStep(1);
     setCheckIn(freshToday);
     setCheckOut(addDaysToIsoDate(freshToday, 1));
+    setCheckInTime(bookingPolicy.defaultCheckInTime || '12:00');
+    setCheckOutTime(bookingPolicy.defaultCheckOutTime || '11:00');
     setAdults(2);
     setChildren(0);
     setSelectedCategoryId(activeCategories[0]?.id || 1);
     setSelectedRoomNumber('');
+    setBookingMode('RESERVED');
     setAssignAtCheckIn(true);
+    setIsSharedBooking(false);
     setPhone('');
     setPhoneCountry('IN');
     setPhoneError('');
@@ -509,7 +651,13 @@ export const NewReservationModal: React.FC = () => {
 
   const validateStep2 = (): string | null => {
     if (!selectedCategory) return 'Please select a room category.';
-    if (checkOut <= checkIn) return 'Check-out date must be after check-in date.';
+    if (!editingReservation && checkIn < todayStr) {
+      return 'Check-in date cannot be in the past.';
+    }
+    if (checkOut < checkIn) return 'Check-out date cannot be before check-in date.';
+    if (checkOut === checkIn && checkOutTime <= checkInTime) {
+      return 'For same-day hourly bookings, check-out time must be after check-in time.';
+    }
     if (adults < 1 || children < 0) return 'At least 1 adult is required and children cannot be negative.';
     if (adults > selectedCategory.maxAdults || children > selectedCategory.maxChildren) {
       return `${selectedCategory.name} allows at most ${selectedCategory.maxAdults} adult(s) and ${selectedCategory.maxChildren} child(ren).`;
@@ -519,8 +667,17 @@ export const NewReservationModal: React.FC = () => {
     }
     if (!assignAtCheckIn && selectedRoomNumber) {
       const rm = availableRooms.find(r => r.roomNumber === selectedRoomNumber);
-      if (rm && !rm.isAvailable) {
-        return `Room ${selectedRoomNumber} is unavailable (${rm.reason}) for ${checkIn} to ${checkOut}.`;
+      const isCleaningReservable = Boolean(
+        rm && rm.roomStatus === 'CLEANING' && rm.reason === 'Needs cleaning'
+      );
+      if (rm) {
+        if (!editingReservation && bookingMode === 'INSTANT_CHECK_IN') {
+          if (!rm.isAvailable || !rm.isReady) {
+            return `Room ${selectedRoomNumber} is not clean/ready for Instant Check-In (${rm.reason}).`;
+          }
+        } else if (!rm.isAvailable && !isCleaningReservable) {
+          return `Room ${selectedRoomNumber} is unavailable (${rm.reason}) for ${checkIn} to ${checkOut}.`;
+        }
       }
     }
     return null;
@@ -545,7 +702,7 @@ export const NewReservationModal: React.FC = () => {
     }
   };
 
-  const handleFinish = async (isInstantCheckIn: boolean) => {
+  const handleFinish = async (isInstantCheckIn: boolean, asWaitlist = false) => {
     setErrorMessage(null);
 
     const err1 = validateStep1();
@@ -605,6 +762,8 @@ export const NewReservationModal: React.FC = () => {
             editingReservation.status === 'RESERVED',
           checkInDate: isCheckInLocked ? undefined : checkIn,
           checkOutDate: checkOut,
+          checkInTime,
+          checkOutTime,
           guestFirstName: firstName.trim(),
           guestLastName: lastName.trim() || 'Guest',
           guestPhone: normalizedPhone,
@@ -618,8 +777,9 @@ export const NewReservationModal: React.FC = () => {
           bookingSource,
           adultsCount: adults,
           childrenCount: children,
-          // Preserve negotiated rate when category is unchanged (BUG-07)
-          ratePerNight: categoryChangedInEdit ? nightlyRate : undefined,
+          isSharedBooking,
+          // Preserve negotiated rate when category is unchanged; let backend apply dynamic rates when category changes
+          ratePerNight: categoryChangedInEdit && isHourly ? effectiveHourlyRate : undefined,
           confirmPriceChange: categoryChangedInEdit ? confirmPriceChange : undefined,
           specialRequests,
           reservationNotes: reservationNotes.trim(),
@@ -635,7 +795,9 @@ export const NewReservationModal: React.FC = () => {
         categoryId: selectedCategory.id,
         checkInDate: checkIn,
         checkOutDate: checkOut,
-        roomId: roomId || undefined,
+        checkInTime,
+        checkOutTime,
+        roomId: asWaitlist ? undefined : (roomId || undefined),
         guestFirstName: firstName.trim(),
         guestLastName: lastName.trim() || 'Guest',
         guestPhone: normalizedPhone,
@@ -648,15 +810,17 @@ export const NewReservationModal: React.FC = () => {
         adultsCount: adults,
         childrenCount: children,
         isSharedBooking,
-        ratePerNight: nightlyRate,
-        advancePayment: paidDeposit,
+        // Let backend resolve dynamic date-range rates & extra pax fees authoritatively for overnight stays
+        ratePerNight: isHourly ? effectiveHourlyRate : undefined,
+        advancePayment: asWaitlist ? 0 : paidDeposit,
         paymentMethod,
         idempotencyKey: idempotencyKeyRef.current,
         purposeOfVisit: purposeOfVisit || undefined,
         dateOfBirth: dateOfBirth || undefined,
         city: city.trim() || undefined,
         state: stateRegion.trim() || undefined,
-        instantCheckIn: isInstantCheckIn,
+        instantCheckIn: asWaitlist ? false : isInstantCheckIn,
+        isWaitlisted: asWaitlist,
         blacklistOverrideReason: blacklistOverrideReason.trim() || undefined,
         mealPlanId: selectedMealPlanId ?? undefined,
       });
@@ -672,6 +836,23 @@ export const NewReservationModal: React.FC = () => {
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    const normalized =
+      isNewReservationOpen && !editingReservation && checkIn && checkOut
+        ? normalizePhoneNumber(phone, phoneCountry)
+        : null;
+    const timer = setTimeout(() => {
+      if (!normalized) {
+        setDuplicateWarnings([]);
+        return;
+      }
+      void checkDuplicateBookings(normalized, checkIn, checkOut)
+        .then(res => setDuplicateWarnings(res))
+        .catch(() => setDuplicateWarnings([]));
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [isNewReservationOpen, editingReservation, phone, phoneCountry, checkIn, checkOut]);
 
   return (
     <Dialog
@@ -756,6 +937,16 @@ export const NewReservationModal: React.FC = () => {
           </div>
         </div>
 
+        {/* Duplicate Booking Warning (MISSING-15) */}
+        {!editingReservation && duplicateWarnings.length > 0 && (
+          <div className="mx-6 mt-4 p-3 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>
+              Possible duplicate: {duplicateWarnings.map(d => `${d.reservationCode} (${d.categoryName}, ${d.checkInDate}→${d.checkOutDate})`).join(', ')} already exists for this phone.
+            </span>
+          </div>
+        )}
+
         {/* Error notification banner */}
         {errorMessage && (
           <div className="mx-6 mt-4 p-3 rounded-xl bg-[var(--destructive)]/15 border border-[var(--destructive)]/30 text-[var(--destructive)] text-xs font-semibold flex items-center gap-2">
@@ -813,11 +1004,19 @@ export const NewReservationModal: React.FC = () => {
             <Step2StayRoomSelect
               checkIn={checkIn}
               checkOut={checkOut}
+              checkInTime={checkInTime}
+              checkOutTime={checkOutTime}
               nights={nights}
+              isHourly={isHourly}
+              bookedHours={bookedHours}
+              turnoverBufferMinutes={bookingPolicy.turnoverBufferMinutes}
               isCheckInLocked={isCheckInLocked}
               onCheckInChange={handleCheckInChange}
               onCheckOutChange={handleCheckOutChange}
+              onCheckInTimeChange={setCheckInTime}
+              onCheckOutTimeChange={setCheckOutTime}
               onSetStayNights={setStayNights}
+              onSelectSameDayHourly={handleSelectSameDayHourly}
               adults={adults}
               setAdults={setAdults}
               childrenCount={children}
@@ -838,6 +1037,21 @@ export const NewReservationModal: React.FC = () => {
               categoryAvailability={categoryAvailability}
               assignAtCheckIn={assignAtCheckIn}
               onToggleAssignAtCheckIn={setAssignAtCheckIn}
+              bookingMode={editingReservation ? undefined : bookingMode}
+              onBookingModeChange={
+                editingReservation
+                  ? undefined
+                  : nextMode => {
+                      setBookingMode(nextMode);
+                      setErrorMessage(null);
+                      if (nextMode === 'INSTANT_CHECK_IN' && selectedRoomNumber) {
+                        const rm = availableRooms.find(r => r.roomNumber === selectedRoomNumber);
+                        if (rm && (!rm.isAvailable || !rm.isReady)) {
+                          setSelectedRoomNumber('');
+                        }
+                      }
+                    }
+              }
               isSharedBooking={isSharedBooking}
               onToggleSharedBooking={val => {
                 setIsSharedBooking(val);
@@ -855,8 +1069,8 @@ export const NewReservationModal: React.FC = () => {
                   setConfirmPriceChange(false);
                 }
               }}
-              mealPlans={mealPlans}
-              selectedMealPlanId={selectedMealPlanId}
+              mealPlans={editingReservation ? [] : mealPlans}
+              selectedMealPlanId={editingReservation ? null : selectedMealPlanId}
               onSelectMealPlanId={setSelectedMealPlanId}
             />
           )}
@@ -867,7 +1081,13 @@ export const NewReservationModal: React.FC = () => {
               existingPaidAmount={editingReservation?.paidAmount ?? 0}
               categoryName={selectedCategory?.name}
               nights={nights}
+              isHourlyBooking={isHourly}
+              bookedHours={bookedHours}
+              hourlyRate={effectiveHourlyRate}
+              checkInTime={checkInTime}
+              checkOutTime={checkOutTime}
               selectedRoomNumber={selectedRoomNumber}
+              isSharedBooking={isSharedBooking}
               bookingSource={bookingSource}
               purposeOfVisit={purposeOfVisit}
               city={city}
@@ -929,7 +1149,10 @@ export const NewReservationModal: React.FC = () => {
                     {checkIn} → {checkOut}
                   </div>
                   <div className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
-                    {nights} Night{nights > 1 ? 's' : ''} · {adults} Adult{adults > 1 ? 's' : ''}
+                    {isHourly
+                      ? `${bookedHours} Hr${bookedHours > 1 ? 's' : ''} (Same-Day)`
+                      : `${nights} Night${nights > 1 ? 's' : ''}`}{' '}
+                    · {adults} Adult{adults > 1 ? 's' : ''}
                     {children > 0 ? `, ${children} Child${children > 1 ? 'ren' : ''}` : ''}
                   </div>
                 </div>
@@ -957,7 +1180,9 @@ export const NewReservationModal: React.FC = () => {
             <div className="mt-4 pt-4 border-t border-[var(--border)] space-y-1.5 text-xs tabular-nums">
               <div className="flex items-center justify-between text-[var(--muted-foreground)]">
                 <span>
-                  {nights}N × {formatCurrency(nightlyRate)}
+                  {isHourly
+                    ? `${bookedHours}h × ${formatCurrency(effectiveHourlyRate)}/hr`
+                    : `${nights}N × ${formatCurrency(nightlyRate)}`}
                 </span>
                 <span className="font-medium text-[var(--foreground)]">{formatCurrency(subtotal)}</span>
               </div>
@@ -1040,25 +1265,37 @@ export const NewReservationModal: React.FC = () => {
                 <Key className="w-4 h-4" /> {isSubmitting ? 'Saving...' : 'Save Changes'}
               </Button>
             ) : (
-              <>
+              bookingMode === 'RESERVED' ? (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleFinish(false, true)}
+                    disabled={isSubmitting}
+                    className="rounded-xl font-semibold border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer"
+                    title="Save to waitlist without assigning a room (for sold-out dates)"
+                  >
+                    Add to Waitlist
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => handleFinish(false, false)}
+                    disabled={isSubmitting}
+                    className="bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] rounded-xl font-bold shadow-md cursor-pointer"
+                  >
+                    {isSubmitting ? 'Saving...' : 'Save as Reserved'}
+                  </Button>
+                </>
+              ) : (
                 <Button
-                  variant="outline"
                   size="sm"
-                  onClick={() => handleFinish(false)}
-                  disabled={isSubmitting}
-                  className="rounded-xl font-semibold cursor-pointer"
-                >
-                  Save as Reserved
-                </Button>
-                <Button
-                  size="sm"
-                  className="bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] gap-1.5 font-bold rounded-xl shadow-md cursor-pointer"
-                  onClick={() => handleFinish(true)}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 font-bold rounded-xl shadow-md cursor-pointer"
+                  onClick={() => handleFinish(true, false)}
                   disabled={isSubmitting}
                 >
                   <Key className="w-4 h-4" /> {isSubmitting ? 'Processing...' : 'Instant Check-In'}
                 </Button>
-              </>
+              )
             )}
           </div>
         </div>

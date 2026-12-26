@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BedDouble,
   ClipboardList,
   Kanban,
   Calendar,
   Sparkles,
-  CheckCircle2,
-  AlertCircle,
+  AlertTriangle,
   Search,
   X,
   Layers,
@@ -14,10 +14,18 @@ import {
   Maximize2,
   Minimize2,
   Plus,
-  Zap
+  Zap,
+  Lock,
+  Users,
+  CalendarRange,
 } from 'lucide-react';
-import { useOperations, useOperationsReservationsPage } from '../hooks/useOperations';
+import { toast } from 'sonner';
+import {
+  useOperations,
+  useOperationsReservationsPage,
+} from '../hooks/useOperations';
 import { useRooms } from '../hooks/useRooms';
+import { useUser } from '../hooks/useUser';
 import { useModal } from '../context/ModalContext';
 import { addDaysToIsoDate, getTodayIsoDate, parseLocalIsoDate } from '../lib/bookingValidation';
 
@@ -42,6 +50,8 @@ import {
   AssignRoomModal
 } from '../components/operations';
 import { InstantBookingModal } from '../components/modals/InstantBookingModal';
+import { DynamicRateModal } from '../components/modals/DynamicRateModal';
+import { GroupBookingModal } from '../components/modals/GroupBookingModal';
 import {
   OperationsFilterBar,
   OperationsDateFilterBar,
@@ -115,6 +125,7 @@ export const OperationsPage: React.FC = () => {
     balanceDue?: number;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [resPage, setResPage] = useState(1);
   const [resPageSize, setResPageSize] = useState(10);
   const [resStatusFilter, setResStatusFilter] = useState<ReservationStatusFilter>('ALL');
@@ -139,6 +150,8 @@ export const OperationsPage: React.FC = () => {
     mode: 'ASSIGN',
     reservation: null,
   });
+  const { user } = useUser();
+  const activeOutletId = user?.active_outlet_id ?? null;
   const [selectedBuildingId, setSelectedBuildingId] = useState<string>('ALL');
   const [selectedFloorId, setSelectedFloorId] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -146,6 +159,14 @@ export const OperationsPage: React.FC = () => {
   const [cardSize, setCardSize] = useState<'compact' | 'mini'>('mini');
   const [boardStatusFilter, setBoardStatusFilter] = useState<BoardRoomStatusFilter>('ALL');
   const [boardLimit, setBoardLimit] = useState<number>(12);
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setSelectedBuildingId('ALL');
+    setSelectedFloorId('ALL');
+    setResPage(1);
+    setBoardLimit(12);
+  }
 
   useEffect(() => {
     if (searchQuery === debouncedBoardSearch) return;
@@ -158,24 +179,20 @@ export const OperationsPage: React.FC = () => {
   const [isOpsExpanded, setIsOpsExpanded] = useState(false);
   const operationsContainerRef = useRef<HTMLDivElement>(null);
 
-  // Notification state
-  const [notification, setNotification] = useState<{ message: string; type: 'success' | 'warning' } | null>(null);
-  const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
-    };
-  }, []);
-
   const showNotification = (message: string, type: 'success' | 'warning' = 'success') => {
-    if (notificationTimerRef.current) clearTimeout(notificationTimerRef.current);
-    setNotification({ message, type });
-    notificationTimerRef.current = setTimeout(() => setNotification(null), 3500);
+    if (type === 'warning') {
+      toast.error(message);
+    } else {
+      toast.success(message);
+    }
   };
 
-  // Modals
+  // Modals & Navigation
+  const navigate = useNavigate();
   const { openNewReservation, openEditReservation, openFolio, isNewReservationOpen, isFolioOpen } = useModal();
+  const { categories: roomCategories } = useRooms(true);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [rateModalOpen, setRateModalOpen] = useState(false);
 
   // Hotel rooms & buildings metadata (shares SWR cache with HotelProvider)
   const { buildings, floors } = useRooms();
@@ -342,6 +359,7 @@ export const OperationsPage: React.FC = () => {
       handleOpenAssignModal(res, 'CHECK_IN');
       return;
     }
+    setConfirmError(null);
     setPendingActionConfirm({
       type: 'CHECK_IN',
       reservationId,
@@ -353,6 +371,7 @@ export const OperationsPage: React.FC = () => {
 
   const requestCheckOutConfirm = (reservationId: number, resObj?: ReservationRecord) => {
     const res = resObj || findReservationById(reservationId);
+    setConfirmError(null);
     setPendingActionConfirm({
       type: 'CHECK_OUT',
       reservationId,
@@ -364,6 +383,7 @@ export const OperationsPage: React.FC = () => {
   };
 
   const requestRevertCheckOutConfirm = (reservation: ReservationRecord) => {
+    setConfirmError(null);
     setPendingActionConfirm({
       type: 'REVERT_CHECK_OUT',
       reservationId: reservation.id,
@@ -374,6 +394,7 @@ export const OperationsPage: React.FC = () => {
   };
 
   const requestMarkCleaningConfirm = (room: OperationsBoardRoom) => {
+    setConfirmError(null);
     setPendingActionConfirm({
       type: 'MARK_CLEANING',
       roomId: room.id,
@@ -384,36 +405,40 @@ export const OperationsPage: React.FC = () => {
   const executeConfirmedAction = async () => {
     if (!pendingActionConfirm) return;
     setConfirmBusy(true);
+    setConfirmError(null);
     try {
       if (pendingActionConfirm.type === 'CHECK_IN' && pendingActionConfirm.reservationId) {
         await checkInGuest(pendingActionConfirm.reservationId);
         showNotification(
-          `Checked in ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` into Room ${pendingActionConfirm.roomNumber}` : ''}! Room marked OCCUPIED.`,
+          `Checked in ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` into Room ${pendingActionConfirm.roomNumber}` : ''}. Room marked as occupied.`,
           'success'
         );
       } else if (pendingActionConfirm.type === 'CHECK_OUT' && pendingActionConfirm.reservationId) {
         await checkOutGuest(pendingActionConfirm.reservationId);
         showNotification(
-          `Checked out ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` from Room ${pendingActionConfirm.roomNumber}` : ''}! Room marked CLEANING for housekeeping.`,
+          `Checked out ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` from Room ${pendingActionConfirm.roomNumber}` : ''}. Room marked for cleaning.`,
           'success'
         );
       } else if (pendingActionConfirm.type === 'REVERT_CHECK_OUT' && pendingActionConfirm.reservationId) {
         await revertCheckOut(pendingActionConfirm.reservationId);
         showNotification(
-          `Moved ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` (Room ${pendingActionConfirm.roomNumber})` : ''} back to In-House (CHECKED_IN)! Room marked OCCUPIED.`,
+          `Moved ${pendingActionConfirm.guestName}${pendingActionConfirm.roomNumber ? ` (Room ${pendingActionConfirm.roomNumber})` : ''} back to in-house.`,
           'success'
         );
       } else if (pendingActionConfirm.type === 'MARK_CLEANING' && pendingActionConfirm.roomId) {
         await markRoomForCleaning(pendingActionConfirm.roomId);
         showNotification(
-          `Room ${pendingActionConfirm.roomNumber || ''} sent back to Housekeeping cleaning queue (CLEANING).`,
+          `Room ${pendingActionConfirm.roomNumber || ''} sent back to housekeeping cleaning queue.`,
           'success'
         );
       }
       setPendingActionConfirm(null);
+      setConfirmError(null);
     } catch (err: any) {
       console.error('Status transition error:', err);
-      showNotification(err.message || 'Action failed. Please check room status.', 'warning');
+      const msg = err?.message || 'Action failed. Please check room status.';
+      setConfirmError(msg);
+      showNotification(msg, 'warning');
     } finally {
       setConfirmBusy(false);
     }
@@ -422,7 +447,8 @@ export const OperationsPage: React.FC = () => {
   const handleUpdateTask = async (taskId: number, status: string, notes?: string) => {
     try {
       await updateHousekeepingTask(taskId, status, notes);
-      showNotification(`Housekeeping task updated to ${status.replace('_', ' ')}.`, 'success');
+      const formattedStatus = status.replace(/_/g, ' ').toLowerCase();
+      showNotification(`Housekeeping task updated to ${formattedStatus}.`, 'success');
     } catch (err: any) {
       console.error('Housekeeping update error:', err);
       showNotification(err.message || 'Failed to update housekeeping task.', 'warning');
@@ -492,24 +518,6 @@ export const OperationsPage: React.FC = () => {
         : 'space-y-4'
       }
     >
-      {/* Toast Notification Banner */}
-      {notification && (
-        <div
-          className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold border transition-all animate-in fade-in slide-in-from-top-2 bg-[var(--card)] text-[var(--foreground)] ${
-            notification.type === 'success'
-              ? 'border-[var(--primary)] shadow-[var(--primary)]/10'
-              : 'border-[var(--destructive)] shadow-[var(--destructive)]/10'
-          }`}
-        >
-          {notification.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-[var(--destructive)] shrink-0" />
-          )}
-          <span>{notification.message}</span>
-        </div>
-      )}
-
       {/* Zone 1: Clean Underlined 5-Tab Workspace Navigation + Quick Actions */}
       <Tabs
         value={activeMainTab}
@@ -574,6 +582,39 @@ export const OperationsPage: React.FC = () => {
               aria-label={isOpsExpanded ? 'Exit Fullscreen' : 'Enter Fullscreen Command Mode'}
             >
               {isOpsExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRateModalOpen(true)}
+              className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl cursor-pointer"
+              title="Dynamic Rate Calendar"
+            >
+              <CalendarRange className="w-3.5 h-3.5" />
+              <span>Rates</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setGroupModalOpen(true)}
+              className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl cursor-pointer"
+              title="Create Multi-Room Group Booking"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Group</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate('/night-audit')}
+              className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl cursor-pointer"
+              title="Open Night Audit & Business Day Close"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Night Audit</span>
             </Button>
 
             <Button
@@ -747,6 +788,11 @@ export const OperationsPage: React.FC = () => {
                         <SelectItem value="WEBSITE">Website</SelectItem>
                         <SelectItem value="DIRECT">Direct</SelectItem>
                         <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
+                        <SelectItem value="BOOKING_COM">Booking.com</SelectItem>
+                        <SelectItem value="MMT">MakeMyTrip</SelectItem>
+                        <SelectItem value="GOIBIBO">Goibibo</SelectItem>
+                        <SelectItem value="AGODA">Agoda</SelectItem>
+                        <SelectItem value="AIRBNB">Airbnb</SelectItem>
                         <SelectItem value="OTHER">Other / OTA</SelectItem>
                       </SelectContent>
                     </Select>
@@ -806,7 +852,11 @@ export const OperationsPage: React.FC = () => {
                         <SelectItem value="ALL">All Floors</SelectItem>
                         {floors.map(f => (
                           <SelectItem key={f.id} value={String(f.id)}>
-                            Floor {f.name || f.floorNumber}
+                            {f.name
+                              ? /floor/i.test(f.name)
+                                ? f.name
+                                : `Floor ${f.name}`
+                              : `Floor ${f.floorNumber}`}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -843,6 +893,7 @@ export const OperationsPage: React.FC = () => {
                       { id: 'UNASSIGNED', label: `Unassigned (${resStats.unassigned})` },
                       { id: 'OVERSTAY', label: `Overstay (${resStats.overstay})`, isOverstayBtn: true },
                       { id: 'RESERVED', label: 'Reserved' },
+                      { id: 'WAITLISTED', label: 'Waitlisted' },
                       { id: 'CHECKED_IN', label: 'Checked In' },
                       { id: 'CHECKED_OUT', label: 'Checked Out' },
                       { id: 'CANCELLED', label: 'Cancelled' },
@@ -1007,7 +1058,10 @@ export const OperationsPage: React.FC = () => {
       <Dialog
         open={Boolean(pendingActionConfirm)}
         onOpenChange={open => {
-          if (!open && !confirmBusy) setPendingActionConfirm(null);
+          if (!open && !confirmBusy) {
+            setPendingActionConfirm(null);
+            setConfirmError(null);
+          }
         }}
       >
         <DialogContent
@@ -1068,13 +1122,22 @@ export const OperationsPage: React.FC = () => {
               )}
             </DialogDescription>
           </DialogHeader>
+          {confirmError && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{confirmError}</span>
+            </div>
+          )}
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
             <Button
               type="button"
               variant="outline"
               size="sm"
               disabled={confirmBusy}
-              onClick={() => setPendingActionConfirm(null)}
+              onClick={() => {
+                setPendingActionConfirm(null);
+                setConfirmError(null);
+              }}
               className="h-8 px-3 text-xs font-semibold rounded-xl cursor-pointer"
             >
               Cancel
@@ -1099,6 +1162,18 @@ export const OperationsPage: React.FC = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <GroupBookingModal
+        open={groupModalOpen}
+        onOpenChange={setGroupModalOpen}
+        categories={roomCategories}
+      />
+
+      <DynamicRateModal
+        open={rateModalOpen}
+        onOpenChange={setRateModalOpen}
+        categories={roomCategories}
+      />
     </div>
   );
 };

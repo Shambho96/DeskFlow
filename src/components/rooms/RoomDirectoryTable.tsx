@@ -5,6 +5,7 @@ import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '../ui/Select';
 import { cn, formatCurrency } from '../../lib/utils';
+import { getRoomStatusTheme } from '../../lib/roomStatusTheme';
 import type { BackendBuilding, BackendFloor, BackendRoom, LiveRoomStatus } from '../../types/hotel';
 
 interface RoomDirectoryTableProps {
@@ -90,8 +91,8 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
 
   return (
     <div className="mt-3 space-y-3">
-      {/* SEARCH & FILTERS BAR (matches PMS OperationsFilterBar) */}
-      <div className="p-2.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xs">
+      {/* Inline Filter Row */}
+      <div className="py-1">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 flex-wrap flex-1">
             <div className="relative w-full sm:w-56">
@@ -212,15 +213,25 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
                 </tr>
               ) : (
                 paginatedDirectoryRooms.map(rm => {
-                  let statusBadge = 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20';
-                  if (rm.status === 'OCCUPIED') statusBadge = 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)]';
-                  else if (rm.status === 'CLEANING') statusBadge = 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)]';
-                  else if (rm.status === 'MAINTENANCE') statusBadge = 'bg-[var(--destructive)]/10 text-[var(--destructive)] border-[var(--destructive)]/20';
+                  const statusKey =
+                    rm.status === 'OCCUPIED' ||
+                    rm.status === 'CLEANING' ||
+                    rm.status === 'MAINTENANCE'
+                      ? rm.status
+                      : 'AVAILABLE';
+                  const statusBadge = getRoomStatusTheme(statusKey).badge;
 
                   return (
                     <tr key={rm.id} className="hover:bg-[var(--muted)]/30 transition-colors">
                       <td className="py-3 px-4 font-mono font-bold text-xs text-[var(--foreground)]">
-                        #{rm.roomNumber}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>#{rm.roomNumber}</span>
+                          {rm.isSharedRoom && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[9px] font-sans font-bold bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30">
+                              Shared · {rm.bedCapacity || 1} beds
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-xs">
                         <span className="font-semibold text-[var(--foreground)]">{rm.buildingName || 'Main Tower'}</span>
@@ -288,6 +299,8 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
                           <Button
                             size="sm"
                             variant="ghost"
+                            aria-label={`Edit room ${rm.roomNumber}`}
+                            title={`Edit room ${rm.roomNumber}`}
                             onClick={() => onEditRoom(rm)}
                             className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer"
                           >
@@ -296,6 +309,8 @@ export const RoomDirectoryTable: React.FC<RoomDirectoryTableProps> = ({
                           <Button
                             size="sm"
                             variant="ghost"
+                            aria-label={`Delete room ${rm.roomNumber}`}
+                            title={`Delete room ${rm.roomNumber}`}
                             onClick={() => onDeleteRoom(rm.id, rm.roomNumber)}
                             className="h-7 text-xs font-bold rounded-lg px-2 text-[var(--destructive)] hover:text-[var(--destructive)] hover:bg-[var(--destructive)]/10 cursor-pointer"
                           >

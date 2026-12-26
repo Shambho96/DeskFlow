@@ -433,6 +433,7 @@ export const FoodHistoryPage: React.FC = () => {
               setPaymentFilter(val);
               setPage(0);
             }}
+            align="right"
             searchPlaceholder="Filter payment..."
             className="min-w-[145px]"
             menuClassName="w-48"

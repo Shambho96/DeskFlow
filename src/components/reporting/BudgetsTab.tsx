@@ -23,6 +23,7 @@ import {
   type BudgetDimension,
   type BudgetMonthRow,
 } from '../../hooks/useBudgets';
+import { useUser } from '../../hooks/useUser';
 
 const DIMENSIONS: Array<{ id: BudgetDimension; label: string }> = [
   { id: 'OCCUPANCY', label: 'Occupancy' },
@@ -37,6 +38,8 @@ function getCurrentFiscalYear(): number {
 }
 
 export const BudgetsTab: React.FC = () => {
+  const { user } = useUser();
+  const activeOutletId = user?.active_outlet_id ?? '';
   const [dimension, setDimension] = useState<BudgetDimension>('REVENUE');
   const [fiscalYear, setFiscalYear] = useState<number>(() => getCurrentFiscalYear());
   const [search, setSearch] = useState('');
@@ -93,7 +96,7 @@ export const BudgetsTab: React.FC = () => {
     refreshMatrix,
   } = useBudgetMatrix(dimension, activeItemKey, fiscalYear);
 
-  const contextKey = `${dimension}:${activeItemKey ?? ''}:${fiscalYear}`;
+  const contextKey = `${activeOutletId}:${dimension}:${activeItemKey ?? ''}:${fiscalYear}`;
   const rows: BudgetMonthRow[] = useMemo(
     () => (editedRows && editContextKey === contextKey ? editedRows : matrix?.rows ?? []),
     [editedRows, editContextKey, contextKey, matrix?.rows]

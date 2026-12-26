@@ -27,6 +27,10 @@ const RESERVATION_FULL_FIELDS = `
   categoryName
   checkInDate
   checkOutDate
+  checkInTime
+  checkOutTime
+  isHourlyBooking
+  bookedHours
   actualCheckInTime
   actualCheckOutTime
   eta
@@ -57,6 +61,10 @@ const RESERVATION_FULL_FIELDS = `
   mealPlanId
   mealChargesTotal
   isSharedBooking
+  otaBookingRef
+  otaCommissionPct
+  isPrepaidByOta
+  guestNameSnapshot
   guest {
     ${GUEST_CORE_FIELDS}
   }
@@ -116,6 +124,9 @@ export const GET_OPERATIONS_BOARD = `
         activeReservation {
           ${RESERVATION_FULL_FIELDS}
         }
+        activeReservations {
+          ${RESERVATION_FULL_FIELDS}
+        }
       }
     }
   }
@@ -149,6 +160,8 @@ export const GET_OPERATIONS_TAPE_CHART = `
         id
         roomNumber
         floorId
+        floorNumber
+        floorName
         buildingId
         categoryName
         effectivePrice
@@ -164,6 +177,13 @@ export const GET_OPERATIONS_TAPE_CHART = `
         categoryName
         checkInDate
         checkOutDate
+        checkInTime
+        checkOutTime
+        isHourlyBooking
+        bookedHours
+        actualCheckInTime
+        actualCheckOutTime
+        eta
         status
         bookingSource
         adultsCount
@@ -198,6 +218,9 @@ export const GET_HOUSEKEEPING_BOARD = `
         notes
         startedAt
         completedAt
+        roomStatus
+        hasArrivalToday
+        arrivalGuestName
       }
     }
   }
@@ -217,6 +240,10 @@ export const GET_GUEST_FOLIO = `
       balanceDue
       refundDue
       discountAmount
+      discountReason
+      companyName
+      companyGstin
+      folioType
       lineItems {
         id
         chargeCategory
@@ -232,6 +259,7 @@ export const GET_GUEST_FOLIO = `
         id
         amount
         paymentMethod
+        transactionRef
         status
         receiptNumber
         paymentDate
@@ -256,6 +284,8 @@ export const GET_AVAILABLE_ROOMS = `
     $categoryId: Int
     $excludeReservationId: Int
     $isSharedBooking: Boolean
+    $checkInTime: String
+    $checkOutTime: String
   ) {
     availableRooms(
       checkInDate: $checkInDate
@@ -263,6 +293,8 @@ export const GET_AVAILABLE_ROOMS = `
       categoryId: $categoryId
       excludeReservationId: $excludeReservationId
       isSharedBooking: $isSharedBooking
+      checkInTime: $checkInTime
+      checkOutTime: $checkOutTime
     ) {
       roomId
       roomNumber
@@ -449,11 +481,22 @@ export const GET_OPERATIONS_RESERVATIONS = `
 `;
 
 export const GET_CATEGORY_AVAILABILITY = `
-  query GetCategoryAvailability($checkInDate: String!, $checkOutDate: String!) {
-    categoryAvailability(checkInDate: $checkInDate, checkOutDate: $checkOutDate) {
+  query GetCategoryAvailability(
+    $checkInDate: String!
+    $checkOutDate: String!
+    $checkInTime: String
+    $checkOutTime: String
+  ) {
+    categoryAvailability(
+      checkInDate: $checkInDate
+      checkOutDate: $checkOutDate
+      checkInTime: $checkInTime
+      checkOutTime: $checkOutTime
+    ) {
       categoryId
       categoryName
       basePrice
+      hourlyRate
       totalRooms
       bookedCount
       availableCount
@@ -517,5 +560,474 @@ export const UPDATE_RESERVATION_MUTATION = `
     updateReservation(input: $input) {
       ${RESERVATION_FULL_FIELDS}
     }
+  }
+`;
+
+export const GET_MAINTENANCE_TICKETS = `
+  query GetMaintenanceTickets($status: String, $roomId: Int) {
+    maintenanceTickets(status: $status, roomId: $roomId) {
+      id
+      roomId
+      roomNumber
+      issueTitle
+      description
+      severity
+      status
+      isRoomOoo
+      blockedFromDate
+      blockedToDate
+    }
+  }
+`;
+
+export const CREATE_MAINTENANCE_TICKET_MUTATION = `
+  mutation CreateMaintenanceTicket(
+    $roomId: Int!
+    $issueTitle: String!
+    $description: String
+    $severity: String
+    $blockedFromDate: String
+    $blockedToDate: String
+  ) {
+    createMaintenanceTicket(
+      roomId: $roomId
+      issueTitle: $issueTitle
+      description: $description
+      severity: $severity
+      blockedFromDate: $blockedFromDate
+      blockedToDate: $blockedToDate
+    ) {
+      id
+      roomId
+      roomNumber
+      issueTitle
+      description
+      severity
+      status
+      isRoomOoo
+      blockedFromDate
+      blockedToDate
+    }
+  }
+`;
+
+export const RESOLVE_MAINTENANCE_TICKET_MUTATION = `
+  mutation ResolveMaintenanceTicket($ticketId: Int!, $resolutionStatus: String) {
+    resolveMaintenanceTicket(ticketId: $ticketId, resolutionStatus: $resolutionStatus) {
+      id
+      roomId
+      roomNumber
+      status
+      isRoomOoo
+    }
+  }
+`;
+
+export const PROMOTE_WAITLIST_RESERVATION_MUTATION = `
+  mutation PromoteWaitlistReservation($reservationId: Int!, $roomId: Int) {
+    promoteWaitlistReservation(reservationId: $reservationId, roomId: $roomId) {
+      ${RESERVATION_FULL_FIELDS}
+    }
+  }
+`;
+
+export const GET_RESERVATION_GUESTS = `
+  query GetReservationGuests($reservationId: Int!) {
+    reservationGuests(reservationId: $reservationId) {
+      id
+      reservationId
+      fullName
+      phone
+      idType
+      idNumber
+      nationality
+      isPrimary
+    }
+  }
+`;
+
+export const ADD_RESERVATION_GUEST_MUTATION = `
+  mutation AddReservationGuest(
+    $reservationId: Int!
+    $fullName: String!
+    $phone: String
+    $idType: String
+    $idNumber: String
+    $nationality: String
+  ) {
+    addReservationGuest(
+      reservationId: $reservationId
+      fullName: $fullName
+      phone: $phone
+      idType: $idType
+      idNumber: $idNumber
+      nationality: $nationality
+    ) {
+      id
+      reservationId
+      fullName
+      phone
+      idType
+      idNumber
+      nationality
+      isPrimary
+    }
+  }
+`;
+
+export const REMOVE_RESERVATION_GUEST_MUTATION = `
+  mutation RemoveReservationGuest($guestRecordId: Int!) {
+    removeReservationGuest(guestRecordId: $guestRecordId)
+  }
+`;
+
+export const APPLY_FOLIO_DISCOUNT_MUTATION = `
+  mutation ApplyFolioDiscount(
+    $folioId: Int!
+    $discountType: String!
+    $value: Float!
+    $reason: String!
+  ) {
+    applyFolioDiscount(
+      folioId: $folioId
+      discountType: $discountType
+      value: $value
+      reason: $reason
+    ) {
+      id
+      folioNumber
+      reservationId
+      status
+      subtotal
+      taxTotal
+      grandTotal
+      paidAmount
+      balanceDue
+      refundDue
+      discountAmount
+      discountReason
+    }
+  }
+`;
+
+export const RECORD_FOLIO_REFUND_MUTATION = `
+  mutation RecordFolioRefund(
+    $folioId: Int!
+    $amount: Float!
+    $paymentMethod: PaymentMethodEnum!
+    $reason: String!
+  ) {
+    recordFolioRefund(
+      folioId: $folioId
+      amount: $amount
+      paymentMethod: $paymentMethod
+      reason: $reason
+    ) {
+      id
+      amount
+      paymentMethod
+      transactionRef
+      status
+      receiptNumber
+      paymentDate
+    }
+  }
+`;
+
+export const UPDATE_FOLIO_COMPANY_BILLING_MUTATION = `
+  mutation UpdateFolioCompanyBilling(
+    $folioId: Int!
+    $folioType: String!
+    $companyName: String
+    $companyGstin: String
+  ) {
+    updateFolioCompanyBilling(
+      folioId: $folioId
+      folioType: $folioType
+      companyName: $companyName
+      companyGstin: $companyGstin
+    ) {
+      id
+      companyName
+      companyGstin
+      folioType
+    }
+  }
+`;
+
+export const GET_NIGHT_AUDIT_PREVIEW = `
+  query GetNightAuditPreview($auditDate: String!) {
+    nightAuditPreview(auditDate: $auditDate) {
+      auditDate
+      isClosed
+      totalRooms
+      occupiedRooms
+      occupancyPct
+      roomRevenue
+      posRevenue
+      taxRevenue
+      adr
+      revpar
+      openPosCount
+      cashCollected
+      cardCollected
+      upiCollected
+      bankTransferCollected
+      refundsIssued
+      totalPayments
+      noShowCandidates {
+        id
+        reservationCode
+        roomNumber
+        balanceDue
+        paidAmount
+        checkInDate
+        guest { id fullName }
+      }
+      overstays {
+        id
+        reservationCode
+        roomNumber
+        balanceDue
+        checkOutDate
+        guest { id fullName }
+      }
+      pendingFolioBalances {
+        id
+        reservationCode
+        roomNumber
+        status
+        grandTotal
+        paidAmount
+        balanceDue
+        checkOutDate
+        guest { id fullName }
+      }
+    }
+  }
+`;
+
+export const GET_NIGHT_AUDIT_HISTORY = `
+  query GetNightAuditHistory($limit: Int) {
+    nightAuditHistory(limit: $limit) {
+      id
+      auditDate
+      status
+      occupiedRooms
+      totalRooms
+      occupancyPct
+      roomRevenue
+      posRevenue
+      taxRevenue
+      paymentsCollected
+      paymentBreakdown
+      adr
+      revpar
+      noShowsMarked
+      overstaysExtended
+      notes
+      completedAt
+    }
+  }
+`;
+
+export const RUN_NIGHT_AUDIT_MUTATION = `
+  mutation RunNightAudit(
+    $auditDate: String!
+    $markNoShowIds: [Int!]
+    $extendOverstayIds: [Int!]
+    $notes: String
+    $voidNoShowBalance: Boolean
+  ) {
+    runNightAudit(
+      auditDate: $auditDate
+      markNoShowIds: $markNoShowIds
+      extendOverstayIds: $extendOverstayIds
+      notes: $notes
+      voidNoShowBalance: $voidNoShowBalance
+    ) {
+      id
+      auditDate
+      status
+      occupiedRooms
+      totalRooms
+      occupancyPct
+      roomRevenue
+      posRevenue
+      taxRevenue
+      paymentsCollected
+      paymentBreakdown
+      adr
+      revpar
+      noShowsMarked
+      overstaysExtended
+      notes
+      completedAt
+    }
+  }
+`;
+
+const GROUP_BOOKING_FIELDS = `
+  id
+  groupCode
+  groupName
+  status
+  notes
+  leaderName
+  leaderPhone
+  checkInDate
+  checkOutDate
+  roomCount
+  grandTotal
+  paidAmount
+  balanceDue
+  reservations {
+    id
+    reservationCode
+    roomNumber
+    categoryName
+    status
+    checkInDate
+    checkOutDate
+    grandTotal
+    paidAmount
+    balanceDue
+    guest { id fullName }
+  }
+`;
+
+export const GET_GROUP_BOOKINGS = `
+  query GetGroupBookings {
+    groupBookings {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const CREATE_GROUP_BOOKING_MUTATION = `
+  mutation CreateGroupBooking(
+    $groupName: String!
+    $leaderFirstName: String!
+    $leaderLastName: String
+    $leaderPhone: String!
+    $checkInDate: String!
+    $checkOutDate: String!
+    $rooms: [GroupRoomInput!]!
+    $advancePayment: Float
+    $paymentMethod: PaymentMethodEnum
+    $notes: String
+    $instantCheckIn: Boolean
+  ) {
+    createGroupBooking(
+      groupName: $groupName
+      leaderFirstName: $leaderFirstName
+      leaderLastName: $leaderLastName
+      leaderPhone: $leaderPhone
+      checkInDate: $checkInDate
+      checkOutDate: $checkOutDate
+      rooms: $rooms
+      advancePayment: $advancePayment
+      paymentMethod: $paymentMethod
+      notes: $notes
+      instantCheckIn: $instantCheckIn
+    ) {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const GROUP_BULK_CHECK_IN_MUTATION = `
+  mutation GroupBulkCheckIn($groupId: Int!) {
+    groupBulkCheckIn(groupId: $groupId) {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const GROUP_BULK_CHECK_OUT_MUTATION = `
+  mutation GroupBulkCheckOut($groupId: Int!) {
+    groupBulkCheckOut(groupId: $groupId) {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const SETTLE_GROUP_PAYMENT_MUTATION = `
+  mutation SettleGroupPayment($groupId: Int!, $amount: Float!, $paymentMethod: PaymentMethodEnum) {
+    settleGroupPayment(groupId: $groupId, amount: $amount, paymentMethod: $paymentMethod) {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const CANCEL_GROUP_BOOKING_MUTATION = `
+  mutation CancelGroupBooking($groupId: Int!, $reason: String!) {
+    cancelGroupBooking(groupId: $groupId, reason: $reason) {
+      ${GROUP_BOOKING_FIELDS}
+    }
+  }
+`;
+
+export const CHECK_DUPLICATE_BOOKINGS_QUERY = `
+  query CheckDuplicateBookings($phone: String!, $checkInDate: String!, $checkOutDate: String!) {
+    checkDuplicateBookings(phone: $phone, checkInDate: $checkInDate, checkOutDate: $checkOutDate) {
+      id
+      reservationCode
+      status
+      roomNumber
+      categoryName
+      checkInDate
+      checkOutDate
+    }
+  }
+`;
+
+export const GET_CATEGORY_RATE_OVERRIDES = `
+  query GetCategoryRateOverrides($fromDate: String!, $toDate: String!, $categoryId: Int) {
+    categoryRateOverrides(fromDate: $fromDate, toDate: $toDate, categoryId: $categoryId) {
+      id
+      categoryId
+      rateDate
+      rate
+    }
+  }
+`;
+
+export const UPSERT_CATEGORY_RATE_OVERRIDES_MUTATION = `
+  mutation UpsertCategoryRateOverrides(
+    $categoryId: Int!
+    $fromDate: String!
+    $toDate: String!
+    $rate: Float!
+    $daysOfWeek: [Int!]
+  ) {
+    upsertCategoryRateOverrides(
+      categoryId: $categoryId
+      fromDate: $fromDate
+      toDate: $toDate
+      rate: $rate
+      daysOfWeek: $daysOfWeek
+    ) {
+      id
+      categoryId
+      rateDate
+      rate
+    }
+  }
+`;
+
+export const DELETE_CATEGORY_RATE_OVERRIDES_MUTATION = `
+  mutation DeleteCategoryRateOverrides(
+    $categoryId: Int!
+    $fromDate: String!
+    $toDate: String!
+    $daysOfWeek: [Int!]
+  ) {
+    deleteCategoryRateOverrides(
+      categoryId: $categoryId
+      fromDate: $fromDate
+      toDate: $toDate
+      daysOfWeek: $daysOfWeek
+    )
   }
 `;

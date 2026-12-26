@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { cn, formatCurrency } from '../../lib/utils';
+import { getRoomStatusTheme } from '../../lib/roomStatusTheme';
 import type {
   CampusBuilding,
   BackendBuilding,
@@ -107,12 +108,12 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
             <div
               key={cb.building.id}
               className={cn(
-                'rounded-3xl bg-[var(--card)] border border-[var(--border)] shadow-md transition-all',
-                isCollapsed ? 'p-4 space-y-2.5' : 'p-5 space-y-4'
+                'pb-5 border-b border-[var(--border)] last:border-b-0 transition-all',
+                isCollapsed ? 'space-y-2.5' : 'space-y-4'
               )}
             >
               {/* Building Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2">
                 <div
                   onClick={() => toggleBuildingCollapse(cb.building.id)}
                   className="flex items-center gap-2.5 cursor-pointer group select-none flex-1"
@@ -208,19 +209,19 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
                 >
                   <div className="flex items-center gap-2 text-[11px] text-[var(--muted-foreground)] flex-wrap">
                     <span className="font-bold text-[var(--foreground)]">Quick Breakdown:</span>
-                    <span className="px-2 py-0.5 rounded-md bg-[var(--primary)]/10 text-[var(--primary)] font-bold border border-[var(--primary)]/20">
+                    <span className={cn('px-2 py-0.5 rounded-md font-bold border', getRoomStatusTheme('AVAILABLE').badge)}>
                       {bAvailable} Available
                     </span>
-                    <span className="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] font-bold border border-[var(--border)]">
+                    <span className={cn('px-2 py-0.5 rounded-md font-bold border', getRoomStatusTheme('OCCUPIED').badge)}>
                       {bOccupied} Occupied
                     </span>
                     {bCleaning > 0 && (
-                      <span className="px-2 py-0.5 rounded-md bg-[var(--muted)] text-[var(--muted-foreground)] font-bold border border-[var(--border)]">
+                      <span className={cn('px-2 py-0.5 rounded-md font-bold border', getRoomStatusTheme('CLEANING').badge)}>
                         {bCleaning} Cleaning
                       </span>
                     )}
                     {bMaintenance > 0 && (
-                      <span className="px-2 py-0.5 rounded-md bg-[var(--destructive)]/10 text-[var(--destructive)] font-bold border border-[var(--destructive)]/20">
+                      <span className={cn('px-2 py-0.5 rounded-md font-bold border', getRoomStatusTheme('MAINTENANCE').badge)}>
                         {bMaintenance} Maintenance
                       </span>
                     )}
@@ -280,17 +281,17 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
                                 }
                               }}
                               className={cn(
-                                'p-4 rounded-2xl border-2 transition-all relative',
+                                'pt-2 pb-4 border-b border-[var(--border)]/60 last:border-b-0 transition-all relative rounded-xl',
                                 isFloorDragTarget
-                                  ? 'border-[var(--primary)] bg-[var(--primary)]/10 shadow-lg scale-[1.01]'
+                                  ? 'ring-2 ring-[var(--primary)] bg-[var(--primary)]/5 px-3'
                                   : isRoomDropTarget
-                                  ? 'border-[var(--primary)] bg-[var(--primary)]/15 shadow-lg'
-                                  : 'border-[var(--border)] bg-[var(--card)]/80 hover:border-[var(--border)] shadow-xs',
-                                isBeingDragged && 'opacity-40 border-dashed'
+                                  ? 'ring-2 ring-[var(--primary)] bg-[var(--primary)]/10 px-3'
+                                  : '',
+                                isBeingDragged && 'opacity-40'
                               )}
                             >
                               {/* Floor Header Bar */}
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--border)]">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                                 <div className="flex items-center gap-2.5">
                                   <div
                                     draggable
@@ -356,20 +357,15 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
                                 </div>
                               ) : (
                                 <div className="space-y-3">
-                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
                                     {visibleFloorRooms.map((rm: BackendRoom) => {
-                                      let statusBg = 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20 hover:bg-[var(--primary)]/15';
-                                      let statusDot = 'bg-[var(--primary)]';
-                                      if (rm.status === 'OCCUPIED') {
-                                        statusBg = 'bg-[var(--secondary)] text-[var(--secondary-foreground)] border-[var(--border)] hover:bg-[var(--muted)]';
-                                        statusDot = 'bg-[var(--foreground)]';
-                                      } else if (rm.status === 'CLEANING') {
-                                        statusBg = 'bg-[var(--muted)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-[var(--muted)]/80';
-                                        statusDot = 'bg-[var(--muted-foreground)]';
-                                      } else if (rm.status === 'MAINTENANCE') {
-                                        statusBg = 'bg-[var(--destructive)]/10 text-[var(--destructive)] border-[var(--destructive)]/20 hover:bg-[var(--destructive)]/15';
-                                        statusDot = 'bg-[var(--destructive)]';
-                                      }
+                                      const statusKey =
+                                        rm.status === 'OCCUPIED' ||
+                                        rm.status === 'CLEANING' ||
+                                        rm.status === 'MAINTENANCE'
+                                          ? rm.status
+                                          : 'AVAILABLE';
+                                      const statusTheme = getRoomStatusTheme(statusKey);
 
                                       const isThisRoomDragging = draggingRoomId === rm.id;
 
@@ -384,49 +380,57 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
                                           onDragEnd={() => setDraggingRoomId(null)}
                                           onClick={() => onSelectDrawerRoom(rm)}
                                           className={cn(
-                                            'group p-3 rounded-2xl border-2 bg-[var(--card)] hover:border-[var(--primary)]/60 transition-all cursor-pointer flex flex-col justify-between shadow-xs min-h-[96px]',
+                                            'group px-3.5 py-3 rounded-xl border shadow-2xs transition-all duration-150 cursor-pointer flex flex-col justify-between min-h-[104px] hover:shadow-sm min-w-0',
+                                            statusTheme.bg,
+                                            statusTheme.border,
                                             isThisRoomDragging && 'opacity-40 scale-95 border-dashed border-[var(--primary)]'
                                           )}
                                         >
-                                          <div className="flex items-center justify-between">
-                                            <span className="font-mono text-sm font-black text-[var(--foreground)]">
-                                              #{rm.roomNumber}
-                                            </span>
-                                            <div className="flex items-center">
-                                              <span className="font-mono font-bold text-[10px] text-[var(--primary)] group-hover:hidden transition-all">
-                                                {formatCurrency(rm.basePrice).replace('.00', '')}
+                                          <div className="space-y-0.5 min-w-0">
+                                            {/* Line 1: Bold Room # + subtle price / hover Edit-Delete */}
+                                            <div className="flex items-center justify-between gap-2 min-w-0">
+                                              <span className="text-base font-bold tracking-tight text-[var(--foreground)] truncate min-w-0 tabular-nums">
+                                                {rm.roomNumber}
                                               </span>
-                                              <div className="hidden group-hover:flex items-center gap-0.5">
-                                                <button
-                                                  type="button"
-                                                  onClick={e => {
-                                                    e.stopPropagation();
-                                                    onEditRoom(rm);
-                                                  }}
-                                                  className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer"
-                                                  title="Edit Room"
-                                                >
-                                                  <Pencil className="w-3 h-3" />
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  onClick={e => {
-                                                    e.stopPropagation();
-                                                    onDeleteRoom(rm.id, rm.roomNumber);
-                                                  }}
-                                                  className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--destructive)] cursor-pointer"
-                                                  title="Delete Room"
-                                                >
-                                                  <Trash2 className="w-3 h-3" />
-                                                </button>
+                                              <div className="flex items-center shrink-0">
+                                                <span className="font-medium text-[11px] text-[var(--muted-foreground)] group-hover:hidden tabular-nums">
+                                                  {formatCurrency(rm.basePrice).replace('.00', '')}
+                                                </span>
+                                                <div className="hidden group-hover:flex items-center gap-0.5">
+                                                  <button
+                                                    type="button"
+                                                    onClick={e => {
+                                                      e.stopPropagation();
+                                                      onEditRoom(rm);
+                                                    }}
+                                                    className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--primary)] cursor-pointer"
+                                                    title="Edit Room"
+                                                  >
+                                                    <Pencil className="w-3 h-3" />
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    onClick={e => {
+                                                      e.stopPropagation();
+                                                      onDeleteRoom(rm.id, rm.roomNumber);
+                                                    }}
+                                                    className="p-1 rounded text-[var(--muted-foreground)] hover:text-[var(--destructive)] cursor-pointer"
+                                                    title="Delete Room"
+                                                  >
+                                                    <Trash2 className="w-3 h-3" />
+                                                  </button>
+                                                </div>
                                               </div>
                                             </div>
+
+                                            {/* Line 2: Category · Floor (+ shared beds) */}
+                                            <p className="text-[11px] text-[var(--muted-foreground)] truncate leading-snug">
+                                              {rm.customName || rm.categoryName} · {floor.name}
+                                              {rm.isSharedRoom ? ` · ${rm.bedCapacity ?? 1} beds` : ''}
+                                            </p>
                                           </div>
 
-                                          <div className="my-1 truncate text-[10px] font-medium text-[var(--muted-foreground)]">
-                                            {rm.customName || rm.categoryName}
-                                          </div>
-
+                                          {/* Bottom line: Clean clickable colored status text */}
                                           <button
                                             type="button"
                                             onClick={e => {
@@ -434,13 +438,12 @@ export const CampusElevationView: React.FC<CampusElevationViewProps> = ({
                                               onCycleRoomStatus(rm);
                                             }}
                                             className={cn(
-                                              'w-full py-1 px-1.5 rounded-lg text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 border transition-all cursor-pointer shadow-2xs',
-                                              statusBg
+                                              'mt-3 text-left text-[11px] font-bold transition-opacity hover:opacity-75 cursor-pointer w-fit',
+                                              statusTheme.accentText
                                             )}
                                             title="Click to cycle status"
                                           >
-                                            <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', statusDot)} />
-                                            <span className="truncate">{rm.status}</span>
+                                            {statusTheme.label}
                                           </button>
                                         </div>
                                       );
