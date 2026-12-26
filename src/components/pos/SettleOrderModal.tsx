@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   CreditCard,
@@ -56,6 +56,15 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
   const [isSettling, setIsSettling] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   const tenderedNum = parseFloat(cashTendered) || 0;
   const changeDue = Math.max(0, tenderedNum - order.grandTotal);
@@ -71,7 +80,7 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
         referenceNumber.trim() || undefined
       );
       setIsSuccess(true);
-      setTimeout(() => {
+      closeTimerRef.current = window.setTimeout(() => {
         setIsSuccess(false);
         onClose();
         onShowReceipt(
@@ -101,8 +110,12 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
               Settle Order &bull; #{order.orderNumber}
             </h3>
             <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-              {order.tableNumber ? `Table ${order.tableNumber}` : `Room Service ${order.roomNumber}`}
-              {order.guestName ? ` &bull; ${order.guestName}` : ''}
+              {order.tableNumber
+                ? `Table ${order.tableNumber}`
+                : order.roomNumber
+                  ? `Room Service ${order.roomNumber}`
+                  : order.channel.replace(/_/g, ' ')}
+              {order.guestName ? ` • ${order.guestName}` : ''}
             </p>
           </div>
           <button
@@ -140,7 +153,7 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
               </div>
               <div className="text-right text-[11px] text-[var(--muted-foreground)] space-y-0.5">
                 <p>Subtotal: ₹{order.subtotal.toFixed(2)}</p>
-                <p>Tax (5% GST): ₹{order.taxAmount.toFixed(2)}</p>
+                <p>GST: ₹{order.taxAmount.toFixed(2)}</p>
               </div>
             </div>
 
@@ -222,7 +235,9 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
                   <div className="bg-[var(--card)] p-3 rounded-lg border border-[var(--border)] space-y-1">
                     <div className="flex justify-between">
                       <span className="text-[var(--muted-foreground)]">Destination Room:</span>
-                      <span className="font-bold text-[var(--foreground)]">Room {order.roomNumber || '302'}</span>
+                      <span className="font-bold text-[var(--foreground)]">
+                        {order.roomNumber ? `Room ${order.roomNumber}` : 'Linked Stay'}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-[var(--muted-foreground)]">Guest Account:</span>
@@ -248,12 +263,12 @@ const SettleOrderModalContent: React.FC<SettleOrderModalContentProps> = ({
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <p className="font-bold text-[var(--foreground)]">Scan with GPay, PhonePe, Paytm</p>
+                    <p className="font-bold text-[var(--foreground)]">Collect via Property UPI QR</p>
                     <p className="text-[11px] text-[var(--muted-foreground)]">
-                      Instant dynamic VPA: <span className="font-mono font-semibold">deskfloow.hotel@hdfcbank</span>
+                      Scan the front-desk / restaurant UPI standee and enter the UTR below.
                     </p>
                     <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                      Exact amount embedded: ₹{order.grandTotal.toFixed(2)}
+                      Amount to collect: ₹{order.grandTotal.toFixed(2)}
                     </p>
                   </div>
                 </div>

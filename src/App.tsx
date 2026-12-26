@@ -7,6 +7,7 @@ import { ModalProvider } from './context/ModalProvider';
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './layouts/AppShell';
 import { LogoLoader } from './components/ui/LogoLoader';
+import { Toaster } from './components/ui/Sonner';
 
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage }))
@@ -20,6 +21,9 @@ const GuestRegistrationPage = lazy(() =>
 );
 const OperationsPage = lazy(() =>
   import('./pages/OperationsPage').then(m => ({ default: m.OperationsPage }))
+);
+const NightAuditPage = lazy(() =>
+  import('./pages/NightAuditPage').then(m => ({ default: m.NightAuditPage }))
 );
 const RoomsPage = lazy(() =>
   import('./pages/RoomsPage').then(m => ({ default: m.RoomsPage }))
@@ -78,6 +82,7 @@ export const App: React.FC = () => {
               <Route element={<AppShell />}>
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/operations" element={<OperationsPage />} />
+                <Route path="/night-audit" element={<NightAuditPage />} />
                 <Route path="/rooms" element={<RoomsPage />} />
                 <Route path="/guests" element={<GuestsPage />} />
                 <Route path="/pos" element={<PosTerminalPage />} />
@@ -95,6 +100,7 @@ export const App: React.FC = () => {
             </Routes>
             </Suspense>
           </BrowserRouter>
+          <Toaster />
         </ModalProvider>
       </HotelProvider>
     </ThemeProvider>

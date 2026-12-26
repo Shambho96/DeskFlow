@@ -229,7 +229,7 @@ export const FrontDeskKanban: React.FC<FrontDeskKanbanProps> = ({
             </Button>
           )}
 
-          {columnType === 'departures' && (
+          {columnType === 'departures' && res.status === 'CHECKED_IN' && (
             <Button
               size="sm"
               onClick={() => onCheckOut(res)}

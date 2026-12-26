@@ -68,6 +68,26 @@ export interface StayFinancialCalculation {
   gstRate: number;
   gstTax: number;
   grandTotal: number;
+  isHourly?: boolean;
+  bookedHours?: number;
+  hourlyRate?: number;
+}
+
+export function computeBookedHours(
+  checkIn: string,
+  checkOut: string,
+  checkInTime: string,
+  checkOutTime: string
+): number {
+  const start = parseLocalIsoDate(checkIn);
+  const end = parseLocalIsoDate(checkOut);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 1;
+  const [inH = 12, inM = 0] = checkInTime.split(':').map(Number);
+  const [outH = 11, outM = 0] = checkOutTime.split(':').map(Number);
+  const startDt = new Date(start.getFullYear(), start.getMonth(), start.getDate(), inH, inM, 0, 0);
+  const endDt = new Date(end.getFullYear(), end.getMonth(), end.getDate(), outH, outM, 0, 0);
+  const diffMs = Math.max(0, endDt.getTime() - startDt.getTime());
+  return Math.max(1, Math.ceil(diffMs / 3_600_000));
 }
 
 export interface TaxSlabRule {
@@ -97,15 +117,145 @@ export function calculateStayFinancialsExact(
   checkIn: string,
   checkOut: string,
   nightlyRate: number,
-  taxRules?: TaxSlabRule[]
+  taxRules?: TaxSlabRule[],
+  options?: {
+    checkInTime?: string;
+    checkOutTime?: string;
+    hourlyRate?: number | null;
+    isTaxInclusive?: boolean;
+  }
 ): StayFinancialCalculation {
-  const nights = diffNights(checkIn, checkOut);
+  const isHourly = Boolean(checkIn && checkOut && checkIn === checkOut);
+  const isTaxInclusive = Boolean(options?.isTaxInclusive);
   const rate = roundMoneyHalfUp(Math.max(0, nightlyRate));
-  const subtotal = roundMoneyHalfUp(rate * nights);
+  if (isHourly) {
+    const bookedHours = computeBookedHours(
+      checkIn,
+      checkOut,
+      options?.checkInTime || '10:00',
+      options?.checkOutTime || '16:00'
+    );
+    const resolvedHourlyRate =
+      options?.hourlyRate != null && options.hourlyRate > 0
+        ? roundMoneyHalfUp(options.hourlyRate)
+        : roundMoneyHalfUp(rate / 12);
+    const gross = roundMoneyHalfUp(resolvedHourlyRate * bookedHours);
+    const slabBasis = Math.max(resolvedHourlyRate, gross);
+    const gstRate = resolveRoomGstFraction(slabBasis, taxRules);
+    const subtotal =
+      isTaxInclusive && gstRate > 0
+        ? roundMoneyHalfUp((gross * 100) / (100 + gstRate * 100))
+        : gross;
+    const gstTax = isTaxInclusive ? roundMoneyHalfUp(gross - subtotal) : roundMoneyHalfUp(subtotal * gstRate);
+    const grandTotal = isTaxInclusive ? gross : roundMoneyHalfUp(subtotal + gstTax);
+    return {
+      nights: 0,
+      nightlyRate: rate,
+      subtotal,
+      gstRate,
+      gstTax,
+      grandTotal,
+      isHourly: true,
+      bookedHours,
+      hourlyRate: resolvedHourlyRate,
+    };
+  }
+  const nights = diffNights(checkIn, checkOut);
+  const gross = roundMoneyHalfUp(rate * nights);
   const gstRate = resolveRoomGstFraction(rate, taxRules);
-  const gstTax = roundMoneyHalfUp(subtotal * gstRate);
-  const grandTotal = roundMoneyHalfUp(subtotal + gstTax);
-  return { nights, nightlyRate: rate, subtotal, gstRate, gstTax, grandTotal };
+  const subtotal =
+    isTaxInclusive && gstRate > 0
+      ? roundMoneyHalfUp((gross * 100) / (100 + gstRate * 100))
+      : gross;
+  const gstTax = isTaxInclusive ? roundMoneyHalfUp(gross - subtotal) : roundMoneyHalfUp(subtotal * gstRate);
+  const grandTotal = isTaxInclusive ? gross : roundMoneyHalfUp(subtotal + gstTax);
+  return {
+    nights,
+    nightlyRate: rate,
+    subtotal,
+    gstRate,
+    gstTax,
+    grandTotal,
+    isHourly: false,
+    bookedHours: 0,
+  };
+}
+
+export interface DynamicStayBreakdown extends StayFinancialCalculation {
+  nightlyBreakdown: Array<{ date: string; rate: number; isOverride: boolean }>;
+  hasOverrides: boolean;
+}
+
+/** Exact per-night pricing matching backend `resolve_nightly_rates` + `compute_nightly_room_charges`. */
+export function calculateDynamicStayFinancials(
+  checkIn: string,
+  checkOut: string,
+  baseNightlyRate: number,
+  overrides: Array<{ rateDate: string; rate: number }>,
+  taxRules?: TaxSlabRule[],
+  options?: {
+    extraPaxFee?: number;
+    isTaxInclusive?: boolean;
+  }
+): DynamicStayBreakdown {
+  const nights = diffNights(checkIn, checkOut);
+  const extraPax = roundMoneyHalfUp(Math.max(0, options?.extraPaxFee ?? 0));
+  const base = roundMoneyHalfUp(Math.max(0, baseNightlyRate));
+  const isTaxInclusive = Boolean(options?.isTaxInclusive);
+  const overrideMap = new Map<string, number>();
+  for (const ov of overrides) {
+    overrideMap.set(ov.rateDate, roundMoneyHalfUp(Math.max(0, ov.rate)));
+  }
+
+  const nightlyBreakdown: Array<{ date: string; rate: number; isOverride: boolean }> = [];
+  let rawSum = 0;
+  let totalSub = 0;
+  let totalTax = 0;
+  let totalGrand = 0;
+  let hasOverrides = false;
+  const seenRates = new Set<number>();
+
+  for (let i = 0; i < nights; i++) {
+    const stayDate = addDaysToIsoDate(checkIn, i);
+    const isOv = overrideMap.has(stayDate);
+    if (isOv) hasOverrides = true;
+    const dayRate = roundMoneyHalfUp((isOv ? overrideMap.get(stayDate)! : base) + extraPax);
+    nightlyBreakdown.push({ date: stayDate, rate: dayRate, isOverride: isOv });
+    rawSum = roundMoneyHalfUp(rawSum + dayRate);
+
+    const frac = resolveRoomGstFraction(dayRate, taxRules);
+    seenRates.add(frac);
+    const sub =
+      isTaxInclusive && frac > 0
+        ? roundMoneyHalfUp((dayRate * 100) / (100 + frac * 100))
+        : dayRate;
+    const tax = isTaxInclusive ? roundMoneyHalfUp(dayRate - sub) : roundMoneyHalfUp(sub * frac);
+    const grand = isTaxInclusive ? dayRate : roundMoneyHalfUp(sub + tax);
+    totalSub = roundMoneyHalfUp(totalSub + sub);
+    totalTax = roundMoneyHalfUp(totalTax + tax);
+    totalGrand = roundMoneyHalfUp(totalGrand + grand);
+  }
+
+  const avgRate = nights > 0 ? roundMoneyHalfUp(rawSum / nights) : base;
+  const gstRate =
+    seenRates.size === 1
+      ? Array.from(seenRates)[0]
+      : totalSub > 0
+        ? Number((totalTax / totalSub).toFixed(4))
+        : 0;
+
+  return {
+    nights,
+    nightlyRate: avgRate,
+    subtotal: totalSub,
+    gstRate,
+    gstTax: totalTax,
+    grandTotal: totalGrand,
+    isHourly: false,
+    bookedHours: 0,
+    nightlyBreakdown,
+    hasOverrides,
+  };
 }
 
 /**

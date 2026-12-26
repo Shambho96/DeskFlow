@@ -1,10 +1,11 @@
+import type React from 'react';
 import { createContext, useContext } from 'react';
 
 export type Theme = 'light' | 'dark';
 
 export interface ThemeContextType {
   theme: Theme;
-  toggleTheme: () => void;
+  toggleTheme: (event?: React.MouseEvent<HTMLElement>) => void;
 }
 
 export const ThemeContext = createContext<ThemeContextType | undefined>(undefined);

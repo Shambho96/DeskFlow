@@ -15,6 +15,8 @@ import {
 import { cn } from '../../lib/utils';
 import { getTodayIsoDate } from '../../lib/bookingValidation';
 import { graphqlRequest } from '../../lib/graphql';
+import { useUser } from '../../hooks/useUser';
+import { useOutlets, outletLabel } from '../../hooks/useOutlets';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 
@@ -45,6 +47,8 @@ const RUN_STANDARD_REPORT_QUERY = `
     }
   }
 `;
+
+import { exportReportToPdf } from '../../lib/exportReportPdf';
 
 export type StandardReportCategory =
   | 'FRONT_DESK'
@@ -275,6 +279,10 @@ const STANDARD_REPORTS: StandardReportDef[] = [
 ];
 
 export const StandardReportsTab: React.FC = () => {
+  const { user } = useUser();
+  const { outlets } = useOutlets(Boolean(user));
+  const activeOutlet = outlets.find(o => o.id === Number(user?.active_outlet_id));
+  const activeOutletName = activeOutlet ? outletLabel(activeOutlet) : undefined;
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | StandardReportCategory>('ALL');
   const [search, setSearch] = useState('');
   const [selectedCode, setSelectedCode] = useState<string>(STANDARD_REPORTS[0].code);
@@ -286,6 +294,13 @@ export const StandardReportsTab: React.FC = () => {
   const [reportData, setReportData] = useState<StandardReportResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
+  const activeOutletId = user?.active_outlet_id ?? null;
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setReportData(null);
+    setRunError(null);
+  }
 
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
@@ -355,7 +370,7 @@ export const StandardReportsTab: React.FC = () => {
     return val;
   };
 
-  const handleExport = async (format: 'excel' | 'csv') => {
+  const handleExport = async (format: 'excel' | 'csv' | 'pdf') => {
     setIsExportMenuOpen(false);
     const fileBase = `report-${activeReport.code.toLowerCase()}-${fromDate}-to-${toDate}`;
     const headers =
@@ -364,6 +379,18 @@ export const StandardReportsTab: React.FC = () => {
         : activeReport.columns.filter(col => includeRates || !col.toLowerCase().includes('rate'));
     const rows =
       reportData && reportData.reportCode === activeReport.code ? reportData.rows : [];
+
+    if (format === 'pdf') {
+      await exportReportToPdf({
+        title: activeReport.name,
+        outletName: activeOutletName,
+        subtitle: `${fromDate} → ${toDate}`,
+        columns: headers,
+        rows,
+        summary: reportData?.summary,
+      });
+      return;
+    }
 
     if (format === 'csv') {
       const lines = [
@@ -563,6 +590,14 @@ export const StandardReportsTab: React.FC = () => {
                       >
                         <FileText className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                         <span>Export CSV (.csv)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleExport('pdf')}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)]/60 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                        <span>Export PDF (.pdf)</span>
                       </button>
                     </div>
                   )}

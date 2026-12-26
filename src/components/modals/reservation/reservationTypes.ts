@@ -19,7 +19,20 @@ export const normalizeIdType = (val?: string): string => {
 export const normalizeBookingSource = (val?: string): BookingSource => {
   if (!val) return 'WALKIN';
   const upper = val.toUpperCase();
-  if (['WALKIN', 'DIRECT', 'WHATSAPP', 'WEBSITE', 'OTHER'].includes(upper)) {
+  if (
+    [
+      'WALKIN',
+      'DIRECT',
+      'WHATSAPP',
+      'WEBSITE',
+      'BOOKING_COM',
+      'MMT',
+      'GOIBIBO',
+      'AGODA',
+      'AIRBNB',
+      'OTHER',
+    ].includes(upper)
+  ) {
     return upper as BookingSource;
   }
   return 'WALKIN';

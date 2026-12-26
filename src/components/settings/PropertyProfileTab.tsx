@@ -1,10 +1,14 @@
 import React, { useState, useMemo } from 'react';
+import { toast } from 'sonner';
 import { Building2, Save, CheckCircle2, Clock, MapPin, Receipt, Phone, Mail, Globe } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
+import { TimePicker } from '../ui/TimePicker';
 import { useUser } from '../../hooks/useUser';
 import { useOutlets } from '../../hooks/useOutlets';
+import { useBookingPolicy } from '../../hooks/useBookingPolicy';
+import { useTaxRules, updateTaxConfigApi } from '../../hooks/useTaxRules';
 
 interface PropertyProfileConfig {
   hotelName: string;
@@ -22,51 +26,35 @@ interface PropertyProfileConfig {
   pincode: string;
   checkInTime: string;
   checkOutTime: string;
+  turnoverBufferMinutes: number;
 }
 
 function getDefaultPropertyProfile(outlet?: { id: number; name: string; city?: string; phone?: string | null }): PropertyProfileConfig {
-  const isKolhapur = outlet?.id === 2 || (outlet?.city || '').toLowerCase().includes('kolhapur');
-  if (isKolhapur) {
-    return {
-      hotelName: outlet?.name || 'Taj - Kolhapur',
-      legalEntity: 'Taj Hospitality Kolhapur Pvt Ltd',
-      gstin: '27DEMO4160K1Z5',
-      pan: 'DEMOT4160K',
-      invoicePrefix: 'INV-KLP-2026-',
-      startingNumber: '1001',
-      email: 'frontdesk.kolhapur@tajhotel.demo',
-      phone: outlet?.phone || '+91 231 265 0100',
-      website: 'https://tajkolhapur.deskfloow.demo',
-      address: 'Plot 14, Rankala Lake Road, Shahupuri',
-      city: outlet?.city || 'Kolhapur',
-      state: 'Maharashtra',
-      pincode: '416001',
-      checkInTime: '14:00',
-      checkOutTime: '11:00',
-    };
-  }
   return {
-    hotelName: outlet?.name || 'Taj- Mumbai',
-    legalEntity: 'Taj Hospitality India Pvt Ltd',
-    gstin: '27DEMO4000M1Z8',
-    pan: 'DEMOT4000M',
-    invoicePrefix: 'INV-MUM-2026-',
+    hotelName: outlet?.name || '',
+    legalEntity: '',
+    gstin: '',
+    pan: '',
+    invoicePrefix: 'INV-',
     startingNumber: '1001',
-    email: 'frontdesk.mumbai@tajhotel.demo',
-    phone: outlet?.phone || '+91 85304 71572',
-    website: 'https://tajmumbai.deskfloow.demo',
-    address: 'Apollo Bunder, Colaba Seaface',
-    city: outlet?.city || 'Mumbai',
-    state: 'Maharashtra',
-    pincode: '400001',
-    checkInTime: '14:00',
+    email: '',
+    phone: outlet?.phone || '',
+    website: '',
+    address: '',
+    city: outlet?.city || '',
+    state: '',
+    pincode: '',
+    checkInTime: '12:00',
     checkOutTime: '11:00',
+    turnoverBufferMinutes: 30,
   };
 }
 
 export const PropertyProfileTab: React.FC = () => {
   const { user } = useUser();
   const { outlets } = useOutlets(Boolean(user));
+  const { policy: bookingPolicy, updateBookingPolicy } = useBookingPolicy(Boolean(user));
+  const { taxSettings, taxRules, refreshTaxRules } = useTaxRules(Boolean(user));
   const activeOutlet = useMemo(
     () => outlets.find(o => o.id === Number(user?.active_outlet_id)),
     [outlets, user?.active_outlet_id]
@@ -101,6 +89,7 @@ export const PropertyProfileTab: React.FC = () => {
     pincode,
     checkInTime,
     checkOutTime,
+    turnoverBufferMinutes,
   } = config;
   const setHotelName = (v: string) => setConfig(prev => ({ ...prev, hotelName: v }));
   const setLegalEntity = (v: string) => setConfig(prev => ({ ...prev, legalEntity: v }));
@@ -117,16 +106,47 @@ export const PropertyProfileTab: React.FC = () => {
   const setPincode = (v: string) => setConfig(prev => ({ ...prev, pincode: v }));
   const setCheckInTime = (v: string) => setConfig(prev => ({ ...prev, checkInTime: v }));
   const setCheckOutTime = (v: string) => setConfig(prev => ({ ...prev, checkOutTime: v }));
+  const setTurnoverBufferMinutes = (v: number) =>
+    setConfig(prev => ({ ...prev, turnoverBufferMinutes: Math.max(0, Math.min(360, Number.isFinite(v) ? v : 0)) }));
   const [isSaved, setIsSaved] = useState(false);
 
-  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}`;
+  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}:${bookingPolicy.defaultCheckInTime}:${bookingPolicy.defaultCheckOutTime}:${bookingPolicy.turnoverBufferMinutes}:${taxSettings?.gstin ?? ''}:${taxSettings?.legalName ?? ''}:${taxSettings?.stateName ?? ''}`;
   const [prevOutletSyncKey, setPrevOutletSyncKey] = useState(outletSyncKey);
   if (outletSyncKey !== prevOutletSyncKey) {
     setPrevOutletSyncKey(outletSyncKey);
-    setConfig(loadConfig());
+    const loaded = loadConfig();
+    setConfig({
+      ...loaded,
+      legalEntity: taxSettings?.legalName || loaded.legalEntity,
+      gstin: taxSettings?.gstin || loaded.gstin,
+      state: taxSettings?.stateName || loaded.state,
+      checkInTime: bookingPolicy.defaultCheckInTime || loaded.checkInTime,
+      checkOutTime: bookingPolicy.defaultCheckOutTime || loaded.checkOutTime,
+      turnoverBufferMinutes: bookingPolicy.turnoverBufferMinutes ?? loaded.turnoverBufferMinutes,
+    });
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [earlyCheckinGraceMins, setEarlyCheckinGraceMins] = useState(60);
+  const [earlyCheckinFee, setEarlyCheckinFee] = useState(0);
+  const [lateCheckoutGraceMins, setLateCheckoutGraceMins] = useState(60);
+  const [lateCheckoutFee, setLateCheckoutFee] = useState(0);
+  const [freeCancelHoursBefore, setFreeCancelHoursBefore] = useState(24);
+  const [cancelPenaltyType, setCancelPenaltyType] = useState('NONE');
+  const [cancelPenaltyValue, setCancelPenaltyValue] = useState(0);
+  const [syncedPolicyKey, setSyncedPolicyKey] = useState('');
+  const livePolicyKey = `${bookingPolicy.earlyCheckinGraceMins}:${bookingPolicy.earlyCheckinFee}:${bookingPolicy.lateCheckoutGraceMins}:${bookingPolicy.lateCheckoutFee}:${bookingPolicy.freeCancelHoursBefore}:${bookingPolicy.cancelPenaltyType}:${bookingPolicy.cancelPenaltyValue}`;
+  if (livePolicyKey !== syncedPolicyKey) {
+    setSyncedPolicyKey(livePolicyKey);
+    setEarlyCheckinGraceMins(bookingPolicy.earlyCheckinGraceMins ?? 60);
+    setEarlyCheckinFee(bookingPolicy.earlyCheckinFee ?? 0);
+    setLateCheckoutGraceMins(bookingPolicy.lateCheckoutGraceMins ?? 60);
+    setLateCheckoutFee(bookingPolicy.lateCheckoutFee ?? 0);
+    setFreeCancelHoursBefore(bookingPolicy.freeCancelHoursBefore ?? 24);
+    setCancelPenaltyType(bookingPolicy.cancelPenaltyType ?? 'NONE');
+    setCancelPenaltyValue(bookingPolicy.cancelPenaltyValue ?? 0);
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const payload: PropertyProfileConfig = {
       hotelName,
@@ -144,14 +164,58 @@ export const PropertyProfileTab: React.FC = () => {
       pincode,
       checkInTime,
       checkOutTime,
+      turnoverBufferMinutes,
     };
     try {
       localStorage.setItem(storageKey, JSON.stringify(payload));
     } catch {
       // ignore quota errors
     }
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
+    let hadError = false;
+    try {
+      await updateBookingPolicy({
+        defaultCheckInTime: checkInTime,
+        defaultCheckOutTime: checkOutTime,
+        turnoverBufferMinutes,
+        earlyCheckinGraceMins,
+        earlyCheckinFee,
+        lateCheckoutGraceMins,
+        lateCheckoutFee,
+        freeCancelHoursBefore,
+        cancelPenaltyType,
+        cancelPenaltyValue,
+      });
+    } catch (err: any) {
+      hadError = true;
+      toast.error(err?.message || 'Failed to save booking policy.');
+    }
+    try {
+      await updateTaxConfigApi({
+        gstin: gstin.trim().toUpperCase() || null,
+        legalName: legalEntity.trim() || null,
+        stateName: state.trim() || null,
+        isSpecifiedPremises: taxSettings?.isSpecifiedPremises ?? false,
+        showCgstSgstSplit: taxSettings?.showCgstSgstSplit ?? true,
+        isTaxInclusive: taxSettings?.isTaxInclusive ?? false,
+        rules: taxRules.map(r => ({
+          chargeCategory: r.chargeCategory,
+          minAmount: r.minAmount ?? null,
+          maxAmount: r.maxAmount ?? null,
+          gstRate: r.gstRate,
+          sacCode: r.sacCode ?? null,
+          description: r.description ?? null,
+          isActive: r.isActive,
+        })),
+      });
+      await refreshTaxRules();
+    } catch (err: any) {
+      hadError = true;
+      toast.error(err?.message || 'Failed to save tax identity settings.');
+    }
+    if (!hadError) {
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    }
   };
 
   return (
@@ -356,34 +420,141 @@ export const PropertyProfileTab: React.FC = () => {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-5 space-y-4 text-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
                   Standard Check-in Time
                 </label>
-                <Input
-                  type="time"
+                <TimePicker
+                  align="start"
                   value={checkInTime}
-                  onChange={e => setCheckInTime(e.target.value)}
-                  required
+                  onChange={setCheckInTime}
+                  ariaLabel="Standard Check-in Time"
                 />
                 <span className="text-[10px] text-[var(--muted-foreground)] mt-1 block">
-                  Default earliest arrival for reservation calculations (typically 14:00 / 2:00 PM).
+                  Default arrival time for reservations (e.g. 12:00 PM).
                 </span>
               </div>
               <div>
                 <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
                   Standard Check-out Time
                 </label>
-                <Input
-                  type="time"
+                <TimePicker
+                  align="start"
                   value={checkOutTime}
-                  onChange={e => setCheckOutTime(e.target.value)}
+                  onChange={setCheckOutTime}
+                  ariaLabel="Standard Check-out Time"
+                />
+                <span className="text-[10px] text-[var(--muted-foreground)] mt-1 block">
+                  Default departure time for reservations (e.g. 11:00 AM).
+                </span>
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Turnover Cleaning Buffer (Minutes)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={360}
+                  step={5}
+                  value={turnoverBufferMinutes}
+                  onChange={e => setTurnoverBufferMinutes(parseInt(e.target.value || '0', 10))}
                   required
                 />
                 <span className="text-[10px] text-[var(--muted-foreground)] mt-1 block">
-                  Default departure cut-off time for housekeeping turnarounds (typically 11:00 / 11:00 AM).
+                  Gap after checkout before the next guest can book the same room (e.g. 30 min).
                 </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-[var(--border)]">
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Early Check-In Fee (₹)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={earlyCheckinFee}
+                  onChange={e => setEarlyCheckinFee(Number(e.target.value || 0))}
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Early Check-In Grace (Mins)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={earlyCheckinGraceMins}
+                  onChange={e => setEarlyCheckinGraceMins(Number(e.target.value || 0))}
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Late Check-Out Fee (₹)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={lateCheckoutFee}
+                  onChange={e => setLateCheckoutFee(Number(e.target.value || 0))}
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Late Check-Out Grace (Mins)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={lateCheckoutGraceMins}
+                  onChange={e => setLateCheckoutGraceMins(Number(e.target.value || 0))}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-[var(--border)]">
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Free Cancel Window (Hours Before Check-In)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={freeCancelHoursBefore}
+                  onChange={e => setFreeCancelHoursBefore(Number(e.target.value || 0))}
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Cancel Penalty Rule
+                </label>
+                <select
+                  value={cancelPenaltyType}
+                  onChange={e => setCancelPenaltyType(e.target.value)}
+                  className="w-full h-9 rounded-md border border-[var(--input)] bg-[var(--background)] px-2.5 text-xs"
+                >
+                  <option value="NONE">Manual / Staff Determined</option>
+                  <option value="ONE_NIGHT">1 Night Charge</option>
+                  <option value="PERCENT">Percentage (%)</option>
+                  <option value="FIXED">Fixed Amount (₹)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-[var(--muted-foreground)] mb-1.5">
+                  Penalty Value (₹ or %)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={cancelPenaltyValue}
+                  onChange={e => setCancelPenaltyValue(Number(e.target.value || 0))}
+                  disabled={cancelPenaltyType === 'NONE' || cancelPenaltyType === 'ONE_NIGHT'}
+                />
               </div>
             </div>
           </CardContent>
