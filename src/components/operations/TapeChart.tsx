@@ -27,6 +27,7 @@ interface BarPlacement {
   isEndsAfter: boolean;
   totalNights: number;
   colorClass: string;
+  overstayPercent?: number;
 }
 
 const TAPE_ROOMS_STEP = 10;
@@ -197,11 +198,28 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     return <TapeChartSkeleton />;
   }
 
+  const getLocalDateFromIso = (iso?: string | null): string | null => {
+    if (!iso) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return iso.trim();
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return iso.slice(0, 10);
+    const yr = dt.getFullYear();
+    const mo = String(dt.getMonth() + 1).padStart(2, '0');
+    const dy = String(dt.getDate()).padStart(2, '0');
+    return `${yr}-${mo}-${dy}`;
+  };
+
   const parseHourFromStr = (raw?: string | null, fallbackHour = 12): number => {
     if (!raw) return fallbackHour;
-    const isoMatch = raw.match(/T(\d{2}):(\d{2})/);
-    if (isoMatch) {
-      return Number(isoMatch[1]) + Number(isoMatch[2]) / 60;
+    if (raw.includes('T')) {
+      const dt = new Date(raw);
+      if (!Number.isNaN(dt.getTime())) {
+        return dt.getHours() + dt.getMinutes() / 60;
+      }
+      const isoMatch = raw.match(/T(\d{2}):(\d{2})/);
+      if (isoMatch) {
+        return Number(isoMatch[1]) + Number(isoMatch[2]) / 60;
+      }
     }
     const timeMatch = raw.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
     if (timeMatch) {
@@ -215,6 +233,20 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     return fallbackHour;
   };
 
+  const getEffectiveCheckOutDate = (res: ReservationRecord, todayStr: string): string => {
+    const rawCheckOutStr = res.checkOutDate.slice(0, 10);
+    if (res.status === 'CHECKED_IN' && rawCheckOutStr < todayStr) {
+      return todayStr;
+    }
+    if (res.status === 'CHECKED_OUT' && res.actualCheckOutTime) {
+      const actualCoDate = getLocalDateFromIso(res.actualCheckOutTime);
+      if (actualCoDate && actualCoDate > rawCheckOutStr) {
+        return actualCoDate;
+      }
+    }
+    return rawCheckOutStr;
+  };
+
   // Compute fractional placement for continuous tape chart bars
   const getRoomBars = (roomId: number): BarPlacement[] => {
     const roomRes = reservations.filter(
@@ -224,26 +256,55 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     const placements: BarPlacement[] = [];
     const baseDateStr = days[0]?.dateStr;
     if (!baseDateStr) return placements;
+    const todayStr = getTodayIsoDate();
 
     if (isHourly) {
+      const now = new Date();
+      const nowHour = now.getHours() + now.getMinutes() / 60;
       roomRes.forEach(res => {
         const checkInStr = res.checkInDate.slice(0, 10);
-        const checkOutStr = res.checkOutDate.slice(0, 10);
+        const rawCheckOutStr = res.checkOutDate.slice(0, 10);
+        const isPastDayOverstay = res.status === 'CHECKED_IN' && rawCheckOutStr < todayStr;
+        const checkOutStr = getEffectiveCheckOutDate(res, todayStr);
         if (checkOutStr < baseDateStr || checkInStr > baseDateStr) return;
 
         const startHour =
           checkInStr < baseDateStr
             ? 0
-            : parseHourFromStr(res.actualCheckInTime || res.eta, 12);
-        const endHour =
+            : parseHourFromStr(res.actualCheckInTime || res.checkInTime || res.eta, 12);
+        const scheduledEndHour =
           checkOutStr > baseDateStr
             ? 24
-            : parseHourFromStr(res.actualCheckOutTime, 11);
+            : parseHourFromStr(res.checkOutTime || res.actualCheckOutTime, 11);
+
+        const isSameDayHourOverstay =
+          res.status === 'CHECKED_IN' &&
+          rawCheckOutStr === baseDateStr &&
+          baseDateStr === todayStr &&
+          nowHour > scheduledEndHour;
+
+        let endHour = scheduledEndHour;
+        if (isPastDayOverstay) {
+          endHour = 24;
+        } else if (isSameDayHourOverstay) {
+          endHour = Math.min(24, Math.max(scheduledEndHour + 0.5, nowHour));
+        } else if (res.status === 'CHECKED_OUT' && checkOutStr === baseDateStr && res.actualCheckOutTime) {
+          const actualHour = parseHourFromStr(res.actualCheckOutTime, scheduledEndHour);
+          endHour = checkOutStr > rawCheckOutStr ? actualHour : Math.max(scheduledEndHour, actualHour);
+        }
 
         const clampedStart = Math.max(0, Math.min(24, startHour));
         const clampedEnd = Math.max(clampedStart + 0.5, Math.min(24, endHour));
         const leftPercent = (clampedStart / 24) * 100;
         const widthPercent = ((clampedEnd - clampedStart) / 24) * 100;
+
+        let overstayPercent = 0;
+        if (isPastDayOverstay && rawCheckOutStr < baseDateStr) {
+          overstayPercent = 100;
+        } else if (isSameDayHourOverstay && clampedEnd > clampedStart) {
+          const overstayStart = Math.max(clampedStart, Math.min(clampedEnd, scheduledEndHour));
+          overstayPercent = ((clampedEnd - overstayStart) / (clampedEnd - clampedStart)) * 100;
+        }
 
         let colorClass = 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs';
         if (res.status === 'CHECKED_IN') {
@@ -258,8 +319,9 @@ export const TapeChart: React.FC<TapeChartProps> = ({
           widthPercent,
           isStartsBefore: checkInStr < baseDateStr,
           isEndsAfter: checkOutStr > baseDateStr,
-          totalNights: getStayNights(checkInStr, checkOutStr),
+          totalNights: getStayNights(checkInStr, res.status === 'CHECKED_OUT' ? checkOutStr : rawCheckOutStr),
           colorClass,
+          overstayPercent,
         });
       });
       return placements;
@@ -269,7 +331,8 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     const checkOutDays = new Map<number, ReservationRecord>();
     const checkInDays = new Map<number, ReservationRecord>();
     roomRes.forEach(r => {
-      const dOut = getDayOffset(r.checkOutDate.slice(0, 10), baseDateStr);
+      const rOut = getEffectiveCheckOutDate(r, todayStr);
+      const dOut = getDayOffset(rOut, baseDateStr);
       checkOutDays.set(dOut, r);
       const dIn = getDayOffset(r.checkInDate.slice(0, 10), baseDateStr);
       checkInDays.set(dIn, r);
@@ -277,17 +340,20 @@ export const TapeChart: React.FC<TapeChartProps> = ({
 
     roomRes.forEach(res => {
       const checkInStr = res.checkInDate.slice(0, 10);
-      const checkOutStr = res.checkOutDate.slice(0, 10);
+      const rawCheckOutStr = res.checkOutDate.slice(0, 10);
+      const isOverstay = res.status === 'CHECKED_IN' && rawCheckOutStr < todayStr;
+      const checkOutStr = getEffectiveCheckOutDate(res, todayStr);
 
       const dIn = getDayOffset(checkInStr, baseDateStr);
       const dOut = getDayOffset(checkOutStr, baseDateStr);
+      const dRawOut = getDayOffset(rawCheckOutStr, baseDateStr);
 
       // Must intersect the visible window [0 .. totalDays - 1]
       if (dOut < 0 || dIn > totalDays - 1) return;
 
       const isStartsBefore = dIn < 0;
       const isEndsAfter = dOut > totalDays - 1;
-      const totalNights = getStayNights(checkInStr, checkOutStr);
+      const totalNights = getStayNights(checkInStr, res.status === 'CHECKED_OUT' ? checkOutStr : rawCheckOutStr);
 
       // Start coordinate calculation:
       let fStart: number;
@@ -327,6 +393,14 @@ export const TapeChart: React.FC<TapeChartProps> = ({
       const leftPercent = (fStart / totalDays) * 100;
       const widthPercent = ((fEnd - fStart) / totalDays) * 100;
 
+      // Only shade the overstay days (strictly after scheduled check-out date) in red
+      let overstayPercent = 0;
+      if (isOverstay) {
+        const overstayStart = Math.max(fStart, Math.min(fEnd, dRawOut + 1));
+        const overstaySpan = Math.max(0, fEnd - overstayStart);
+        overstayPercent = (overstaySpan / (fEnd - fStart)) * 100;
+      }
+
       // Themed Reservation Bar Palette:
       let colorClass = 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs'; // Reserved
       if (res.status === 'CHECKED_IN') {
@@ -342,7 +416,8 @@ export const TapeChart: React.FC<TapeChartProps> = ({
         isStartsBefore,
         isEndsAfter,
         totalNights,
-        colorClass
+        colorClass,
+        overstayPercent
       });
     });
 
@@ -357,7 +432,8 @@ export const TapeChart: React.FC<TapeChartProps> = ({
     else if (res.bookingSource === 'OTHER') sourceLabel = 'Corporate';
 
     const startFmt = formatShortDate(res.checkInDate);
-    const endFmt = formatShortDate(res.checkOutDate);
+    const effectiveOut = getEffectiveCheckOutDate(res, getTodayIsoDate());
+    const endFmt = formatShortDate(effectiveOut);
     return `${res.reservationCode}: ${res.guest.fullName} · ${sourceLabel} · ${startFmt} → ${endFmt}`;
   };
 
@@ -375,6 +451,10 @@ export const TapeChart: React.FC<TapeChartProps> = ({
         <span className="inline-flex items-center gap-1.5">
           <span className="w-4 h-2.5 rounded-full bg-[var(--accent)] border border-[var(--primary)]/40" />
           <span className="text-[var(--foreground)]">Checked In</span> (In-House)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-4 h-2.5 rounded-full bg-rose-600" />
+          <span className="text-[var(--foreground)]">Overstay</span> (Extra Days / Hours)
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-4 h-2.5 rounded-full bg-[var(--muted)] border border-[var(--border)]" />
@@ -545,42 +625,69 @@ export const TapeChart: React.FC<TapeChartProps> = ({
 
                           {/* Foreground Stay Bars with increased height and margins */}
                           <div className="absolute inset-0 pointer-events-none">
-                            {bars.map(bar => (
-                              <div
-                                key={bar.reservation.id}
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  onOpenFolio(bar.reservation);
-                                }}
-                                style={{
-                                  left: `calc(${bar.leftPercent}% + 3px)`,
-                                  width: `calc(${bar.widthPercent}% - 6px)`
-                                }}
-                                className={cn(
-                                  'group absolute top-1/2 -translate-y-1/2 h-[46px] px-3.5 flex items-center select-none shadow-sm cursor-pointer pointer-events-auto transition-transform hover:scale-[1.008] hover:shadow-md z-20',
-                                  bar.colorClass,
-                                  bar.isStartsBefore ? 'rounded-l-none' : 'rounded-full',
-                                  bar.isEndsAfter ? 'rounded-r-none' : 'rounded-full'
-                                )}
-                              >
-                                <div className="flex items-center justify-between w-full min-w-0 gap-1.5">
-                                  <span className="text-xs font-semibold truncate tracking-tight whitespace-nowrap">
-                                    {bar.reservation.guest.fullName} · {bar.reservation.reservationCode}
-                                  </span>
-
-                                  {bar.totalNights > 1 && (
-                                    <span className="text-[10px] font-bold opacity-90 px-1.5 py-0.5 rounded-full bg-white/20 shrink-0 hidden sm:inline-block">
-                                      {bar.totalNights}N
-                                    </span>
+                            {bars.map(bar => {
+                              const hasOverstay = (bar.overstayPercent ?? 0) > 0;
+                              const isAllOverstay = (bar.overstayPercent ?? 0) >= 99.5;
+                              return (
+                                <div
+                                  key={bar.reservation.id}
+                                  onClick={e => {
+                                    e.stopPropagation();
+                                    onOpenFolio(bar.reservation);
+                                  }}
+                                  style={{
+                                    left: `calc(${bar.leftPercent}% + 3px)`,
+                                    width: `calc(${bar.widthPercent}% - 6px)`
+                                  }}
+                                  className={cn(
+                                    'group absolute top-1/2 -translate-y-1/2 h-[46px] px-3.5 flex items-center select-none shadow-sm cursor-pointer pointer-events-auto transition-transform hover:scale-[1.008] hover:shadow-md z-20',
+                                    bar.colorClass,
+                                    isAllOverstay && 'text-white border-rose-700',
+                                    bar.isStartsBefore ? 'rounded-l-none' : 'rounded-l-full',
+                                    bar.isEndsAfter ? 'rounded-r-none' : 'rounded-r-full'
                                   )}
-                                </div>
+                                >
+                                  {hasOverstay && (
+                                    <div
+                                      className={cn(
+                                        'absolute inset-0 overflow-hidden pointer-events-none',
+                                        bar.isStartsBefore ? 'rounded-l-none' : 'rounded-l-full',
+                                        bar.isEndsAfter ? 'rounded-r-none' : 'rounded-r-full'
+                                      )}
+                                    >
+                                      <div
+                                        style={{ width: `${Math.min(100, bar.overstayPercent ?? 0)}%` }}
+                                        className="absolute inset-y-0 right-0 bg-rose-600/95 border-l border-rose-700/60"
+                                      />
+                                    </div>
+                                  )}
 
-                                {/* Tooltip on Hover */}
-                                <div className="opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 absolute right-2 top-full mt-1.5 z-50 whitespace-nowrap bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-[11px] font-medium px-3 py-1.5 rounded-md shadow-2xl flex items-center gap-1.5">
-                                  {getTooltipText(bar.reservation)}
+                                  <div className="relative z-10 flex items-center justify-between w-full min-w-0 gap-1.5">
+                                    <span className="text-xs font-semibold truncate tracking-tight whitespace-nowrap">
+                                      {bar.reservation.guest.fullName} · {bar.reservation.reservationCode}
+                                    </span>
+
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {hasOverstay && (
+                                        <span className="text-[9px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-rose-700/85 text-white shrink-0">
+                                          Overstay
+                                        </span>
+                                      )}
+                                      {bar.totalNights > 1 && (
+                                        <span className="text-[10px] font-bold opacity-90 px-1.5 py-0.5 rounded-full bg-white/20 shrink-0 hidden sm:inline-block">
+                                          {bar.totalNights}N
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Tooltip on Hover */}
+                                  <div className="opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 absolute right-2 top-full mt-1.5 z-50 whitespace-nowrap bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-[11px] font-medium px-3 py-1.5 rounded-md shadow-2xl flex items-center gap-1.5">
+                                    {getTooltipText(bar.reservation)}
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         </div>
                       </div>

@@ -18,6 +18,7 @@ import {
   useOperations,
   useCategoryAvailability,
   useAvailableRooms,
+  useCategoryRateOverrides,
 } from '../../hooks/useOperations';
 import { useBookingPolicy } from '../../hooks/useBookingPolicy';
 import { useTaxRules } from '../../hooks/useTaxRules';
@@ -25,6 +26,7 @@ import { calculateMealPlanPreview, useMealPlans } from '../../hooks/useMealPlans
 import { normalizePhoneNumber } from '../../lib/phone';
 import {
   addDaysToIsoDate,
+  calculateDynamicStayFinancials,
   calculateStayFinancialsExact,
   getTodayIsoDate,
   parseLocalIsoDate,
@@ -75,6 +77,10 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
   const [fullName, setFullName] = useState('');
   const [searchStatus, setSearchStatus] = useState<'idle' | 'searching' | 'found' | 'not_found'>('idle');
   const [foundGuestName, setFoundGuestName] = useState<string | null>(null);
+  const [foundGuestBlacklisted, setFoundGuestBlacklisted] = useState<boolean>(false);
+  const [foundGuestBlacklistReason, setFoundGuestBlacklistReason] = useState<string | null>(null);
+  const [blacklistOverrideReason, setBlacklistOverrideReason] = useState<string>('');
+  const autoFilledNameRef = useRef<string | null>(null);
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<number>(
     () => activeCategories[0]?.id || 1
@@ -116,7 +122,7 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
     undefined,
     false
   );
-  const { taxRules } = useTaxRules(isOpen);
+  const { taxRules, taxSettings } = useTaxRules(isOpen);
   const { mealPlans, rules: mealPlanRules } = useMealPlans(isOpen);
   const [selectedMealPlanId, setSelectedMealPlanId] = useState<number | null>(null);
 
@@ -129,18 +135,41 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
     setSelectedCategoryId(activeCategories[0].id);
   }
 
-  const [prevSync, setPrevSync] = useState({ isOpen, defaultDate });
-  if (prevSync.isOpen !== isOpen || prevSync.defaultDate !== defaultDate) {
-    setPrevSync({ isOpen, defaultDate });
+  const [prevSync, setPrevSync] = useState({
+    isOpen,
+    defaultDate,
+    policyIn: bookingPolicy.defaultCheckInTime,
+    policyOut: bookingPolicy.defaultCheckOutTime,
+  });
+  if (
+    prevSync.isOpen !== isOpen ||
+    prevSync.defaultDate !== defaultDate ||
+    (isOpen &&
+      (prevSync.policyIn !== bookingPolicy.defaultCheckInTime ||
+        prevSync.policyOut !== bookingPolicy.defaultCheckOutTime))
+  ) {
+    const openingOrDateChanged = prevSync.isOpen !== isOpen || prevSync.defaultDate !== defaultDate;
+    setPrevSync({
+      isOpen,
+      defaultDate,
+      policyIn: bookingPolicy.defaultCheckInTime,
+      policyOut: bookingPolicy.defaultCheckOutTime,
+    });
     if (isOpen) {
-      const baseDate = defaultDate || getTodayIsoDate();
-      setCheckIn(baseDate);
-      setCheckOut(addDaysToIsoDate(baseDate, 1));
-      setCheckInTime(bookingPolicy.defaultCheckInTime || '12:00');
-      setCheckOutTime(bookingPolicy.defaultCheckOutTime || '11:00');
-      setBookingMode('INSTANT_CHECK_IN');
-      setErrorMessage(null);
-      setPhoneError('');
+      if (openingOrDateChanged) {
+        const baseDate = defaultDate || getTodayIsoDate();
+        setCheckIn(baseDate);
+        setCheckOut(addDaysToIsoDate(baseDate, 1));
+        setBookingMode('INSTANT_CHECK_IN');
+        setErrorMessage(null);
+        setPhoneError('');
+      }
+      if (openingOrDateChanged || checkInTime === '12:00') {
+        setCheckInTime(bookingPolicy.defaultCheckInTime || '12:00');
+      }
+      if (openingOrDateChanged || checkOutTime === '11:00') {
+        setCheckOutTime(bookingPolicy.defaultCheckOutTime || '11:00');
+      }
     }
   }
 
@@ -166,6 +195,10 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
     setFullName('');
     setSearchStatus('idle');
     setFoundGuestName(null);
+    setFoundGuestBlacklisted(false);
+    setFoundGuestBlacklistReason(null);
+    setBlacklistOverrideReason('');
+    autoFilledNameRef.current = null;
     setSelectedRoomNumber('');
     setBookingMode('INSTANT_CHECK_IN');
     setAssignAtCheckIn(false);
@@ -188,6 +221,9 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
     if (digits.length < 7) {
       setSearchStatus('idle');
       setFoundGuestName(null);
+      setFoundGuestBlacklisted(false);
+      setFoundGuestBlacklistReason(null);
+      setBlacklistOverrideReason('');
       return;
     }
 
@@ -200,14 +236,24 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
         if (currentSeq !== lookupSeqRef.current) return;
         if (guest) {
           setSearchStatus('found');
-          const name = [guest.firstName, guest.lastName].filter(Boolean).join(' ').trim();
-          setFoundGuestName(name || guest.fullName || null);
-          if (name && !fullName.trim()) {
+          const name = [guest.firstName, guest.lastName].filter(Boolean).join(' ').trim() || guest.fullName || '';
+          setFoundGuestName(name || null);
+          setFoundGuestBlacklisted(Boolean(guest.isBlacklisted));
+          setFoundGuestBlacklistReason(guest.blacklistReason || null);
+          if (name && (!fullName.trim() || fullName.trim() === autoFilledNameRef.current)) {
             setFullName(name);
+            autoFilledNameRef.current = name;
           }
         } else {
           setSearchStatus('not_found');
           setFoundGuestName(null);
+          setFoundGuestBlacklisted(false);
+          setFoundGuestBlacklistReason(null);
+          setBlacklistOverrideReason('');
+          if (autoFilledNameRef.current && fullName.trim() === autoFilledNameRef.current) {
+            setFullName('');
+            autoFilledNameRef.current = null;
+          }
         }
       } catch {
         if (currentSeq === lookupSeqRef.current) {
@@ -252,20 +298,46 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
   };
 
   const selectedCategory = activeCategories.find(c => c.id === selectedCategoryId) || activeCategories[0];
-  const nightlyRate = selectedCategory?.basePrice || 0;
+  const matchedSelectedRoom = !assignAtCheckIn && selectedRoomNumber
+    ? availableRooms.find(r => r.roomNumber === selectedRoomNumber)
+    : undefined;
+  const lastStayNight =
+    checkIn && checkOut && checkOut > checkIn ? addDaysToIsoDate(checkOut, -1) : checkIn;
+  const { overrides: instantRateOverrides } = useCategoryRateOverrides(
+    checkIn,
+    lastStayNight,
+    selectedCategory?.id,
+    Boolean(isOpen && selectedCategory?.id && checkIn && checkOut && checkOut > checkIn)
+  );
+  const baseNightlyRate = matchedSelectedRoom?.effectivePrice ?? selectedCategory?.basePrice ?? 0;
+  const extraPaxFee =
+    Math.max(0, adults - (selectedCategory?.baseAdults ?? 2)) * (selectedCategory?.extraAdultCharge ?? 0);
   const matchedAvailCategory = categoryAvailability.find(c => c.categoryId === selectedCategory?.id);
+  const isTaxInclusive = Boolean(taxSettings?.isTaxInclusive);
+  const isSameDayInstant = Boolean(checkIn && checkOut && checkIn === checkOut);
   const {
     nights,
+    nightlyRate,
     gstTax,
     grandTotal: roomGrandTotal,
     isHourly = false,
     bookedHours = 0,
     hourlyRate: effectiveHourlyRate = 0,
-  } = calculateStayFinancialsExact(checkIn, checkOut, nightlyRate, taxRules, {
-    checkInTime,
-    checkOutTime,
-    hourlyRate: matchedAvailCategory?.hourlyRate ?? null,
-  });
+  } = !isSameDayInstant
+    ? calculateDynamicStayFinancials(
+        checkIn,
+        checkOut,
+        baseNightlyRate,
+        instantRateOverrides,
+        taxRules,
+        { extraPaxFee, isTaxInclusive }
+      )
+    : calculateStayFinancialsExact(checkIn, checkOut, baseNightlyRate, taxRules, {
+        checkInTime,
+        checkOutTime,
+        hourlyRate: matchedAvailCategory?.hourlyRate ?? null,
+        isTaxInclusive,
+      });
   const mealPreview = calculateMealPlanPreview({
     mealPlanId: selectedMealPlanId,
     mealPlans,
@@ -276,6 +348,7 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
     children: 0,
     nightlyRate,
     taxRules,
+    isTaxInclusive,
   });
   const grandTotal = Number((roomGrandTotal + mealPreview.total).toFixed(2));
 
@@ -374,12 +447,14 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
         bookingSource: 'WALKIN',
         adultsCount: adults,
         childrenCount: 0,
-        ratePerNight: isHourly ? effectiveHourlyRate : nightlyRate,
+        // Let backend resolve dynamic date-range rates & extra pax fees authoritatively for overnight stays
+        ratePerNight: isHourly ? effectiveHourlyRate : undefined,
         advancePayment: advanceDeposit,
         paymentMethod: 'CASH',
         idempotencyKey: idempotencyKeyRef.current,
         instantCheckIn: isInstantCheckIn,
         mealPlanId: selectedMealPlanId ?? undefined,
+        blacklistOverrideReason: blacklistOverrideReason.trim() || undefined,
       });
 
       if (created?.registrationToken) {
@@ -554,6 +629,29 @@ export const InstantBookingModal: React.FC<InstantBookingModalProps> = ({
               />
             </div>
           </div>
+
+          {foundGuestBlacklisted && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-700 dark:text-rose-300 space-y-2 text-xs">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Blacklisted Guest Alert</p>
+                  <p className="text-[11px] opacity-90">
+                    {foundGuestBlacklistReason
+                      ? `Reason: ${foundGuestBlacklistReason}`
+                      : 'This guest is flagged on the property blacklist.'}{' '}
+                    Only a Manager/Owner can proceed by providing an override reason below.
+                  </p>
+                </div>
+              </div>
+              <Input
+                value={blacklistOverrideReason}
+                onChange={e => setBlacklistOverrideReason(e.target.value)}
+                placeholder="Manager override reason (required to book blacklisted guest)..."
+                className="h-8 text-xs rounded-lg bg-[var(--background)] border-rose-500/40 text-[var(--foreground)]"
+              />
+            </div>
+          )}
 
           {/* Row 2: Dates + Quick Nights + Adults */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

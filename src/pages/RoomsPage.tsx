@@ -14,6 +14,7 @@ import {
   LayoutGrid
 } from 'lucide-react';
 import { useRooms } from '../hooks/useRooms';
+import { useUser } from '../hooks/useUser';
 import { CampusLayoutSkeleton } from '../components/skeletons';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -78,6 +79,8 @@ export const RoomsPage: React.FC = () => {
     deleteUtility,
   } = useRooms();
 
+  const { user } = useUser();
+  const activeOutletId = user?.active_outlet_id ?? null;
   const [activeBuildingId, setActiveBuildingId] = useState<'ALL' | number>('ALL');
   const [activeFloorId, setActiveFloorId] = useState<string>('ALL');
   const [visualViewMode, setVisualViewMode] = useState<'elevation' | 'canvas'>('elevation');
@@ -85,6 +88,15 @@ export const RoomsPage: React.FC = () => {
   const [newItemPopoverOpen, setNewItemPopoverOpen] = useState(false);
   const [quickStatusFilter, setQuickStatusFilter] = useState<'ALL' | LiveRoomStatus>('ALL');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setActiveBuildingId('ALL');
+    setActiveFloorId('ALL');
+    setSelectedDrawerRoom(null);
+    setQuickStatusFilter('ALL');
+    setActionError(null);
+  }
 
   const displayedFloors = useMemo(() => {
     if (activeBuildingId === 'ALL') return backendFloors;
@@ -375,7 +387,11 @@ export const RoomsPage: React.FC = () => {
 
   const handleCycleStatus = async (item: CanvasItem) => {
     if (!item.roomId) return;
-    const statusOrder: LiveRoomStatus[] = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'];
+    if (item.status === 'OCCUPIED') {
+      setActionError('Occupied rooms are managed by Front Desk Check-Out in Operations.');
+      return;
+    }
+    const statusOrder: LiveRoomStatus[] = ['AVAILABLE', 'CLEANING', 'MAINTENANCE'];
     const currentIdx = statusOrder.indexOf(item.status || 'AVAILABLE');
     const nextStatus = statusOrder[(currentIdx + 1) % statusOrder.length];
 
@@ -388,7 +404,11 @@ export const RoomsPage: React.FC = () => {
   };
 
   const handleCycleRoomStatus = async (rm: BackendRoom) => {
-    const statusOrder: LiveRoomStatus[] = ['AVAILABLE', 'OCCUPIED', 'CLEANING', 'MAINTENANCE'];
+    if (rm.status === 'OCCUPIED') {
+      setActionError(`Room #${rm.roomNumber} is currently OCCUPIED. Use Front Desk Check-Out in Operations to vacate.`);
+      return;
+    }
+    const statusOrder: LiveRoomStatus[] = ['AVAILABLE', 'CLEANING', 'MAINTENANCE'];
     const currentIdx = statusOrder.indexOf(rm.status);
     const nextStatus = statusOrder[(currentIdx + 1) % statusOrder.length];
     try {
@@ -1027,9 +1047,14 @@ export const RoomsPage: React.FC = () => {
         onEdit={(rm) => setEditingRoom(rm)}
         onDelete={(id, num) => handleDeleteRoom(id, num)}
         onUpdateStatus={async (id, status) => {
-          await apiUpdateRoomStatus(id, status);
-          if (selectedDrawerRoom && selectedDrawerRoom.id === id) {
-            setSelectedDrawerRoom({ ...selectedDrawerRoom, status });
+          try {
+            setActionError(null);
+            await apiUpdateRoomStatus(id, status);
+            if (selectedDrawerRoom && selectedDrawerRoom.id === id) {
+              setSelectedDrawerRoom({ ...selectedDrawerRoom, status });
+            }
+          } catch (err: any) {
+            setActionError(err?.message || 'Failed to update room status');
           }
         }}
       />

@@ -18,6 +18,7 @@ import {
   recordFolioRefund,
   updateFolioCompanyBilling,
 } from '../../hooks/useOperations';
+import { useTaxRules } from '../../hooks/useTaxRules';
 import { cn, formatCurrency } from '../../lib/utils';
 import { getTodayIsoDate, roundMoneyHalfUp, validateManualPaymentAmount } from '../../lib/bookingValidation';
 import { Badge } from '../ui/Badge';
@@ -39,6 +40,7 @@ const makePaymentKey = () =>
 
 export const FolioModal: React.FC = () => {
   const { isFolioOpen, closeFolio, activeFolioReservation } = useModal();
+  const { taxSettings } = useTaxRules(isFolioOpen);
   const [todayStr] = useState(() => getTodayIsoDate());
 
   const {
@@ -103,6 +105,16 @@ export const FolioModal: React.FC = () => {
     setCancelReason('');
     setCancelRetainedInput('0');
     setPaymentMethod('CASH');
+    setDiscountOpen(false);
+    setDiscountType('AMOUNT');
+    setDiscountValue('');
+    setDiscountReason('');
+    setRefundOpen(false);
+    setRefundMethod('UPI_QR');
+    setRefundReason('Early checkout / overpayment refund');
+    setCompanyOpen(false);
+    setCompanyName('');
+    setCompanyGstin('');
   }
 
   useEffect(() => {
@@ -357,13 +369,21 @@ export const FolioModal: React.FC = () => {
           )}
 
           {/* Hotel Metadata & Guest Details */}
-          <div className="flex justify-between items-start border-b border-[var(--border)] pb-4 text-xs">
-            <div className="flex items-center gap-3">
+          <div className="flex justify-between items-start border-b border-[var(--border)] pb-4 text-xs gap-4">
+            <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-[var(--primary)]/10 border border-[var(--primary)]/20 flex items-center justify-center shrink-0">
                 <Building2 className="w-5 h-5 text-[var(--primary)]" />
               </div>
               <div>
-                <p className="font-bold text-sm text-[var(--foreground)]">DeskFloow Property Folio</p>
+                <p className="font-bold text-sm text-[var(--foreground)]">
+                  {taxSettings?.legalName || 'DeskFloow Property Folio'}
+                </p>
+                {taxSettings?.gstin && (
+                  <p className="text-[11px] font-mono text-[var(--muted-foreground)]">
+                    GSTIN: {taxSettings.gstin}
+                    {taxSettings.stateName ? ` · ${taxSettings.stateName}` : ''}
+                  </p>
+                )}
                 <p className="text-[var(--muted-foreground)]">Channel: {bookingSource}</p>
               </div>
             </div>
@@ -377,6 +397,16 @@ export const FolioModal: React.FC = () => {
                 </p>
               )}
               {guestEmail && <p className="text-[var(--muted-foreground)]">{guestEmail}</p>}
+              {(activeFolioReservation as any)?.guest?.companyName && (
+                <p className="text-[11px] font-semibold text-[var(--foreground)] mt-0.5">
+                  {(activeFolioReservation as any).guest.companyName}
+                </p>
+              )}
+              {(activeFolioReservation as any)?.guest?.gstNumber && (
+                <p className="text-[10px] font-mono text-[var(--muted-foreground)]">
+                  Guest GSTIN: {(activeFolioReservation as any).guest.gstNumber}
+                </p>
+              )}
             </div>
           </div>
 
@@ -483,6 +513,35 @@ export const FolioModal: React.FC = () => {
 
           {/* Totals Summary */}
           <div className="p-4 rounded-xl bg-[var(--muted)]/60 border border-[var(--border)] space-y-1.5 text-xs">
+            {liveFolio && liveFolio.taxTotal > 0 && (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-[var(--muted-foreground)]">Taxable Subtotal:</span>
+                  <span className="font-semibold">{formatCurrency(liveFolio.subtotal)}</span>
+                </div>
+                {taxSettings?.showCgstSgstSplit ? (
+                  <>
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-[var(--muted-foreground)]">CGST (50% of GST):</span>
+                      <span className="font-semibold">
+                        {formatCurrency(roundMoneyHalfUp(liveFolio.taxTotal / 2))}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-[var(--muted-foreground)]">SGST (50% of GST):</span>
+                      <span className="font-semibold">
+                        {formatCurrency(roundMoneyHalfUp(liveFolio.taxTotal - roundMoneyHalfUp(liveFolio.taxTotal / 2)))}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-[var(--muted-foreground)]">Total GST:</span>
+                    <span className="font-semibold">{formatCurrency(liveFolio.taxTotal)}</span>
+                  </div>
+                )}
+              </>
+            )}
             <div className="flex justify-between">
               <span className="text-[var(--muted-foreground)]">Total Folio Charges:</span>
               <span className="font-bold">{formatCurrency(totalAmount)}</span>

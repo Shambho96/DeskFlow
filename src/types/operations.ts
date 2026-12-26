@@ -179,6 +179,9 @@ export interface HousekeepingTaskRecord {
   notes?: string;
   startedAt?: string;
   completedAt?: string;
+  roomStatus?: string | null;
+  hasArrivalToday?: boolean;
+  arrivalGuestName?: string | null;
 }
 
 export interface HousekeepingBoardPayload {
@@ -422,11 +425,16 @@ export interface NightAuditRecord {
   totalRooms: number;
   occupancyPct: number;
   roomRevenue: number;
+  posRevenue?: number;
+  taxRevenue?: number;
+  paymentsCollected?: number;
+  paymentBreakdown?: Record<string, number> | null;
   adr: number;
   revpar: number;
   noShowsMarked: number;
   overstaysExtended: number;
   notes?: string;
+  completedAt?: string;
 }
 
 export interface NightAuditPreview {
@@ -436,18 +444,24 @@ export interface NightAuditPreview {
   occupiedRooms: number;
   occupancyPct: number;
   roomRevenue: number;
+  posRevenue?: number;
+  taxRevenue?: number;
   adr: number;
   revpar: number;
   openPosCount: number;
   cashCollected?: number;
   cardCollected?: number;
   upiCollected?: number;
+  bankTransferCollected?: number;
+  refundsIssued?: number;
   totalPayments?: number;
   noShowCandidates: Array<{
     id: number;
     reservationCode: string;
     roomNumber?: string;
     balanceDue: number;
+    paidAmount?: number;
+    checkInDate?: string;
     guest: { id: number; fullName: string };
   }>;
   overstays: Array<{
@@ -455,6 +469,18 @@ export interface NightAuditPreview {
     reservationCode: string;
     roomNumber?: string;
     balanceDue: number;
+    checkOutDate?: string;
+    guest: { id: number; fullName: string };
+  }>;
+  pendingFolioBalances?: Array<{
+    id: number;
+    reservationCode: string;
+    roomNumber?: string;
+    status: string;
+    grandTotal: number;
+    paidAmount: number;
+    balanceDue: number;
+    checkOutDate?: string;
     guest: { id: number; fullName: string };
   }>;
 }

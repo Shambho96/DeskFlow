@@ -20,6 +20,7 @@ import {
   type OutletTaxRule,
   type OutletTaxSettings,
 } from '../../hooks/useTaxRules';
+import { useUser } from '../../hooks/useUser';
 
 const SERVICE_CATEGORY_LABELS: Record<string, string> = {
   ROOM_CHARGE: 'Room Accommodation',
@@ -31,12 +32,21 @@ const SERVICE_CATEGORY_LABELS: Record<string, string> = {
 };
 
 export const TaxRulesTab: React.FC = () => {
+  const { user } = useUser();
+  const activeOutletId = user?.active_outlet_id ?? null;
   const { taxSettings, taxRules, isLoading, refreshTaxRules } = useTaxRules();
 
   const [draftSettings, setDraftSettings] = useState<OutletTaxSettings | null>(null);
   const [draftRules, setDraftRules] = useState<OutletTaxRule[] | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [prevOutletId, setPrevOutletId] = useState(activeOutletId);
+  if (activeOutletId !== prevOutletId) {
+    setPrevOutletId(activeOutletId);
+    setDraftSettings(null);
+    setDraftRules(null);
+    setFeedback(null);
+  }
 
   const settings: OutletTaxSettings = draftSettings ??
     taxSettings ?? {

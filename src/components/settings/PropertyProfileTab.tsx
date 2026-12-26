@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { toast } from 'sonner';
 import { Building2, Save, CheckCircle2, Clock, MapPin, Receipt, Phone, Mail, Globe } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -7,6 +8,7 @@ import { TimePicker } from '../ui/TimePicker';
 import { useUser } from '../../hooks/useUser';
 import { useOutlets } from '../../hooks/useOutlets';
 import { useBookingPolicy } from '../../hooks/useBookingPolicy';
+import { useTaxRules, updateTaxConfigApi } from '../../hooks/useTaxRules';
 
 interface PropertyProfileConfig {
   hotelName: string;
@@ -28,41 +30,20 @@ interface PropertyProfileConfig {
 }
 
 function getDefaultPropertyProfile(outlet?: { id: number; name: string; city?: string; phone?: string | null }): PropertyProfileConfig {
-  const isKolhapur = outlet?.id === 2 || (outlet?.city || '').toLowerCase().includes('kolhapur');
-  if (isKolhapur) {
-    return {
-      hotelName: outlet?.name || 'Taj - Kolhapur',
-      legalEntity: 'Taj Hospitality Kolhapur Pvt Ltd',
-      gstin: '27DEMO4160K1Z5',
-      pan: 'DEMOT4160K',
-      invoicePrefix: 'INV-KLP-2026-',
-      startingNumber: '1001',
-      email: 'frontdesk.kolhapur@tajhotel.demo',
-      phone: outlet?.phone || '+91 231 265 0100',
-      website: 'https://tajkolhapur.deskfloow.demo',
-      address: 'Plot 14, Rankala Lake Road, Shahupuri',
-      city: outlet?.city || 'Kolhapur',
-      state: 'Maharashtra',
-      pincode: '416001',
-      checkInTime: '12:00',
-      checkOutTime: '11:00',
-      turnoverBufferMinutes: 30,
-    };
-  }
   return {
-    hotelName: outlet?.name || 'Taj- Mumbai',
-    legalEntity: 'Taj Hospitality India Pvt Ltd',
-    gstin: '27DEMO4000M1Z8',
-    pan: 'DEMOT4000M',
-    invoicePrefix: 'INV-MUM-2026-',
+    hotelName: outlet?.name || '',
+    legalEntity: '',
+    gstin: '',
+    pan: '',
+    invoicePrefix: 'INV-',
     startingNumber: '1001',
-    email: 'frontdesk.mumbai@tajhotel.demo',
-    phone: outlet?.phone || '+91 85304 71572',
-    website: 'https://tajmumbai.deskfloow.demo',
-    address: 'Apollo Bunder, Colaba Seaface',
-    city: outlet?.city || 'Mumbai',
-    state: 'Maharashtra',
-    pincode: '400001',
+    email: '',
+    phone: outlet?.phone || '',
+    website: '',
+    address: '',
+    city: outlet?.city || '',
+    state: '',
+    pincode: '',
     checkInTime: '12:00',
     checkOutTime: '11:00',
     turnoverBufferMinutes: 30,
@@ -73,6 +54,7 @@ export const PropertyProfileTab: React.FC = () => {
   const { user } = useUser();
   const { outlets } = useOutlets(Boolean(user));
   const { policy: bookingPolicy, updateBookingPolicy } = useBookingPolicy(Boolean(user));
+  const { taxSettings, taxRules, refreshTaxRules } = useTaxRules(Boolean(user));
   const activeOutlet = useMemo(
     () => outlets.find(o => o.id === Number(user?.active_outlet_id)),
     [outlets, user?.active_outlet_id]
@@ -128,13 +110,16 @@ export const PropertyProfileTab: React.FC = () => {
     setConfig(prev => ({ ...prev, turnoverBufferMinutes: Math.max(0, Math.min(360, Number.isFinite(v) ? v : 0)) }));
   const [isSaved, setIsSaved] = useState(false);
 
-  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}:${bookingPolicy.defaultCheckInTime}:${bookingPolicy.defaultCheckOutTime}:${bookingPolicy.turnoverBufferMinutes}`;
+  const outletSyncKey = `${outletId}:${activeOutlet?.name ?? ''}:${activeOutlet?.city ?? ''}:${bookingPolicy.defaultCheckInTime}:${bookingPolicy.defaultCheckOutTime}:${bookingPolicy.turnoverBufferMinutes}:${taxSettings?.gstin ?? ''}:${taxSettings?.legalName ?? ''}:${taxSettings?.stateName ?? ''}`;
   const [prevOutletSyncKey, setPrevOutletSyncKey] = useState(outletSyncKey);
   if (outletSyncKey !== prevOutletSyncKey) {
     setPrevOutletSyncKey(outletSyncKey);
     const loaded = loadConfig();
     setConfig({
       ...loaded,
+      legalEntity: taxSettings?.legalName || loaded.legalEntity,
+      gstin: taxSettings?.gstin || loaded.gstin,
+      state: taxSettings?.stateName || loaded.state,
       checkInTime: bookingPolicy.defaultCheckInTime || loaded.checkInTime,
       checkOutTime: bookingPolicy.defaultCheckOutTime || loaded.checkOutTime,
       turnoverBufferMinutes: bookingPolicy.turnoverBufferMinutes ?? loaded.turnoverBufferMinutes,
@@ -186,6 +171,7 @@ export const PropertyProfileTab: React.FC = () => {
     } catch {
       // ignore quota errors
     }
+    let hadError = false;
     try {
       await updateBookingPolicy({
         defaultCheckInTime: checkInTime,
@@ -199,11 +185,37 @@ export const PropertyProfileTab: React.FC = () => {
         cancelPenaltyType,
         cancelPenaltyValue,
       });
-    } catch {
-      // keep local fallback if policy save fails
+    } catch (err: any) {
+      hadError = true;
+      toast.error(err?.message || 'Failed to save booking policy.');
     }
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
+    try {
+      await updateTaxConfigApi({
+        gstin: gstin.trim().toUpperCase() || null,
+        legalName: legalEntity.trim() || null,
+        stateName: state.trim() || null,
+        isSpecifiedPremises: taxSettings?.isSpecifiedPremises ?? false,
+        showCgstSgstSplit: taxSettings?.showCgstSgstSplit ?? true,
+        isTaxInclusive: taxSettings?.isTaxInclusive ?? false,
+        rules: taxRules.map(r => ({
+          chargeCategory: r.chargeCategory,
+          minAmount: r.minAmount ?? null,
+          maxAmount: r.maxAmount ?? null,
+          gstRate: r.gstRate,
+          sacCode: r.sacCode ?? null,
+          description: r.description ?? null,
+          isActive: r.isActive,
+        })),
+      });
+      await refreshTaxRules();
+    } catch (err: any) {
+      hadError = true;
+      toast.error(err?.message || 'Failed to save tax identity settings.');
+    }
+    if (!hadError) {
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    }
   };
 
   return (

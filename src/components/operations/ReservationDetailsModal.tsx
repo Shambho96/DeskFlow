@@ -119,6 +119,11 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
     setActionError(null);
     setShowHistory(false);
     setHistory([]);
+    setCoName('');
+    setCoPhone('');
+    setCoIdType('Aadhaar');
+    setCoIdNumber('');
+    setShowAddCoGuest(false);
   }
 
   if (!reservation) return null;
@@ -308,11 +313,15 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
                   size="sm"
                   onClick={() => {
                     void (async () => {
-                      const tok = await resolveOrderToken();
-                      const url = `${window.location.origin}/guest-order/${tok}`;
-                      navigator.clipboard?.writeText(url);
-                      setCopiedOrderLink(true);
-                      setTimeout(() => setCopiedOrderLink(false), 2000);
+                      try {
+                        const tok = await resolveOrderToken();
+                        const url = `${window.location.origin}/guest-order/${tok}`;
+                        await navigator.clipboard?.writeText(url);
+                        setCopiedOrderLink(true);
+                        setTimeout(() => setCopiedOrderLink(false), 2000);
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : 'Failed to generate self-order link.');
+                      }
                     })();
                   }}
                   className="h-7 px-2.5 text-[11px] font-semibold rounded-lg gap-1 cursor-pointer"
@@ -329,11 +338,15 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
                     type="button"
                     onClick={() => {
                       void (async () => {
-                        const tok = await resolveOrderToken();
-                        const waUrl = `https://wa.me/${reservation.guest.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
-                          `Hi ${reservation.guest.firstName}, order food & room service anytime during your stay${reservation.roomNumber ? ` (Room ${reservation.roomNumber})` : ''}: ${window.location.origin}/guest-order/${tok}`
-                        )}`;
-                        window.open(waUrl, '_blank', 'noopener,noreferrer');
+                        try {
+                          const tok = await resolveOrderToken();
+                          const waUrl = `https://wa.me/${reservation.guest.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                            `Hi ${reservation.guest.firstName}, order food & room service anytime during your stay${reservation.roomNumber ? ` (Room ${reservation.roomNumber})` : ''}: ${window.location.origin}/guest-order/${tok}`
+                          )}`;
+                          window.open(waUrl, '_blank', 'noopener,noreferrer');
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : 'Failed to open WhatsApp order link.');
+                        }
                       })();
                     }}
                     className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
@@ -528,8 +541,12 @@ export const ReservationDetailsModal: React.FC<ReservationDetailsModalProps> = (
                       <button
                         type="button"
                         onClick={async () => {
-                          await removeAccompanyingGuest(cg.id);
-                          toast.success('Removed accompanying guest.');
+                          try {
+                            await removeAccompanyingGuest(cg.id);
+                            toast.success('Removed accompanying guest.');
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : 'Failed to remove accompanying guest.');
+                          }
                         }}
                         className="p-1 text-rose-500 hover:bg-rose-500/10 rounded cursor-pointer"
                         title="Remove guest"

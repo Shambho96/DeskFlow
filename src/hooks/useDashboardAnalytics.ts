@@ -124,7 +124,7 @@ export function useDashboardAnalytics(options: UseDashboardAnalyticsOptions = {}
   );
 
   const activeAnalytics = isOutletMatch ? data?.dashboardAnalytics : undefined;
-  const isPending = !effectiveOutletId || isLoading || !isOutletMatch;
+  const isPending = !error && (!effectiveOutletId || isLoading || !isOutletMatch);
 
   return {
     analytics: activeAnalytics,
